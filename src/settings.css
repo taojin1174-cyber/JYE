@@ -6,11 +6,11 @@
   gap: 8px 10px;
   margin-bottom: 16px;
 }
-/* 左侧栏目与右侧按钮统一 32px 高度，严格同一行、垂直居中 */
-.tabs-actions { display: flex; align-items: center; gap: 6px; height: 32px; }
-.settings-tabs .segmented { height: 32px; }
+/* 左侧栏目与右侧按钮统一 34px 高度，严格同一行、垂直居中 */
+.tabs-actions { display: flex; align-items: center; gap: 8px; height: 34px; }
+.settings-tabs .segmented { height: 34px; }
 .settings-tabs .segmented button { height: 100%; padding: 0 13px; display: inline-flex; align-items: center; }
-.settings-tabs .btn { height: 32px; min-height: 32px; padding: 0 11px; font-size: 11px; gap: 5px; }
+.settings-tabs .btn { height: 34px; min-height: 34px; padding: 0 11px; font-size: 11px; gap: 5px; }
 .lead-actions { flex-wrap: wrap; align-items: center; }
 .custom-product-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 15px; background: #f3f7f4; border: 1px solid #e2ebe5; border-radius: 5px; }
 .custom-product-fields[hidden] { display: none; }
@@ -43,11 +43,12 @@
 .panel.fold .fold-title { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1; min-width: 0; }
 .panel.fold .fold-title h2 { font-size: 13px; gap: 6px; }
 .panel.fold .fold-title small { font-size: 10.5px; line-height: 1.35; color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* 折叠状态用方向小三角表示（BY-Skill 2.1），不用「+ / −」再自绘一个圈 */
 .panel.fold > .fold-sum::after {
-  content: '+'; flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%;
-  background: #f1f6f3; color: #63856f; font-size: 14px; line-height: 20px; text-align: center;
+  content: '▸'; flex-shrink: 0; width: 16px; text-align: center;
+  color: #6d8a7a; font-size: 12px; line-height: 1;
 }
-.panel.fold[open] > .fold-sum::after { content: '−'; background: #dceae2; color: #456b57; }
+.panel.fold[open] > .fold-sum::after { content: '▾'; color: #466b57; }
 .panel.fold:not([open]) > .fold-sum { border-bottom: 0; }
 .panel.fold:not([open]):hover { border-color: #b6d2c2; box-shadow: 0 1px 6px rgba(35, 92, 64, .07); }
 .panel.fold[open] { grid-column: 1 / -1; }

@@ -18,7 +18,7 @@
 | 采集 | GitHub Actions 定时跑 `scripts/discovery.mjs`，写回 Supabase |
 | 运行时 | Node **≥ 22**（`package.json` 已声明 `engines`） |
 | 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`，8 张表 |
-| 测试基线 | **111 项**，`npm test` 必须 `# pass 111 / # fail 0` |
+| 测试基线 | **127 项**，`npm test` 必须 `# pass 127 / # fail 0` |
 | 站点密码 | 明文不存在任何文件里，只有 PBKDF2 校验值在 `src/access-lock.js`、`src/settings-lock.js` |
 
 ⚠️ **本仓库是公开仓库**。任何密钥、客户信息、供应商联系方式都不得写进任何被 git 跟踪的文件。
@@ -32,7 +32,7 @@ cd <仓库目录>
 npm run check                 # 自检：Node 版本 / 依赖 / .env / 落后远程 / 未提交改动
 git pull --rebase origin main # 先拉，确保和线上一致
 npm ci                        # 首次或依赖变动时
-npm test                      # 基线：111 项全过
+npm test                      # 基线：127 项全过
 ```
 
 `npm run check` 换电脑时尤其重要：它会直接告出「落后远程几个提交」「有未提交文件」「缺 .env 哪个键」，比人工 `git status` 更不容易漏。网络差时用 `npm run check -- --no-fetch`。
@@ -86,7 +86,7 @@ npm test                      # 基线：111 项全过
 ## 6. 改完必须做的四步
 
 ```bash
-npm test          # 必须 111 项全过
+npm test          # 必须 127 项全过
 npm run build     # 全量重建 dist/，自带 scanLeak 自检（查有没有把来源名/网址漏进前端）
 git add -A
 git commit -m "一句话说清改了什么"
@@ -124,9 +124,9 @@ npm run backup:git    # Git 快照写到 01-行情跳动\03-Git备份\slot-1~3�
 
 用户的设计准则是「特斯拉风格」：**简约、集中、方便、好看**。
 
-- 规范主版本在项目外：`D:/YPSP【2026】/【云端网站】/W网站开发特斯拉 Skill/`（WorkBuddy 用的镜像），原版同级 `网站开发特斯拉 Skill/`（Codex 专用）。
-- **只读**。不得修改、重命名、删除、导出其中任何文件；不得运行其中的导出脚本。
-- **做界面改动前先读** `SKILL.md` 与 `references/ui-review.md`。读不到就如实说「未读到规范」，**不要凭记忆编造**。
+- 规范主版本在项目外（2026-11-29 改名并迁移）：设计开发读 `D:/YPSP【2026】/【云端网站】/【SKILL汇总】/BY-Skill/SKILL.md`；验收、上线核对、复查读同目录 `QC-Skill/SKILL.md`。旧名 `网站开发特斯拉 Skill`、`T验收SKILL` 是同目录的目录链接，`W网站开发特斯拉 Skill` 只是历史镜像，不再作为调用入口。
+- **只读**。不得修改、重命名、删除、导出其中任何文件；不得运行其中的导出或同步脚本。
+- **做界面改动前先读 BY-Skill 的 `SKILL.md` 与 `references/ui-review.md`，改完按 QC-Skill 验收**。读不到就如实说「未读到规范」，**不要凭记忆编造**。
 - 落到代码的几条硬判断：
   - 一屏能看完的不拆两屏；同类信息必须在一处；常用动作最多一次点击
   - 次要信息默认收起（`<details>`），用时点开

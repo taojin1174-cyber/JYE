@@ -146,6 +146,9 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
 .market-results td{padding-block:12px}
 .market-results tbody tr:hover{background:#f6f9f7}
 .market-results td:nth-child(3){font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;color:#174d3a}
+/* 2026-11-28 报价表只留四列：价与详情收窄贴右，价格右对齐便于纵向比价，避免中间一大片空白 */
+.market-results th:nth-child(3),.market-results td:nth-child(3){width:176px;text-align:right;padding-right:34px}
+.market-results th:nth-child(4),.market-results td:nth-child(4){width:92px;text-align:right}
 .compare-mobile-unit{display:none}
 .market-toolbar :is(button,input,select):focus-visible{outline:2px solid #237250;outline-offset:2px}
 @media(max-width:760px){
@@ -164,11 +167,8 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
  .market-results tbody td{min-width:0;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
  .market-results td:nth-child(1){grid-area:1/1}
  .market-results td:nth-child(2){grid-area:2/1}
- .market-results td:nth-child(3){grid-area:1/2;text-align:right;align-self:start}
- .market-results td:nth-child(4){grid-area:2/2;text-align:right}
- .market-results td:nth-child(5){grid-area:3/1}
- .market-results td:nth-child(6){grid-area:4/1}
- .market-results td:nth-child(7){grid-area:4/2;align-self:end;text-align:right}
+ .market-results td:nth-child(3){grid-area:1/2;text-align:right;align-self:start;width:auto;padding-right:0}
+ .market-results td:nth-child(4){grid-area:2/2;align-self:end;text-align:right}
  .market-results .row-action{min-height:38px}
  .market-results td.empty{grid-column:1/-1;padding:20px 0}
  .compare-mobile-unit{display:inline;font-size:11px;font-weight:400;color:#506158}

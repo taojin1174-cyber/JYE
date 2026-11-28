@@ -469,8 +469,10 @@ test('总览对待核实规格显示原因，不能把两条未知规格报价�
  const compare=stubDom('#compare',{storage:{[DATA_KEY]:JSON.stringify(saved)}});
  await import('../src/app.js?route=unknown-spec-comparison');
  assert.match(compare.innerHTML,/验收供应商0/);
- assert.match(compare.innerHTML,/<th>联系方式<\/th>/);
- assert.match(compare.innerHTML,/href="tel:13800000000"/);
+ // 2026-11-28 用户要求报价表只留「产品、供应商与地区、元/kg 价」：联系方式不再单独占一列，
+ // 改为进详情弹窗，表格只保留可一眼比较的四项。
+ assert.doesNotMatch(compare.innerHTML,/<th>联系方式<\/th>/);
+ assert.match(compare.innerHTML,/data-detail="unverified-0"/,'联系方式与报价条件从「详情」进入');
  assert.match(compare.innerHTML,/验收供应商1/);
  assert.match(compare.innerHTML,/不计入均价/);
  compare.__change({filter:'product'},'unknown-goose');
@@ -596,4 +598,26 @@ test('默认筛选下空表时给出改回「全部处理方式」的提示，�
   const app = stubDom('#settings', { discovery });
   await import('../src/app.js?route=lead-use-empty');
   assert.match(app.innerHTML, /当前只看「可核实入库」/, '空表时应告诉用户可以改回全部处理方式');
+});
+
+// 2026-11-28 用户给的样例：「白条鸭冻品 / 一级白条鸭 / 山东 · 聊城市 / 4.20 元/kg」就可以了。
+// 报价表只保留这四项，联系方式、采购条件、报价日与有效期收进「详情」。
+test('供货报价表只列产品、供应商与地区、元/kg 价，其余收进详情', async () => {
+  const today = dayString();
+  const saved = {
+    products: [{ id: 'duck-frozen', category: '鸭', name: '白条鸭', state: '冻品', spec: '整鸭 · 1.5–2 kg/只' }],
+    quotes: [{ id: 'q1', product_id: 'duck-frozen', supplier: '一级白条鸭', province: '山东', city: '聊城市', price: 4.2, basis: 'factory', source: 'manual', status: 'approved', quoted_on: today, valid_until: addMonths(today, 1), min_order: '500 kg', notes: '联系手机：13800000000', created_at: new Date().toISOString() }],
+    leads: [], audit: [], deletionRequests: [],
+  };
+  const app = stubDom('#overview', { storage: { [DATA_KEY]: JSON.stringify(saved) } });
+  await import('../src/app.js?route=quote-table-compact');
+  const table = app.innerHTML.slice(app.innerHTML.indexOf('class="panel market-results"'));
+
+  assert.equal((table.match(/<th[ >]/g) || []).length, 4, '表头只应有四列');
+  assert.match(table, /白条鸭/, '产品名照常显示');
+  assert.match(table, /一级白条鸭/, '供应商照常显示');
+  assert.match(table, /山东 · 聊城市/, '地区与供应商同一格');
+  assert.match(table, /4\.20/, '价格按元/kg 显示');
+  assert.doesNotMatch(table, /采购条件|报价日 \/ 有效期/, '这两列已移出表格');
+  assert.doesNotMatch(table, /tel:/, '联系方式不再出现在表格里');
 });

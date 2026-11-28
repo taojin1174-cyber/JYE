@@ -20,7 +20,7 @@ const decodeRef=ref=>{
 };
 let session;
 try{session=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');}catch{session=null;}
-let data,refreshTask;
+let data,refreshTask,refreshTimer;
 const demoMembers=['admin','editor','viewer'].map(role=>({id:`demo-${role}`,email:`${role}@demo.invalid`,display_name:{admin:'演示管理员',editor:'演示录入员工',viewer:'演示只读成员'}[role],role,active:true,...defaultPermissions(role)}));
 export const store={
   cloud,trial:!cloud&&config.localTrial===true,role:cloud?null:'admin',user:null,member:cloud?null:demoMembers[0],discovery:null,requiresPasswordChange:false,
@@ -46,8 +46,16 @@ export const store={
     this.requiresPasswordChange=this.member.must_change_password;
     if(this.requiresPasswordChange){data={products:[],quotes:[],leads:[],deletionRequests:[],audit:[]};return viewData();}
     if(!await request('/rest/v1/rpc/member_role',{method:'POST',body:{}})){this.clearSession();throw new Error('账号安全信息已更新，请重新登录');}
-    const [products,quotes,leads,deletionRequests,audit,members]=await Promise.all([readAll('products','name'),readAll('quotes','created_at'),readAll('collection_items','fetched_at'),readAll('deletion_requests','created_at'),this.role==='admin'?readAll('management_audit','created_at'):Promise.resolve([]),this.role==='admin'?readAll('members','created_at'):Promise.resolve([this.member])]);
+    // 审计只用于「最近操作」展示（team-ui 取前 100 条），没必要每次翻完整个历史表。
+    const [products,quotes,leads,deletionRequests,audit,members]=await Promise.all([readAll('products','name'),readAll('quotes','created_at'),readAll('collection_items','fetched_at'),readAll('deletion_requests','created_at'),this.role==='admin'?readRecent('management_audit','created_at',200):Promise.resolve([]),this.role==='admin'?readAll('members','created_at'):Promise.resolve([this.member])]);
     data={products,quotes,leads,deletionRequests,audit,members};return viewData();
+  },
+  // 写库成功后不再让用户干等一次全量重读（跨境链路 5～12 秒）。
+  // 先把结果落到内存、界面立即更新，再在后台静默同步一次，补上数据库生成的字段。
+  refreshSoon(){
+    if(!cloud)return;
+    clearTimeout(refreshTimer);
+    refreshTimer=setTimeout(()=>{this.reload().then(next=>{if(typeof store.onRefresh==='function')store.onRefresh(next);}).catch(()=>{});},500);
   },
   async login(email,password){
     // 登录页只保留密码框：只传一个参数时，按配置中的登录邮箱提交。
@@ -76,7 +84,22 @@ export const store={
     const existing=data.quotes.find(q=>q.id===quote.id);
     if(existing?!canEditQuote(this.member,existing):!can(this.member,'can_create_quotes'))throw new Error('当前账号没有修改或录入权限');
     const clean=Object.fromEntries(mutableFields.filter(k=>quote[k]!==undefined).map(k=>[k,quote[k]]));if(this.role!=='admin')clean.status='pending';
-    if(cloud){const body=existing?clean:{...clean,id:quote.id,...(quote.collection_item_id?{collection_item_id:quote.collection_item_id}:{})};await request('/rest/v1/quotes'+(existing?`?id=eq.${encodeURIComponent(quote.id)}`:''),{method:existing?'PATCH':'POST',body});return this.reload();}
+    if(cloud){
+      const body=existing?clean:{...clean,id:quote.id,...(quote.collection_item_id?{collection_item_id:quote.collection_item_id}:{})};
+      try{await request('/rest/v1/quotes'+(existing?`?id=eq.${encodeURIComponent(quote.id)}`:''),{method:existing?'PATCH':'POST',body});}
+      catch(error){
+        // 同一条线索再点一次会撞 quotes.collection_item_id 唯一约束。
+        // 英文 duplicate key 看着像系统坏了，翻成「已经入库」并说明数据没丢。
+        if(/duplicate key|23505|collection_item_id/i.test(String(error?.message||'')))throw new Error('这条线索已经入库了，刷新页面即可在报价里看到，不必重复提交');
+        throw error;
+      }
+      // 写库成功即先落到内存，界面立刻更新；全量同步交给后台。
+      const saved={...existing,...clean,id:quote.id,created_by:existing?.created_by||this.member.id,created_at:existing?.created_at||new Date().toISOString(),collection_item_id:quote.collection_item_id||existing?.collection_item_id};
+      data.quotes=existing?data.quotes.map(q=>q.id===quote.id?saved:q):[...data.quotes,saved];
+      if(saved.collection_item_id){const lead=data.leads.find(l=>l.id===saved.collection_item_id);if(lead)lead.status='converted';}
+      this.refreshSoon();
+      return viewData();
+    }
     const next=structuredClone(data);const i=next.quotes.findIndex(q=>q.id===quote.id);
     const saved={...existing,...clean,id:quote.id,created_by:existing?.created_by||this.member.id,created_at:existing?.created_at||new Date().toISOString(),collection_item_id:quote.collection_item_id||existing?.collection_item_id};
     if(saved.collection_item_id){if(data.quotes.some(q=>q.id!==saved.id&&q.collection_item_id===saved.collection_item_id))throw new Error('该线索已经生成报价');const lead=next.leads.find(l=>l.id===saved.collection_item_id);if(!lead||lead.kind!=='supply')throw new Error('只有供货线索可以转成报价');lead.status='converted';}
@@ -106,7 +129,7 @@ export const store={
     requireAdmin();checkReason(reason);if(cloud){await request('/rest/v1/rpc/restore_quote',{method:'POST',body:{p_quote_id:id,p_reason:reason.trim()}});return this.reload();}
     const next=structuredClone(data);const quote=next.quotes.find(q=>q.id===id);if(!quote?.deleted_at)throw new Error('报价不在回收站');Object.assign(quote,{deleted_at:null,deleted_by:null,deletion_request_id:null,restored_at:new Date().toISOString(),restored_by:this.member.id,restore_reason:reason.trim()});localAudit(next,'quote_restored',id,{reason:reason.trim()});persist(next);return viewData();
   },
-  async addProduct(product){requireAdmin();if(cloud){await request('/rest/v1/products',{method:'POST',body:product});return this.reload();}const next=structuredClone(data);next.products.push(product);persist(next);return viewData();},
+  async addProduct(product){requireAdmin();if(cloud){await request('/rest/v1/products',{method:'POST',body:product});data.products=[...data.products,product].sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh'));this.refreshSoon();return viewData();}const next=structuredClone(data);next.products.push(product);persist(next);return viewData();},
   // 删除产品规格。已有报价引用的产品不允许直接删，避免报价变成无主记录。
   async deleteProduct(id){
    requireAdmin();
@@ -270,6 +293,8 @@ async function pushBackupToCloud(raw){
  return {products:products.length,quotes:inserted,failed};
 }
 async function readAll(table,order){const all=[];for(let offset=0;;offset+=1000){const batch=await request(`/rest/v1/${table}?select=*&order=${order}.asc,id.asc&limit=1000&offset=${offset}`);all.push(...batch);if(batch.length<1000)return all;}}
+// 只取最近的 N 行：日志类表（审计）历史越长越拖慢每次读库，界面也只展示最近 100 条。
+async function readRecent(table,order,limit){return request(`/rest/v1/${table}?select=*&order=${order}.desc&limit=${limit}`);}
 async function request(path,{method='GET',body,headers={},anonymous=false}={}){
   if(!anonymous&&session?.refresh_token&&session.expires_at<Date.now()/1000+60){if(!refreshTask)refreshTask=request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token},anonymous:true}).then(value=>{session={...value,expires_at:Math.floor(Date.now()/1000)+value.expires_in};localStorage.setItem(SESSION_KEY,JSON.stringify(session));}).finally(()=>{refreshTask=null;});await refreshTask;}
   let response;

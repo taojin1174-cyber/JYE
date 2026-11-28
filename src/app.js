@@ -59,6 +59,9 @@ const options=(values,current,first)=>`${first!==undefined?`<option value="">${e
 const productLabel=p=>p?`${p.name} / ${p.state} / ${p.spec}`:'产品已移除';
 // 规格本身就写着「待核实」时不再补一行同样的说明，避免同一个意思出现两次。
 const productCell=p=>p?`<div class="product-name">${esc(p.name)}<span class="tag ${p.state==='鲜品'?'fresh':'frozen'}">${esc(p.state)}</span></div><div class="product-spec">${esc(p.spec)}</div>${hasComparableSpec(p)?'':`<div class="product-spec">${/待核实/.test(p.spec||'')?'不计入均价':'规格待核实，暂不统计'}</div>`}`:'未知产品';
+// 供货报价表只要「产品名 + 鲜冻 + 少量规格」：规格本身写着「待核实」时不再占一行，
+// 是否计入均价由表尾那句说明统一交代，不在每行重复。
+const quoteProductCell=p=>p?`<div class="product-name">${esc(p.name)}<span class="tag ${p.state==='鲜品'?'fresh':'frozen'}">${esc(p.state)}</span></div>${hasComparableSpec(p)?`<div class="product-spec">${esc(p.spec)}</div>`:''}`:'未知产品';
 const queryOptions=(id,extra={})=>({days:state.days,basis:state.basis,province:state.province,productId:id,products:data.products,...extra});
 const stats=id=>summarize(latestQuotes(data.quotes,queryOptions(id)));
 // 来源 / 网址 / 采集痕迹一律只在「数据设置」输入密码解锁后出现。
@@ -135,7 +138,7 @@ function quotePanel(rows, p, s) {
  const pageSize = 20; const total = Math.max(1, Math.ceil(rows.length / pageSize));
  state.pageNumber = Math.min(state.pageNumber, total);
  const pageRows = rows.slice((state.pageNumber - 1) * pageSize, state.pageNumber * pageSize);
- return `<section class="panel market-results"><div class="panel-head"><h2>供货报价 <span class="compare-count">${rows.length} 条${s?.sparse?' · 样本较少':''}</span></h2><select aria-label="排序方式" data-filter="sort">${options([['price','供货价：'+(state.sortDir==='desc'?'从高到低':'从低到高')],['date','报价日：从新到旧']],state.sort)}</select></div><div class="table-wrap"><table><thead><tr><th>产品 / 规格</th><th>供应商 / 地区</th><th aria-sort="${state.sort!=='price'?'none':state.sortDir==='asc'?'ascending':'descending'}"><button class="th-sort" type="button" data-sort-price title="按供货价${state.sort==='price'&&state.sortDir==='asc'?'从低到高排序，点击改为从高到低':'从高到低排序，点击改为从低到高'}">供货价 · 元/kg${icon(state.sort==='price'&&state.sortDir==='desc'?'sortNew':'sortOld',12)}</button></th><th>联系方式</th><th>采购条件</th><th>报价日 / 有效期</th><th></th></tr></thead><tbody>${pageRows.map(q=>`<tr><td>${productCell(product(q.product_id))}</td><td><div>${esc(q.supplier)}</div><div class="product-spec">${esc(q.province)} · ${esc(q.city||'未填城市')}</div></td><td class="number ${p&&q.price===s?.min?'green':''}">${money(q.price)}<small class="compare-mobile-unit"> 元/kg</small>${p&&q.price===s?.min?'<span class="tag fresh">最低</span>':''}</td><td><small class="compare-mobile-unit">联系方式 </small>${quoteContact(q)}</td><td>${esc(q.min_order||'起订量待询')}<div class="product-spec">${esc(bases[q.basis])}</div></td><td>${esc(q.quoted_on)}<div class="product-spec">有效至 ${esc(q.valid_until)}</div></td><td><button class="row-action" data-detail="${esc(q.id)}">详情 ${icon('chevron',12)}</button></td></tr>`).join('')||'<tr><td colspan="7" class="empty">没有符合条件的有效报价，试试调整筛选或录入报价。</td></tr>'}</tbody></table></div><div class="pagination"><span>北京时间 ${dayString().replaceAll('-','.')} · ${esc(bases[state.basis])} · 已去重，过期与未确认报价不参与</span><div><button class="btn small" data-pagination="-1" ${state.pageNumber<=1?'disabled':''}>上一页</button><span>${state.pageNumber} / ${total}</span><button class="btn small" data-pagination="1" ${state.pageNumber>=total?'disabled':''}>下一页</button></div></div></section>`;
+ return `<section class="panel market-results"><div class="panel-head"><h2>供货报价 <span class="compare-count">${rows.length} 条${s?.sparse?' · 样本较少':''}</span></h2><select aria-label="排序方式" data-filter="sort">${options([['price','供货价：'+(state.sortDir==='desc'?'从高到低':'从低到高')],['date','报价日：从新到旧']],state.sort)}</select></div><div class="table-wrap"><table><thead><tr><th>产品 / 规格</th><th>供应商 / 地区</th><th aria-sort="${state.sort!=='price'?'none':state.sortDir==='asc'?'ascending':'descending'}"><button class="th-sort" type="button" data-sort-price title="按供货价${state.sort==='price'&&state.sortDir==='asc'?'从低到高排序，点击改为从高到低':'从高到低排序，点击改为从低到高'}">供货价 · 元/kg${icon(state.sort==='price'&&state.sortDir==='desc'?'sortNew':'sortOld',12)}</button></th><th aria-label="操作"></th></tr></thead><tbody>${pageRows.map(q=>`<tr><td>${quoteProductCell(product(q.product_id))}</td><td><div>${esc(q.supplier)}</div><div class="product-spec">${esc(q.province)} · ${esc(q.city||'未填城市')}</div></td><td class="number ${p&&q.price===s?.min?'green':''}">${money(q.price)}<small class="compare-mobile-unit"> 元/kg</small>${p&&q.price===s?.min?'<span class="tag fresh">最低</span>':''}</td><td><button class="row-action" data-detail="${esc(q.id)}">详情 ${icon('chevron',12)}</button></td></tr>`).join('')||'<tr><td colspan="4" class="empty">没有符合条件的有效报价，试试调整筛选或录入报价。</td></tr>'}</tbody></table></div><div class="pagination"><span>北京时间 ${dayString().replaceAll('-','.')} · ${esc(bases[state.basis])} · 已去重，过期与未确认报价不参与${rows.some(q=>!hasComparableSpec(product(q.product_id)||{}))?'；规格待核实的仅列出、不计入均价':''}</span><div><button class="btn small" data-pagination="-1" ${state.pageNumber<=1?'disabled':''}>上一页</button><span>${state.pageNumber} / ${total}</span><button class="btn small" data-pagination="1" ${state.pageNumber>=total?'disabled':''}>下一页</button></div></div></section>`;
 }
 function overview() {
  const rows = comparisonRows();
@@ -347,7 +350,7 @@ function quoteForm(existing,lead) {
 function quoteDetail(id) {
  const q=data.quotes.find(q=>q.id===id); if(!q)return;
  const p=product(q.product_id);
- showDialog(dialogHead('报价详情',productLabel(p))+`<div class="form-body"><div class="form-grid">${[['供应商',q.supplier],['地区',`${q.province} ${q.city}`],['供货价格',`¥ ${money(q.price)} / kg`],['价格口径',bases[q.basis]],['报价日期',q.quoted_on],['有效期',q.valid_until],['起订量',q.min_order||'未填写'],['运费（元/kg）',q.freight!=null?`¥ ${money(q.freight)}`:'待询'],['状态',`${statuses[q.status]}${q.valid_until<dayString()?' · 已过期':''}`]].map(([l,v])=>field(l,`<div>${esc(v)}</div>`)).join('')}${admin()?field('出处',`<div>${esc(q.source==='engine'?'引擎采集':'人工询价')} · ${esc(q.source_name||'未填写')}</div>${q.source_url&&/^https?:\/\//i.test(q.source_url)?`<div class="source-url"><a target="_blank" rel="noopener noreferrer" href="${esc(q.source_url)}">${esc(q.source_url)}</a></div>`:'<div class="source-url subtle">未提供源网址</div>'}`,true):''}${field('备注',`<div style="white-space:pre-wrap;line-height:1.8">${esc(safeNotes(q.notes))}</div>`,true)}${q.reviewed_at?field('最近审核时间',`<span class="subtle">${esc(new Date(q.reviewed_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}))}</span>`,true):''}</div></div><div class="dialog-foot">${admin()?`<button class="btn" data-edit="${esc(q.id)}">编辑报价</button>${q.status==='pending'?`<button class="btn danger" data-review="rejected" data-id="${esc(q.id)}">忽略</button><button class="btn primary" data-review="approved" data-id="${esc(q.id)}">确认入库</button>`:''}`:''}<button class="btn" data-action="close">关闭</button></div>`);
+ showDialog(dialogHead('报价详情',productLabel(p))+`<div class="form-body"><div class="form-grid">${[['供应商',q.supplier],['联系方式',quoteMobile(q.notes)||'未填写'],['地区',`${q.province} ${q.city}`],['供货价格',`¥ ${money(q.price)} / kg`],['价格口径',bases[q.basis]],['报价日期',q.quoted_on],['有效期',q.valid_until],['起订量',q.min_order||'未填写'],['运费（元/kg）',q.freight!=null?`¥ ${money(q.freight)}`:'待询'],['状态',`${statuses[q.status]}${q.valid_until<dayString()?' · 已过期':''}`]].map(([l,v])=>field(l,`<div>${esc(v)}</div>`)).join('')}${admin()?field('出处',`<div>${esc(q.source==='engine'?'引擎采集':'人工询价')} · ${esc(q.source_name||'未填写')}</div>${q.source_url&&/^https?:\/\//i.test(q.source_url)?`<div class="source-url"><a target="_blank" rel="noopener noreferrer" href="${esc(q.source_url)}">${esc(q.source_url)}</a></div>`:'<div class="source-url subtle">未提供源网址</div>'}`,true):''}${field('备注',`<div style="white-space:pre-wrap;line-height:1.8">${esc(safeNotes(q.notes))}</div>`,true)}${q.reviewed_at?field('最近审核时间',`<span class="subtle">${esc(new Date(q.reviewed_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}))}</span>`,true):''}</div></div><div class="dialog-foot">${admin()?`<button class="btn" data-edit="${esc(q.id)}">编辑报价</button>${q.status==='pending'?`<button class="btn danger" data-review="rejected" data-id="${esc(q.id)}">忽略</button><button class="btn primary" data-review="approved" data-id="${esc(q.id)}">确认入库</button>`:''}`:''}<button class="btn" data-action="close">关闭</button></div>`);
 }
 // 核价品类管理：改名 / 停用 / 删除（可恢复），停用后全站核价入口一并移除。
 function categoryDialog() {
@@ -469,7 +472,7 @@ document.addEventListener('click',event=>{
    if(!admin())throw new Error('首次入库该品类需要管理员添加产品规格');
    data=await store.addProduct(q.product);
   }
-  await store.saveQuote(quote);data=await store.reload();dialog.close();render();
+  data=await store.saveQuote(quote);dialog.close();render();
   toast(quote.status==='approved'?'已确认入库；参考均价已更新':'已保存到待确认列表');
  },el);return;}
  if(el.dataset.dismissLead){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.dismissLead(el.dataset.dismissLead);render();toast('已忽略该线索');},el);return;}
@@ -510,7 +513,7 @@ document.addEventListener('click',event=>{
  if(el.dataset.edit){quoteForm(data.quotes.find(q=>q.id===el.dataset.edit));return;}
  if(el.dataset.reviewStatus){changeValue({reviewStatus:el.dataset.reviewStatus});return;}
  if(el.dataset.pagination){state.pageNumber+=Number(el.dataset.pagination);render();return;}
- if(el.dataset.review){execute(async()=>{if(!admin())throw new Error('需要管理员权限');await store.review(el.dataset.id,el.dataset.review);data=await store.reload();dialog.close();render();toast(el.dataset.review==='approved'?'已确认入库；有效报价将参与均价':el.dataset.review==='pending'?'已退回待确认':'已忽略，报价不参与均价');},el);return;}
+ if(el.dataset.review){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.review(el.dataset.id,el.dataset.review);dialog.close();render();toast(el.dataset.review==='approved'?'已确认入库；有效报价将参与均价':el.dataset.review==='pending'?'已退回待确认':'已忽略，报价不参与均价');},el);return;}
  const action=el.dataset.action;
  if(action==='close')dialog.close();
  if(action==='add')quoteForm();
@@ -592,7 +595,7 @@ document.addEventListener('submit',event=>{
    if(form.dataset.leadId)quote.collection_item_id=form.dataset.leadId;
    validateQuote(quote,customProduct?[...data.products,customProduct]:data.products);
    if(customProduct&&!data.products.some(p=>p.id===customProduct.id))data=await store.addProduct(customProduct);
-   await store.saveQuote(quote);data=await store.reload();dialog.close();render();toast(quote.status==='approved'?'报价已入库，参考均价已更新':'已保存到待确认列表');
+   data=await store.saveQuote(quote);dialog.close();render();toast(quote.status==='approved'?'报价已入库，参考均价已更新':'已保存到待确认列表');
   }
   if(form.id==='category-rename-form') {
    if(!admin())throw new Error('需要管理员权限');
@@ -632,6 +635,8 @@ function accessPage(error='') {
  document.querySelector('#access-password')?.focus();
 }
 async function boot() {
+ // 入库等写操作先把结果落到内存立即显示，后台再静默同步一次；同步完成时只重绘列表，不动已打开的弹窗。
+ store.onRefresh=next=>{data=next;render();};
  try {const result=await store.init();if(result){data=result;render();}else loginPage();}
  catch(error) {
   if(store.cloud)loginPage(error.message);

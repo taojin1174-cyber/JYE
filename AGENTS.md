@@ -1,4 +1,4 @@
-# AGENTS.md · 行情跳动（JYE）
+# AGENTS.md · 肉价通（JYE，项目目录仍叫「行情跳动」）
 
 **任何 AI（Codex / Cursor / Claude Code / Copilot / 其他）接手本仓库前，先读完本文件。**
 这里只写「必须知道、做错就出事」的规矩。操作细节见文末文档索引。

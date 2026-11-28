@@ -84,7 +84,7 @@ function header() {
  const pending=data.quotes.filter(q=>q.status==='pending').length;
  // 账号区直接显示姓名（BY-Skill 2.6）：不再用首字圆形头像代替身份。
  const who=store.member?.display_name||String(store.user?.email||'').split('@')[0]||'账户';
- return `<header class="topbar"><a href="#overview" class="brand" aria-label="行情跳动首页"><img src="./favicon.svg" alt=""><div><strong>行情跳动</strong></div></a><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','数据设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><button class="account" data-action="account" aria-label="账户信息：${esc(who)}">${esc(who)}</button></div></header>`;
+ return `<header class="topbar"><a href="#overview" class="brand" aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','数据设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><button class="account" data-action="account" aria-label="账户信息：${esc(who)}">${esc(who)}</button></div></header>`;
 }
 function render() {
  if(!['overview','settings'].includes(state.page)) state.page='overview';
@@ -436,7 +436,7 @@ function exportSelected(fields) {
   header=showOrigin?[...base,'来源方式','来源名称','原始链接','审核状态','备注']:[...base,'审核状态','备注'];
   rows=records.map(q=>{const p=product(q.product_id);const core=[p?.category,p?.name,p?.state,p?.spec,q.supplier,q.province,q.city,q.price,bases[q.basis],q.freight,q.min_order,q.quoted_on,q.valid_until];return showOrigin?[...core,q.source==='engine'?'引擎采集':'人工询价',q.source_name,q.source_url,statuses[q.status],q.notes]:[...core,statuses[q.status],q.notes];});
  }
- download('\uFEFF'+[header,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n'),`行情跳动-${fields.type==='leads'?'采集线索':'供货报价'}-${fields.category||'全部品类'}-${dayString()}.csv`);
+ download('\uFEFF'+[header,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n'),`肉价通-${fields.type==='leads'?'采集线索':'供货报价'}-${fields.category||'全部品类'}-${dayString()}.csv`);
  dialog.close();toast(`已导出 ${records.length} 条记录`);
 }
 function exportData() {
@@ -453,7 +453,7 @@ function exportData() {
   const quotes=state.page==='settings'?(state.settingsView==='review'?data.quotes.filter(q=>q.status===state.reviewStatus):data.quotes):comparisonRows();
   rows=quotes.map(q=>{const p=product(q.product_id);const core=[p?.category,p?.name,p?.state,p?.spec,q.supplier,q.province,q.city,q.price,bases[q.basis],q.freight,q.min_order,q.quoted_on,q.valid_until];return showOrigin?[...core,q.source_name,q.source_url,statuses[q.status],q.notes]:[...core,statuses[q.status],safeNotes(q.notes)];});
  }
- download('\uFEFF'+[header,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n'),`行情跳动-${state.page==='overview'?'供货报价':state.page}-${dayString()}.csv`);
+ download('\uFEFF'+[header,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n'),`肉价通-${state.page==='overview'?'供货报价':state.page}-${dayString()}.csv`);
  toast('已导出当前筛选范围的数据');
 }
 let toastTimer;
@@ -537,7 +537,7 @@ document.addEventListener('click',event=>{
  if(action==='manage-categories')categoryDialog();
  if(action==='import-backup')document.querySelector('#import-backup-file')?.click();
  if(action==='export'){if(state.page==='settings')exportForm();else exportData();}
- if(action==='backup')download(store.backup(),`行情跳动-完整备份-${dayString()}.json`,'application/json');
+ if(action==='backup')download(store.backup(),`肉价通-完整备份-${dayString()}.json`,'application/json');
  if(action==='account')accountDialog();
  if(action==='lock-access')execute(async()=>{settingsAccess.lock();accessGate.lock();if(store.cloud)await store.logout();dialog.close();accessPage();toast('已退出访问，需重新输入密码');},el);
  if(action==='reset-filters')changeValue({category:'',product:'',province:'',source:'',search:'',basis:'factory',days:7,sort:'price',sortDir:'asc'});
@@ -635,7 +635,7 @@ async function showMembers() {
  const members=await store.members();
  showDialog(dialogHead('团队成员','新增成员请先在 Supabase Authentication 中邀请，再加入 members 表授权。')+`<form id="members-form"><div class="form-body"><p class="form-error" role="alert"></p>${members.map(m=>`<div class="settings-row"><span>${esc(m.display_name||m.email||m.id)}${m.id===store.user?.id?'（你）':''}</span>${m.id===store.user?.id?'<span class="muted">管理员</span>':`<select name="${esc(m.id)}" aria-label="${esc(m.display_name||m.email)}的角色" data-original="${esc(m.role)}">${options([['viewer','只读成员'],['editor','编辑人员'],['admin','管理员']],m.role)}</select>`}</div>`).join('')}</div><div class="dialog-foot"><button class="btn" type="button" data-action="close">取消</button><button class="btn primary" type="submit">保存权限</button></div></form>`);
 }
-function loginPage(error='') {app.innerHTML=`<main class="login"><img src="./favicon.svg" width="40" height="40" alt="行情跳动"><h1>验证数据库口令</h1><p>首次在这台设备打开，或登录状态已过期。<br>口令由你自己保管，网页不保存、不缓存。</p><form id="login-form"><p class="form-error" role="alert">${esc(error)}</p><div class="field"><label for="password">数据库口令</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus></div><button class="btn primary" type="submit">验证并进入</button></form><small class="access-tip">验证通过后本设备会记住登录状态，之后只输访问密码即可。</small><p class="net-hint" hidden></p></main>`;
+function loginPage(error='') {app.innerHTML=`<main class="login"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>验证数据库口令</h1><p>首次在这台设备打开，或登录状态已过期。<br>口令由你自己保管，网页不保存、不缓存。</p><form id="login-form"><p class="form-error" role="alert">${esc(error)}</p><div class="field"><label for="password">数据库口令</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus></div><button class="btn primary" type="submit">验证并进入</button></form><small class="access-tip">验证通过后本设备会记住登录状态，之后只输访问密码即可。</small><p class="net-hint" hidden></p></main>`;
  // 静默探一次数据库是否可达：手机网络连不上 supabase.co 时，
  // 以前只能反复试密码，看不出是网络问题。这里直接说清楚。
  setTimeout(async()=>{try{if(typeof window==='undefined')return;const hint=app.querySelector?.('.net-hint');if(!hint)return;if(await probeCloud()==='fail'){hint.hidden=false;hint.textContent='当前网络连不到云端数据库（supabase.co）。这不是口令问题——请切换 Wi-Fi 或移动网络后重试。';}}catch{}},80);}
@@ -646,7 +646,7 @@ function accountDialog() {
 }
 // 全站访问门：未解锁前不加载任何数据，报价与线索不进入内存和页面。
 function accessPage(error='') {
- app.innerHTML=`<main class="login access"><img src="./favicon.svg" width="40" height="40" alt="行情跳动"><h1>行情跳动</h1><p>内部采购参考站，请输入访问密码。</p><form id="access-form"><p class="form-error" role="alert">${esc(error)}</p><div class="field"><label for="access-password">访问密码</label><input id="access-password" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="请输入访问密码" autofocus></div><button class="btn primary" type="submit">进入</button></form><small class="access-tip">仅在本设备记住访问状态，清除浏览器数据后需重新输入。</small></main>`;
+ app.innerHTML=`<main class="login access"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>肉价通</h1><p>内部采购参考站，请输入访问密码。</p><form id="access-form"><p class="form-error" role="alert">${esc(error)}</p><div class="field"><label for="access-password">访问密码</label><input id="access-password" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="请输入访问密码" autofocus></div><button class="btn primary" type="submit">进入</button></form><small class="access-tip">仅在本设备记住访问状态，清除浏览器数据后需重新输入。</small></main>`;
  document.querySelector('#access-password')?.focus();
 }
 async function boot() {

@@ -190,7 +190,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:10px}
 </div>
 <div class="wrap" id="app" hidden>
 <header>
-  <a href="./index.html#settings/sources" style="display:inline-block;margin-bottom:8px;color:var(--brand);text-decoration:none;font-weight:600">← 返回行情跳动</a>
+  <a href="./index.html#settings/sources" style="display:inline-block;margin-bottom:8px;color:var(--brand);text-decoration:none;font-weight:600">← 返回肉价通</a>
   <h1>四品类供货线索表</h1>
   <div class="sub">更新 <b id="fetched"></b> · 共 <b id="total"></b> 条 · <b>待核实线索，不进入供货均价</b></div>
 </header>

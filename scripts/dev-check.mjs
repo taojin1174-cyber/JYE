@@ -150,7 +150,7 @@ if (isRepo) {
 // 输出
 const ICON = { ok: '[ OK ]', warn: '[WARN]', fail: '[FAIL]', info: '[INFO]' };
 const line = '─'.repeat(52);
-console.log(`\n行情跳动 · 开工自检\n${line}`);
+console.log(`\n肉价通 · 开工自检\n${line}`);
 for (const item of results) {
   console.log(`${ICON[item.level]} ${item.label}`);
   if (item.hint) console.log(`       ${item.hint}`);

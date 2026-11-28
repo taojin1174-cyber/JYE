@@ -105,7 +105,7 @@
       const blob = new Blob(['\uFEFF' + JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `行情跳动-本机救援-${stamp}.json`;
+      link.download = `肉价通-本机救援-${stamp}.json`;
       document.body.appendChild(link);
       link.click();
       link.remove();

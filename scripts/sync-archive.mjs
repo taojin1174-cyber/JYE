@@ -84,7 +84,7 @@ function main() {
   const envPath = join(ROOT, '.env');
   if (existsSync(envPath)) {
     const lines = readFileSync(envPath, 'utf8').split('\n').filter(line => line.trim());
-    const body = `【密钥备份】行情跳动 —— 换电脑时需要这个文件
+    const body = `【密钥备份】肉价通 —— 换电脑时需要这个文件
 生成时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
 
 为什么单独有这一份：

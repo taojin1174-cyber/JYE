@@ -342,7 +342,7 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
 
   assert.doesNotMatch(html, /产品参考均价/, '产品参考均价汇总表已按用户要求移除');
 
-  const toolbarAt = html.indexOf('<div class="market-toolbar"');
+  const toolbarAt = html.indexOf('class="market-toolbar');
   const cardsAt = html.indexOf('<div class="cards">');
   const chartAt = html.indexOf('class="panel chart-panel"');
   const tableAt = html.indexOf('class="panel market-results"');
@@ -350,14 +350,15 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
   assert.ok(chartAt > cardsAt, '走势排在卡片之后');
   assert.ok(tableAt > chartAt, '报价表排在走势之后');
 
-  // 2026-11-29：顶部筛选与搜索默认收进「筛选」按钮，按钮排在「导出数据」右侧。
-  assert.match(html, /aria-controls="market-filters"/, '筛选按钮应声明它控制的抽屉');
-  assert.match(html, /data-action="toggle-filters"[^>]*aria-expanded="false"/, '默认是收起状态');
-  assert.doesNotMatch(html, /market-toolbar open/, '首屏不应展开筛选抽屉');
+  // 2026-11-29 定版：参数（五个下拉 + 搜索）常显并与操作按钮同一行，筛选按钮排最右，仍可收起。
+  assert.match(html, /aria-controls="market-filters"/, '筛选按钮应声明它控制的参数区');
+  assert.match(html, /data-action="toggle-filters"[^>]*aria-expanded="true"/, '首屏参数直接展开');
+  assert.match(html, /class="market-toolbar open"/, '首屏就是展开态，不再默认收起');
   const exportAt = html.indexOf('data-action="export"');
   const toggleAt = html.indexOf('data-action="toggle-filters"');
+  const paramsAt = html.indexOf('id="market-filters"');
   assert.ok(exportAt >= 0 && toggleAt > exportAt, '筛选按钮在导出数据右侧');
-  assert.ok(html.indexOf('id="market-filters"') > toggleAt, '抽屉内容在按钮之后');
+  assert.ok(paramsAt >= 0 && paramsAt < toggleAt, '参数区在按钮左侧');
   assert.match(html, /class="filter-summary"/, '收起时仍显示当前口径摘要');
 
   // 卡片区只放主力三类
@@ -380,24 +381,28 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
   assert.doesNotMatch(app.innerHTML, /鲜鸡蛋/, '切到羊之后报价表只剩羊');
 });
 
-test('筛选抽屉：默认收起，点开后改条件不会自己收回去，重置留在抽屉内', async () => {
+test('参数与操作按钮同一行：默认展开，点筛选收起只剩摘要，重置跟在参数末尾', async () => {
   const app = stubDom('#overview');
-  await import('../src/app.js?route=filter-drawer');
-  assert.doesNotMatch(app.innerHTML, /market-toolbar open/, '进入页面时筛选是收起的');
+  await import('../src/app.js?route=filter-bar');
+  assert.match(app.innerHTML, /class="market-toolbar open"/, '进入页面参数就是铺开的');
   assert.match(app.innerHTML, /data-action="reset-filters"/);
-  assert.ok(app.innerHTML.indexOf('data-action="reset-filters"') > app.innerHTML.indexOf('id="market-filters"'), '重置在抽屉里，不再占操作行');
+  assert.ok(app.innerHTML.indexOf('data-action="reset-filters"') > app.innerHTML.indexOf('id="market-filters"'), '重置跟在参数区末尾，不再占操作行');
+  // 参数与按钮必须在同一个 .market-bar 里，中间不能有第二块容器——否则又变回上下两块。
+  const bar = app.innerHTML.slice(app.innerHTML.indexOf('<div class="market-bar">'), app.innerHTML.indexOf('<div class="cards">'));
+  assert.ok(bar.indexOf('id="market-filters"') < bar.indexOf('class="page-bar-actions"'), '参数在左侧、按钮在右侧');
+  assert.doesNotMatch(bar, /filter-drawer/, '参数不再另起一块');
 
+  // 测试桩里没有真实 .market-toolbar 节点，收起效果要通过「改条件触发重渲染」验证状态确实被记住。
   app.__click({ action: 'toggle-filters' });
   app.__change({ filter: 'days' }, '30');
-  assert.match(app.innerHTML, /class="market-toolbar open"/, '展开后再改条件，抽屉应保持展开');
+  assert.doesNotMatch(app.innerHTML, /market-toolbar open/, '点筛选后收起，改条件不会自己弹回来');
+  assert.match(app.innerHTML, /aria-expanded="false"/, '收起状态同步给辅助技术');
+  assert.match(app.innerHTML.match(/<p class="filter-summary">([^<]*)<\/p>/)?.[1] || '', /近 30 天/, '收起后仍能看出当前口径');
+
+  app.__click({ action: 'toggle-filters' });
+  app.__change({ filter: 'days' }, '7');
+  assert.match(app.innerHTML, /class="market-toolbar open"/, '再点一次恢复展开');
   assert.match(app.innerHTML, /aria-expanded="true"/, '展开状态同步给辅助技术');
-  const summary = app.innerHTML.match(/<p class="filter-summary">([^<]*)<\/p>/)?.[1] || '';
-  assert.match(summary, /近 30 天/, '口径摘要跟着当前条件变');
-  // 2026-11-29 返工：摘要与按钮同在一行容器内，抽屉紧跟其后，两者共用一张卡片；
-  // 展开时摘要不能消失，否则左侧空出一大片。
-  const bar = app.innerHTML.match(/<div class="market-bar">([\s\S]*?)<div class="filter-drawer"/)?.[1] || '';
-  assert.match(bar, /class="filter-summary"/, '展开时摘要仍在按钮同一行');
-  assert.match(bar, /data-action="toggle-filters"/, '筛选按钮与摘要在同一容器');
 });
 
 test('选中不展示卡片的品类时不输出空卡片容器，避免留出空白块', async () => {

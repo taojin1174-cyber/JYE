@@ -21,7 +21,7 @@ const icon = (name,size=16) => `<svg width="${size}" height="${size}" viewBox="0
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
-const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',reviewStatus:'pending',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,filtersOpen:false};
+const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',reviewStatus:'pending',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,filtersOpen:true};
 let data={products:[],quotes:[],leads:[]};
 let busy=false;
 let sessionStore;
@@ -139,7 +139,9 @@ function marketToolbar() {
  const list = visibleProducts().filter(p => !state.category || p.category === state.category);
  const open = state.filtersOpen;
  const count = activeFilterCount();
- return `<div class="market-toolbar${open ? ' open' : ''}"><div class="market-bar"><p class="filter-summary">${esc(filterSummary())}</p><div class="page-bar-actions">${pageActionButtons()}<button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${open}" aria-controls="market-filters">${icon('filter',14)}筛选${count?`<span class="filter-count" title="已选 ${count} 项条件">${count}</span>`:''}<span class="filter-caret">${icon('chevron',12)}</span></button></div></div><div class="filter-drawer" id="market-filters"><div class="filters market-filters"><select aria-label="品类" data-filter="category">${options(categories(),state.category,'全部品类')}</select><select aria-label="产品规格" data-filter="product">${options(list.map(p=>[p.id,productLabel(p)]),state.product,'全部产品规格')}</select>${provinceSelect()}${periodSelect()}${basisSelect()}<label class="search">${icon('search',15)}<input aria-label="搜索供应商或地区" placeholder="搜索供应商、地区…" value="${esc(state.search)}" id="search"></label><button class="text-btn reset-filters" data-action="reset-filters">重置</button></div></div></div>`;
+ // 2026-11-29 用户定版：参数（五个下拉 + 搜索）直接铺在操作按钮左侧，同一行；筛选按钮排最右，仍可收起只看摘要。
+ // 之前是「按钮一行 + 下方抽屉」，展开时上下分成两块、左侧还空一片，用户不认这个结构。
+ return `<div class="market-toolbar${open ? ' open' : ''}"><div class="market-bar"><p class="filter-summary">${esc(filterSummary())}</p><div class="filters market-filters" id="market-filters"><select aria-label="品类" data-filter="category">${options(categories(),state.category,'全部品类')}</select><select aria-label="产品规格" data-filter="product">${options(list.map(p=>[p.id,productLabel(p)]),state.product,'全部产品规格')}</select>${provinceSelect()}${periodSelect()}${basisSelect()}<label class="search">${icon('search',15)}<input aria-label="搜索供应商或地区" placeholder="搜索供应商、地区…" value="${esc(state.search)}" id="search"></label><button class="text-btn reset-filters" data-action="reset-filters">重置</button></div><div class="page-bar-actions">${pageActionButtons()}<button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${open}" aria-controls="market-filters" title="${open ? '收起参数' : '展开参数'}">${icon('filter',14)}筛选${count?`<span class="filter-count" title="已选 ${count} 项条件">${count}</span>`:''}<span class="filter-caret">${icon('chevron',12)}</span></button></div></div></div>`;
 }
 // 品类卡片既是概览也是入口：点一下就把品类 / 规格、走势和下面的报价表一起切过去，
 // 原来表格里的「去比价」按钮和两页之间的跳转都不再需要。

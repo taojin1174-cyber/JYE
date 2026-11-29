@@ -105,29 +105,37 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
 .filters .segmented{flex-wrap:wrap}
 @media(max-width:760px){.filters .segmented{width:100%}}
 
-/* 行情总览：筛选与搜索收进「筛选」按钮（2026-11-29 用户指定），按钮排在「导出数据」右侧，点开才展开。
-   按钮行与展开的筛选区共用同一张卡片：收起时是一行工具条，展开时下方直接接筛选区，
-   不拆成「裸按钮行 + 独立白卡」两块；展开时摘要不隐藏，否则左侧空出一大片。 */
+/* 行情总览：参数常显，与操作按钮同一行（2026-11-29 用户定版：参数设置和录入报价做成一行，筛选按钮放最右）。
+   收起时只留摘要 + 按钮；展开时参数直接铺在按钮左侧，不再另起一行抽屉、也不分成两块。 */
 .market-toolbar{margin-bottom:16px;background:#fff;border:1px solid var(--line);border-radius:7px}
-.market-bar{display:flex;align-items:center;gap:12px;min-width:0;padding:10px 16px}
+.market-bar{display:flex;align-items:center;gap:8px;min-width:0;padding:9px 16px;flex-wrap:nowrap}
 .filter-summary{margin:0;font-size:11px;color:#7f8b83;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.market-bar .page-bar-actions{margin-left:auto}
+.market-bar .page-bar-actions{margin-left:auto;flex:0 0 auto}
 .market-toolbar.open .filter-toggle{background:#eef7f1;border-color:#cfe3d7;color:var(--green)}
 .filter-count{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#eaf4ee;color:#22704f;font-size:10px;font-weight:600;line-height:1}
 .filter-caret{display:inline-flex;color:#8d988f}
 .filter-caret svg{transition:transform .16s}
 .market-toolbar.open .filter-caret svg{transform:rotate(90deg)}
-.filter-drawer{margin:0;padding:14px 16px;background:#fbfcfb;border-top:1px solid var(--line);border-radius:0 0 7px 7px}
-.market-toolbar:not(.open) .filter-drawer{display:none}
-.market-filters{margin:0;gap:8px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
-.market-filters .reset-filters{margin-left:0;justify-self:end}
-.market-filters select{min-width:0;width:100%}
-.market-filters .search{grid-column:span 2;width:100%;max-width:none;min-width:0;flex:none}
+.market-filters{display:flex;align-items:center;flex:1 1 0;min-width:0;margin:0;gap:8px}
+.market-filters select{flex:1 1 0;min-width:88px;width:auto}
+/* 五个下拉按内容长短分宽：「规格」「口径」文字最长，占大头；品类、地区、周期短，让出空间 */
+.market-filters select[data-filter="product"]{flex:1.7 1 0}
+.market-filters select[data-filter="basis"]{flex:1.6 1 0}
+.market-filters select[data-filter="category"],.market-filters select[data-filter="province"],.market-filters select[data-filter="days"]{flex:.8 1 0}
+.market-filters .search{flex:0 1 190px;min-width:126px;max-width:none;width:auto}
+.market-filters .reset-filters{flex:0 0 auto;margin-left:0;margin-right:8px;justify-self:auto}
 .market-filters input{min-width:0;width:100%}
-/* 宽屏才压成一行：5 个下拉等宽 + 搜索 + 重置；1240 以下分两行，避免下拉被压到截断文字 */
-@media(min-width:1240px){
- .market-filters{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(150px,200px) auto}
- .market-filters .search{grid-column:auto}
+/* 展开时参数本身就说明了周期与品类，摘要冗余；收起时才显示，保证左侧不空。
+   只在能排成一行的宽屏隐藏，两行布局时摘要留着填第一行左侧。 */
+@media(min-width:1401px){
+ .market-toolbar.open .filter-summary{display:none}
+}
+.market-toolbar:not(.open) .market-filters{display:none}
+/* 1400 以下「参数 + 三个按钮」一行放不下（内容区需约 1220px，视口约 1400）：
+   按钮留在第一行右侧、摘要填空左侧，参数独占第二行并铺满——宁可两行，也不把「全部产品规格」压成半截字 */
+@media(max-width:1400px){
+ .market-bar{flex-wrap:wrap}
+ .market-filters{order:3;flex:1 1 100%}
 }
 .chart-panel{margin-bottom:20px}
 /* 行情总览（2026-11-28 合并采购比价）：卡片与走势并排，左窄右宽 */
@@ -161,15 +169,13 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
 .compare-mobile-unit{display:none}
 .market-toolbar :is(button,input,select):focus-visible{outline:2px solid #237250;outline-offset:2px}
 @media(max-width:760px){
- .market-bar{flex-wrap:wrap;gap:8px;padding:10px 12px}
+ .market-bar{flex-wrap:wrap;gap:8px;padding:9px 12px}
  .filter-summary{flex:1 1 auto;min-width:0}
  .market-bar .page-bar-actions{width:auto;margin-left:auto}
- .filter-drawer{padding:12px}
  .market-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+ .market-filters .search{order:-1;grid-column:1/-1;max-width:none;width:auto;min-width:0}
  .market-filters select{width:100%;min-height:42px}
- .market-filters .search{grid-column:1/-1;max-width:none;width:100%}
- .market-filters select:nth-of-type(5){grid-column:1/-1}
- .market-filters .reset-filters{grid-column:1/-1;justify-self:end;margin-left:0}
+ .market-filters .reset-filters{grid-column:2/3;justify-self:end;align-self:center;margin:0}
  .market-bar .export-label{display:inline}
  .market-results .table-wrap{overflow:visible}
  .market-results table{display:block;min-width:0;width:100%;white-space:normal}

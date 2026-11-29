@@ -105,17 +105,22 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
 .filters .segmented{flex-wrap:wrap}
 @media(max-width:760px){.filters .segmented{width:100%}}
 
-/* 行情总览：参数常显，与操作按钮同一行（2026-11-29 用户定版：参数设置和录入报价做成一行，筛选按钮放最右）。
-   收起时只留摘要 + 按钮；展开时参数直接铺在按钮左侧，不再另起一行抽屉、也不分成两块。 */
+/* 2026-11-29 定版二：行情总览 / 数据设置 两个页签与 录入报价 / 导出数据 / 筛选 五者同处一条顶栏。
+   三个操作按钮原来在下方白卡里，和页签分成两行，用户两次提到这一点；现在上移到顶栏、紧跟页签。
+   参数区（五个下拉 + 搜索 + 重置）默认收起，点「筛选」才在下方展开一块，首屏只留一条带子。 */
+.topbar-center{display:flex;align-items:center;gap:24px;min-width:0}
+.top-actions-main{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.topbar .top-actions-main .btn{min-height:34px;padding:7px 12px;font-size:12px}
+.topbar .filter-toggle{gap:6px}
+.topbar .filter-toggle[aria-expanded="true"]{background:#eef7f1;border-color:#cfe3d7;color:var(--green)}
+.topbar .filter-toggle[aria-expanded="true"] .filter-caret svg{transform:rotate(90deg)}
 .market-toolbar{margin-bottom:16px;background:#fff;border:1px solid var(--line);border-radius:7px}
 .market-bar{display:flex;align-items:center;gap:8px;min-width:0;padding:9px 16px;flex-wrap:nowrap}
 .filter-summary{margin:0;font-size:11px;color:#7f8b83;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .market-bar .page-bar-actions{margin-left:auto;flex:0 0 auto}
-.market-toolbar.open .filter-toggle{background:#eef7f1;border-color:#cfe3d7;color:var(--green)}
 .filter-count{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#eaf4ee;color:#22704f;font-size:10px;font-weight:600;line-height:1}
 .filter-caret{display:inline-flex;color:#8d988f}
 .filter-caret svg{transition:transform .16s}
-.market-toolbar.open .filter-caret svg{transform:rotate(90deg)}
 .market-filters{display:flex;align-items:center;flex:1 1 0;min-width:0;margin:0;gap:8px}
 .market-filters select{flex:1 1 0;min-width:88px;width:auto}
 /* 五个下拉按内容长短分宽：「规格」「口径」文字最长，占大头；品类、地区、周期短，让出空间 */
@@ -125,18 +130,14 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
 .market-filters .search{flex:0 1 190px;min-width:126px;max-width:none;width:auto}
 .market-filters .reset-filters{flex:0 0 auto;margin-left:0;margin-right:8px;justify-self:auto}
 .market-filters input{min-width:0;width:100%}
-/* 展开时参数本身就说明了周期与品类，摘要冗余；收起时才显示，保证左侧不空。
-   只在能排成一行的宽屏隐藏，两行布局时摘要留着填第一行左侧。 */
-@media(min-width:1351px){
- .market-toolbar.open .filter-summary{display:none}
-}
+/* 展开时参数本身就说明了品类与周期，摘要冗余——宽屏上把它隐藏，参数占满整行。
+   参数区现在没有按钮同排（按钮已上移顶栏），1280 内容区里五个下拉 + 搜索 + 重置约需 1000px，
+   所以折行临界点从原来的 1350 下调到 1100；更窄时摘要回到第一行填空，参数铺满第二行。 */
+.market-toolbar.open .filter-summary{display:none}
 .market-toolbar:not(.open) .market-filters{display:none}
-/* 1351 是内容区开始被压缩的临界点，不是 1400。
-   ≤1350 时 .shell 左右各加 28px 边距（见文件上方 shell 断点），内容区才真正变窄；
-   1351~1400 这段内容区已饱和 1280px，实测「参数 + 三个按钮」放得下，不该折行。
-   1350 以下按钮留第一行右侧、摘要填空左侧，参数独占第二行并铺满——宁可两行，也不把「全部产品规格」压成半截字 */
-@media(max-width:1350px){
+@media(max-width:1100px){
  .market-bar{flex-wrap:wrap}
+ .market-toolbar.open .filter-summary{display:block}
  .market-filters{order:3;flex:1 1 100%}
 }
 .chart-panel{margin-bottom:20px}
@@ -178,7 +179,13 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
  .market-filters .search{order:-1;grid-column:1/-1;max-width:none;width:auto;min-width:0}
  .market-filters select{width:100%;min-height:42px}
  .market-filters .reset-filters{grid-column:2/3;justify-self:end;align-self:center;margin:0}
- .market-bar .export-label{display:inline}
+ /* 手机上页签和三个操作按钮必须挤在同一行：品牌与账户占第一行，这一条独占第二行。
+    实测 390 宽下五个入口合计约 292px，放得下；放不下的是「导出数据」的文字，420 以下收成图标。 */
+ .topbar-center{order:3;width:100%;gap:14px;margin-top:8px;justify-content:flex-start}
+ /* 早期窄屏规则给 .nav 设了 order:3、width:100%，会把页签推到按钮右边，这里一并复位。 */
+ .topbar-center .nav{order:0;width:auto;flex:0 0 auto;height:44px;margin-top:0;gap:10px;justify-content:flex-start}
+ .top-actions-main{gap:6px}
+ .topbar .top-actions-main .btn{min-height:32px;padding:6px 9px;font-size:11px;gap:5px}
  .market-results .table-wrap{overflow:visible}
  .market-results table{display:block;min-width:0;width:100%;white-space:normal}
  .market-results thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -194,9 +201,8 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
  .market-results td.empty{grid-column:1/-1;padding:20px 0}
  .compare-mobile-unit{display:inline;font-size:11px;font-weight:400;color:#506158}
 }
-/* 小屏（iPhone 宽度）把「导出数据」收成图标：省下的约 60px 全给摘要，
-   否则摘要会被压到只剩「全部品…」，看不出当前筛了什么。图标仍有 aria-label。 */
-@media(max-width:420px){.market-bar .export-label{display:none}}
+/* 小屏（iPhone 宽度）把「导出数据」收成图标：一行五个入口才装得下；图标仍有 aria-label。 */
+@media(max-width:420px){.topbar .export-label{display:none}}
 .market-results .quote-phone{color:#17674b;font-weight:600;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 
 /* 均价走势空状态：讲清为什么空，并给出可一键切换的有样本产品（2026-11-28） */

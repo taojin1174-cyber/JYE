@@ -22,10 +22,10 @@ const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',reviewStatus:'pending',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,
-// 参数默认展开只对宽屏成立。手机上五个下拉排成四五行，把下面的行情内容整个顶下去，
-// 所以窄屏默认收起，第一行只留「摘要 + 导出 + 录入 + 筛选」，点筛选再展开。
-// 无 matchMedia 的环境（Node 测试）退回 true，保持原有「默认展开」断言不变。
-filtersOpen:(()=>{try{return !(window.matchMedia&&window.matchMedia('(max-width:760px)').matches);}catch{return true;}})()};
+// 2026-11-29 定版二：参数区两端都默认收起。用户要求「行情总览 / 数据设置 / 录入报价 / 导出数据 / 筛选」
+// 五个排在一条带子上，而五个下拉 + 搜索需要约 1000px、五个按钮已占 686px（内容区仅 1280px），
+// 常显必然再折一行。收起后首屏只有一条顶栏，条件摘要写进筛选按钮的 title 与徽标。
+filtersOpen:false};
 let data={products:[],quotes:[],leads:[]};
 let busy=false;
 let sessionStore;
@@ -94,7 +94,17 @@ function header() {
  const pending=data.quotes.filter(q=>q.status==='pending').length;
  // 账号区直接显示姓名（BY-Skill 2.6）：不再用首字圆形头像代替身份。
  const who=store.member?.display_name||String(store.user?.email||'').split('@')[0]||'账户';
- return `<header class="topbar"><a href="#overview" class="brand" aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','数据设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><button class="account" data-action="account" aria-label="账户信息：${esc(who)}">${esc(who)}</button></div></header>`;
+ // 2026-11-29 用户定版：行情总览 / 数据设置 两个页签与 录入报价 / 导出数据 / 筛选 必须在同一条带子上，
+ // 之前页签在顶栏、三个按钮在下面白卡里，视觉上分成两行，用户反复提这一点。
+ // 因此三个操作按钮上移到顶栏，与页签并排；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
+ return `<header class="topbar"><a href="#overview" class="brand" aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','数据设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav>${state.page==='overview'?overviewActions():''}</div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><button class="account" data-action="account" aria-label="账户信息：${esc(who)}">${esc(who)}</button></div></header>`;
+}
+// 总览页的三个操作。放在顶栏、紧跟两个页签，凑成用户要的「一行五个」。
+// 筛选按钮收起时把当前条件写进 title，否则收起后完全看不到自己筛了什么。
+function overviewActions() {
+ const open = state.filtersOpen;
+ const count = activeFilterCount();
+ return `<div class="top-actions-main">${pageActionButtons()}<button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${open}" aria-controls="market-filters" title="${open ? '收起参数' : `当前条件：${filterSummary()} · 点击展开参数`}">${icon('filter',14)}<span class="filter-label">筛选</span>${count?`<span class="filter-count" title="已选 ${count} 项条件">${count}</span>`:''}<span class="filter-caret">${icon('chevron',12)}</span></button></div>`;
 }
 function render() {
  if(!['overview','settings'].includes(state.page)) state.page='overview';
@@ -140,12 +150,11 @@ function activeFilterCount() {
  return [state.category, state.product, state.province, state.search.trim(), state.days !== 7, state.basis !== 'factory'].filter(Boolean).length;
 }
 function marketToolbar() {
+ if (!state.filtersOpen) return '';
  const list = visibleProducts().filter(p => !state.category || p.category === state.category);
- const open = state.filtersOpen;
- const count = activeFilterCount();
- // 2026-11-29 用户定版：参数（五个下拉 + 搜索）直接铺在操作按钮左侧，同一行；筛选按钮排最右，仍可收起只看摘要。
- // 之前是「按钮一行 + 下方抽屉」，展开时上下分成两块、左侧还空一片，用户不认这个结构。
- return `<div class="market-toolbar${open ? ' open' : ''}"><div class="market-bar"><p class="filter-summary">${esc(filterSummary())}</p><div class="filters market-filters" id="market-filters"><select aria-label="品类" data-filter="category">${options(categories(),state.category,'全部品类')}</select><select aria-label="产品规格" data-filter="product">${options(list.map(p=>[p.id,productLabel(p)]),state.product,'全部产品规格')}</select>${provinceSelect()}${periodSelect()}${basisSelect()}<label class="search">${icon('search',15)}<input aria-label="搜索供应商或地区" placeholder="搜索供应商、地区…" value="${esc(state.search)}" id="search"></label><button class="text-btn reset-filters" data-action="reset-filters">重置</button></div><div class="page-bar-actions">${pageActionButtons()}<button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${open}" aria-controls="market-filters" title="${open ? '收起参数' : '展开参数'}">${icon('filter',14)}筛选${count?`<span class="filter-count" title="已选 ${count} 项条件">${count}</span>`:''}<span class="filter-caret">${icon('chevron',12)}</span></button></div></div></div>`;
+ // 2026-11-29 定版二：参数区收起时不渲染。三个操作按钮已上移到顶栏（见 overviewActions），
+ // 这里只留「摘要 + 五个下拉 + 搜索 + 重置」，展开时才出现，页面首屏不给它留一行空白。
+ return `<div class="market-toolbar open"><div class="market-bar"><p class="filter-summary">${esc(filterSummary())}</p><div class="filters market-filters" id="market-filters"><select aria-label="品类" data-filter="category">${options(categories(),state.category,'全部品类')}</select><select aria-label="产品规格" data-filter="product">${options(list.map(p=>[p.id,productLabel(p)]),state.product,'全部产品规格')}</select>${provinceSelect()}${periodSelect()}${basisSelect()}<label class="search">${icon('search',15)}<input aria-label="搜索供应商或地区" placeholder="搜索供应商、地区…" value="${esc(state.search)}" id="search"></label><button class="text-btn reset-filters" data-action="reset-filters">重置</button></div></div></div>`;
 }
 // 品类卡片既是概览也是入口：点一下就把品类 / 规格、走势和下面的报价表一起切过去，
 // 原来表格里的「去比价」按钮和两页之间的跳转都不再需要。
@@ -182,7 +191,7 @@ function overview() {
  // 并把图按容器宽度重算，否则右边会留出一大片白。
  const cards = categoryCards();
  const wide = !cards && typeof window !== 'undefined' && window.innerWidth >= 800;
- return `${marketToolbar()}<div class="market-top${cards ? '' : ' no-cards'}">${cards}${chartPanel(wide)}</div>${s ? summaryStrip(s) : ''}${quotePanel(rows, p, s)}`;
+ return `<div id="market-toolbar-root">${marketToolbar()}</div><div class="market-top${cards ? '' : ' no-cards'}">${cards}${chartPanel(wide)}</div>${s ? summaryStrip(s) : ''}${quotePanel(rows, p, s)}`;
 }
 // 每个产品在「最近 7 日」窗口内真正可用的样本数。口径必须和图形一致，
 // 不能复用 stats()——stats 跟随顶部「参考周期」筛选，可能是 1 天或 30 天。
@@ -619,11 +628,14 @@ document.addEventListener('click',event=>{
  if(action==='account')accountDialog();
  if(action==='lock-access')execute(async()=>{settingsAccess.lock();accessGate.lock();if(store.cloud)await store.logout();dialog.close();accessPage();toast('已退出访问，需重新输入密码');},el);
  if(action==='reset-filters')changeValue({category:'',product:'',province:'',source:'',search:'',basis:'factory',days:7,sort:'price',sortDir:'asc'});
- // 展开 / 收起筛选抽屉：只切类名与 aria，不整页重渲染，避免走势图和表格白闪。
+ // 展开 / 收起参数区：只替换参数容器本身，走势图与报价表不重画，避免白闪；
+ // 顶栏的按钮要整体替换，否则展开态、徽标数字、title 都停在旧值上。
  if(action==='toggle-filters'){
   state.filtersOpen=!state.filtersOpen;
-  document.querySelector('.market-toolbar')?.classList.toggle('open',state.filtersOpen);
-  el.setAttribute?.('aria-expanded',String(state.filtersOpen));
+  const root=document.querySelector('#market-toolbar-root');
+  if(root) root.innerHTML=marketToolbar();
+  const box=document.querySelector('.top-actions-main');
+  if(box) box.outerHTML=overviewActions();
   return;
  }
  if(action==='refresh')execute(async()=>{data=await store.reload();render();toast('记录已刷新');},el);

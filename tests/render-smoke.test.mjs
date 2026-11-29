@@ -48,8 +48,9 @@ function stubDom(hash, { unlocked = true, data = snapshot, storage = {}, discove
 
 const cases = [
   // 2026-11-28 采购比价并入总览：一页里既有筛选行、品类卡片、走势，也有原来的报价表。
-  ['overview', ['全部品类', '全部产品规格', '均价走势', '供货报价', '导出数据', '录入报价']],
-  ['compare', ['供货报价', '全部产品规格']],
+  // 参数区默认收起，首屏只有顶栏一行入口；下拉里的「全部品类」要点筛选才出现。
+  ['overview', ['均价走势', '供货报价', '导出数据', '录入报价', '筛选']],
+  ['compare', ['供货报价', '导出数据']],
   ['review', ['待确认', '刷新记录']],
   ['settings/review', ['待确认', '刷新记录', '数据中心', '基础设置']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
@@ -342,24 +343,32 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
 
   assert.doesNotMatch(html, /产品参考均价/, '产品参考均价汇总表已按用户要求移除');
 
-  const toolbarAt = html.indexOf('class="market-toolbar');
+  const toolbarAt = html.indexOf('id="market-toolbar-root"');
   const cardsAt = html.indexOf('<div class="cards">');
   const chartAt = html.indexOf('class="panel chart-panel"');
   const tableAt = html.indexOf('class="panel market-results"');
-  assert.ok(toolbarAt >= 0 && cardsAt > toolbarAt, '筛选行在最上，品类卡片紧随其后');
+  assert.ok(toolbarAt >= 0 && cardsAt > toolbarAt, '参数容器在卡片之前（收起时为空节点）');
   assert.ok(chartAt > cardsAt, '走势排在卡片之后');
   assert.ok(tableAt > chartAt, '报价表排在走势之后');
 
-  // 2026-11-29 定版：参数（五个下拉 + 搜索）常显并与操作按钮同一行，筛选按钮排最右，仍可收起。
+  // 2026-11-29 定版二：五个入口（行情总览 / 数据设置 / 录入报价 / 导出数据 / 筛选）必须同处一条顶栏。
+  // 之前页签在顶栏、三个按钮在下方白卡里，视觉上分成两行，用户两次提到这一点。
   assert.match(html, /aria-controls="market-filters"/, '筛选按钮应声明它控制的参数区');
-  assert.match(html, /data-action="toggle-filters"[^>]*aria-expanded="true"/, '首屏参数直接展开');
-  assert.match(html, /class="market-toolbar open"/, '首屏就是展开态，不再默认收起');
-  const exportAt = html.indexOf('data-action="export"');
-  const toggleAt = html.indexOf('data-action="toggle-filters"');
-  const paramsAt = html.indexOf('id="market-filters"');
-  assert.ok(exportAt >= 0 && toggleAt > exportAt, '筛选按钮在导出数据右侧');
-  assert.ok(paramsAt >= 0 && paramsAt < toggleAt, '参数区在按钮左侧');
-  assert.match(html, /class="filter-summary"/, '收起时仍显示当前口径摘要');
+  assert.match(html, /data-action="toggle-filters"[^>]*aria-expanded="false"/, '首屏参数收起');
+  assert.doesNotMatch(html, /class="market-toolbar open"/, '收起时不应留一块空的参数区');
+  const header = html.slice(0, html.indexOf('</header>'));
+  assert.match(header, /<div class="topbar-center">/, '页签与操作按钮应在同一条顶栏带子里');
+  const navAt = header.indexOf('data-page="overview"');
+  const settingsAt = header.indexOf('data-page="settings"');
+  const exportAt = header.indexOf('data-action="export"');
+  const toggleAt = header.indexOf('data-action="toggle-filters"');
+  assert.ok(navAt >= 0 && settingsAt > navAt, '两个页签依次排列');
+  assert.ok(exportAt > settingsAt, '导出数据紧跟页签之后，同一条带子');
+  assert.ok(toggleAt > exportAt, '筛选按钮排在最右');
+  assert.ok(header.indexOf('data-action="add"') < 0 || header.indexOf('data-action="add"') > settingsAt,
+    '录入报价排在上海页签之后，不与页签混排');
+  assert.doesNotMatch(html.slice(html.indexOf('</header>'), cardsAt), /data-action="toggle-filters"/,
+    '筛选按钮不应再出现在下方卡片里');
 
   // 卡片区只放主力三类
   const cards = html.slice(cardsAt, chartAt);
@@ -376,33 +385,37 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
 
   // 点卡片 = 品类与规格一起切过去，走势和报价表同步
   app.__click({ pick: 'lamb' });
-  assert.match(app.innerHTML, /value="lamb" selected/, '点卡片应把筛选行的产品规格切过去');
-  assert.match(app.innerHTML, /value="羊" selected/, '品类下拉也应跟着切换');
+  // 参数区收起时下拉不渲染，改看筛选按钮 title 里的当前条件——它就是收起态唯一能看懂的凭据。
+  assert.match(app.innerHTML, /title="当前条件：羊 · 羊肉/, '点卡片应把品类与规格一起切过去');
   assert.doesNotMatch(app.innerHTML, /鲜鸡蛋/, '切到羊之后报价表只剩羊');
 });
 
-test('参数与操作按钮同一行：默认展开，点筛选收起只剩摘要，重置跟在参数末尾', async () => {
+test('五个入口同处一条顶栏：参数默认收起，点筛选才展开，重置跟在参数末尾', async () => {
   const app = stubDom('#overview');
   await import('../src/app.js?route=filter-bar');
-  assert.match(app.innerHTML, /class="market-toolbar open"/, '进入页面参数就是铺开的');
-  assert.match(app.innerHTML, /data-action="reset-filters"/);
-  assert.ok(app.innerHTML.indexOf('data-action="reset-filters"') > app.innerHTML.indexOf('id="market-filters"'), '重置跟在参数区末尾，不再占操作行');
-  // 参数与按钮必须在同一个 .market-bar 里，中间不能有第二块容器——否则又变回上下两块。
-  const bar = app.innerHTML.slice(app.innerHTML.indexOf('<div class="market-bar">'), app.innerHTML.indexOf('<div class="cards">'));
-  assert.ok(bar.indexOf('id="market-filters"') < bar.indexOf('class="page-bar-actions"'), '参数在左侧、按钮在右侧');
-  assert.doesNotMatch(bar, /filter-drawer/, '参数不再另起一块');
+  assert.doesNotMatch(app.innerHTML, /class="market-toolbar open"/, '进入页面参数是收起的');
+  assert.match(app.innerHTML, /aria-expanded="false"/, '收起状态同步给辅助技术');
+  assert.doesNotMatch(app.innerHTML, /id="market-filters"/, '收起时参数区不渲染，首屏不留一行空白');
+  // 收起后看不到参数，条件写进 title 才算说得清自己筛了什么
+  assert.match(app.innerHTML, /title="当前条件：[^"]*点击展开参数"/, '收起时把当前条件写进 title');
 
-  // 测试桩里没有真实 .market-toolbar 节点，收起效果要通过「改条件触发重渲染」验证状态确实被记住。
+  // 测试桩里没有真实的顶栏节点，展开效果要通过「改条件触发重渲染」验证状态确实被记住。
   app.__click({ action: 'toggle-filters' });
   app.__change({ filter: 'days' }, '30');
-  assert.doesNotMatch(app.innerHTML, /market-toolbar open/, '点筛选后收起，改条件不会自己弹回来');
-  assert.match(app.innerHTML, /aria-expanded="false"/, '收起状态同步给辅助技术');
-  assert.match(app.innerHTML.match(/<p class="filter-summary">([^<]*)<\/p>/)?.[1] || '', /近 30 天/, '收起后仍能看出当前口径');
+  assert.match(app.innerHTML, /class="market-toolbar open"/, '点筛选后展开参数区');
+  assert.match(app.innerHTML, /aria-expanded="true"/, '展开状态同步给辅助技术');
+  assert.match(app.innerHTML, /id="market-filters"/);
+  assert.ok(app.innerHTML.indexOf('data-action="reset-filters"') > app.innerHTML.indexOf('id="market-filters"'),
+    '重置跟在参数区末尾');
+  // 参数区里不能再出现操作按钮——否则又变回「参数一行、按钮一行」。
+  const bar = app.innerHTML.slice(app.innerHTML.indexOf('<div class="market-bar">'), app.innerHTML.indexOf('<div class="cards">'));
+  assert.doesNotMatch(bar, /page-bar-actions/, '操作按钮已上移顶栏，参数区里不该再有');
+  assert.doesNotMatch(bar, /filter-drawer/, '参数不再另起一块');
 
   app.__click({ action: 'toggle-filters' });
   app.__change({ filter: 'days' }, '7');
-  assert.match(app.innerHTML, /class="market-toolbar open"/, '再点一次恢复展开');
-  assert.match(app.innerHTML, /aria-expanded="true"/, '展开状态同步给辅助技术');
+  assert.doesNotMatch(app.innerHTML, /class="market-toolbar open"/, '再点一次收起');
+  assert.match(app.innerHTML, /aria-expanded="false"/);
 });
 
 test('选中不展示卡片的品类时不输出空卡片容器，避免留出空白块', async () => {

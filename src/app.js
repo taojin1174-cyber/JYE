@@ -175,7 +175,7 @@ function overview() {
  // 选中的品类不出卡片时（如「猪」目前不展示概览卡）左侧会空掉，此时走势图独占整行，
  // 并把图按容器宽度重算，否则右边会留出一大片白。
  const cards = categoryCards();
- const wide = !cards && typeof window !== 'undefined' && window.innerWidth > 1000;
+ const wide = !cards && typeof window !== 'undefined' && window.innerWidth >= 800;
  return `${marketToolbar()}<div class="market-top${cards ? '' : ' no-cards'}">${cards}${chartPanel(wide)}</div>${s ? summaryStrip(s) : ''}${quotePanel(rows, p, s)}`;
 }
 // 每个产品在「最近 7 日」窗口内真正可用的样本数。口径必须和图形一致，

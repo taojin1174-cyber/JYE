@@ -152,7 +152,7 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
 /* 选中的品类不出概览卡（如「猪」）时，左侧栏会空掉：走势图改占整行，
    坐标系同步加宽（.chart.wide 配 wide viewBox），图才不会缩在中间、右边留一大片白。 */
 .market-top.no-cards{grid-template-columns:minmax(0,1fr)}
-.chart.wide{height:210px}
+.chart.wide{height:auto}
 
 .market-results .panel-head{padding:14px 18px;gap:10px}
 .compare-count{display:inline-block;margin-left:10px;font-size:12px;font-weight:400;color:#506158}

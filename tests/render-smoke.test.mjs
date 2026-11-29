@@ -393,6 +393,11 @@ test('筛选抽屉：默认收起，点开后改条件不会自己收回去，�
   assert.match(app.innerHTML, /aria-expanded="true"/, '展开状态同步给辅助技术');
   const summary = app.innerHTML.match(/<p class="filter-summary">([^<]*)<\/p>/)?.[1] || '';
   assert.match(summary, /近 30 天/, '口径摘要跟着当前条件变');
+  // 2026-11-29 返工：摘要与按钮同在一行容器内，抽屉紧跟其后，两者共用一张卡片；
+  // 展开时摘要不能消失，否则左侧空出一大片。
+  const bar = app.innerHTML.match(/<div class="market-bar">([\s\S]*?)<div class="filter-drawer"/)?.[1] || '';
+  assert.match(bar, /class="filter-summary"/, '展开时摘要仍在按钮同一行');
+  assert.match(bar, /data-action="toggle-filters"/, '筛选按钮与摘要在同一容器');
 });
 
 test('选中不展示卡片的品类时不输出空卡片容器，避免留出空白块', async () => {

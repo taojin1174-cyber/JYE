@@ -15,12 +15,13 @@ const icons = {
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>', layers:'<path d="m12 3 10 6-10 6L2 9l10-6ZM2 14l10 6 10-6"/>',
   shield:'<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-5"/>', refresh:'<path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/>',
   sortNew:'<path d="M12 4v15m-5-5 5 5 5-5"/>', sortOld:'<path d="M12 20V5m-5 5 5-5 5 5"/>',
+  filter:'<path d="M4 5h16l-6.2 7.4V19l-3.6 2v-8.6L4 5Z"/>',
 };
 const icon = (name,size=16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||icons.layers}</svg>`;
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
-const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',reviewStatus:'pending',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30};
+const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',reviewStatus:'pending',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,filtersOpen:false};
 let data={products:[],quotes:[],leads:[]};
 let busy=false;
 let sessionStore;
@@ -113,9 +114,27 @@ function validNote(id) {
 }
 // 2026-11-28 用户要求：删掉「产品参考均价」汇总表，把「采购比价」并入行情总览。
 // 一页完成「看品类价 → 挑规格 → 比供货价」；筛选只留一份，不再两页各一套控件。
+// 2026-11-29 用户要求：顶部这排筛选与搜索整排收进「筛选」按钮，按钮放在「导出数据」右侧，点开才展开。
+// 收起时左侧留一句口径摘要——「近 7 天」这类条件直接决定卡片与均价，不能因为收起就看不见。
+function filterSummary() {
+ const parts = [];
+ if (state.category) parts.push(state.category);
+ if (state.product) parts.push(productLabel(product(state.product)));
+ if (state.province) parts.push(state.province);
+ parts.push(({ 1: '当日报价', 7: '近 7 天', 30: '近 30 天' })[state.days] || '近 7 天');
+ if (state.basis !== 'factory') parts.push(bases[state.basis]);
+ if (state.search.trim()) parts.push(`“${state.search.trim()}”`);
+ return parts.join(' · ');
+}
+// 徽标数字只数「用户改过的条件」，周期 / 口径改了才算，默认值不算。
+function activeFilterCount() {
+ return [state.category, state.product, state.province, state.search.trim(), state.days !== 7, state.basis !== 'factory'].filter(Boolean).length;
+}
 function marketToolbar() {
  const list = visibleProducts().filter(p => !state.category || p.category === state.category);
- return `<div class="filter-panel market-toolbar"><div class="filters market-filters"><select aria-label="品类" data-filter="category">${options(categories(),state.category,'全部品类')}</select><select aria-label="产品规格" data-filter="product">${options(list.map(p=>[p.id,productLabel(p)]),state.product,'全部产品规格')}</select>${provinceSelect()}${periodSelect()}${basisSelect()}<label class="search">${icon('search',15)}<input aria-label="搜索供应商或地区" placeholder="搜索供应商、地区…" value="${esc(state.search)}" id="search"></label><div class="page-bar-actions"><button class="text-btn" data-action="reset-filters">重置</button>${pageActionButtons()}</div></div></div>`;
+ const open = state.filtersOpen;
+ const count = activeFilterCount();
+ return `<div class="market-toolbar${open ? ' open' : ''}"><div class="market-bar"><p class="filter-summary">${esc(filterSummary())}</p><div class="page-bar-actions">${pageActionButtons()}<button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${open}" aria-controls="market-filters">${icon('filter',14)}筛选${count?`<span class="filter-count" title="已选 ${count} 项条件">${count}</span>`:''}<span class="filter-caret">${icon('chevron',12)}</span></button></div></div><div class="filter-drawer" id="market-filters"><div class="filters market-filters"><select aria-label="品类" data-filter="category">${options(categories(),state.category,'全部品类')}</select><select aria-label="产品规格" data-filter="product">${options(list.map(p=>[p.id,productLabel(p)]),state.product,'全部产品规格')}</select>${provinceSelect()}${periodSelect()}${basisSelect()}<label class="search">${icon('search',15)}<input aria-label="搜索供应商或地区" placeholder="搜索供应商、地区…" value="${esc(state.search)}" id="search"></label><button class="text-btn reset-filters" data-action="reset-filters">重置</button></div></div></div>`;
 }
 // 品类卡片既是概览也是入口：点一下就把品类 / 规格、走势和下面的报价表一起切过去，
 // 原来表格里的「去比价」按钮和两页之间的跳转都不再需要。
@@ -581,6 +600,13 @@ document.addEventListener('click',event=>{
  if(action==='account')accountDialog();
  if(action==='lock-access')execute(async()=>{settingsAccess.lock();accessGate.lock();if(store.cloud)await store.logout();dialog.close();accessPage();toast('已退出访问，需重新输入密码');},el);
  if(action==='reset-filters')changeValue({category:'',product:'',province:'',source:'',search:'',basis:'factory',days:7,sort:'price',sortDir:'asc'});
+ // 展开 / 收起筛选抽屉：只切类名与 aria，不整页重渲染，避免走势图和表格白闪。
+ if(action==='toggle-filters'){
+  state.filtersOpen=!state.filtersOpen;
+  document.querySelector('.market-toolbar')?.classList.toggle('open',state.filtersOpen);
+  el.setAttribute?.('aria-expanded',String(state.filtersOpen));
+  return;
+ }
  if(action==='refresh')execute(async()=>{data=await store.reload();render();toast('记录已刷新');},el);
  if(action==='logout')execute(async()=>{settingsAccess.lock();await store.logout();loginPage();},el);
  if(action==='members')execute(showMembers,el);

@@ -117,13 +117,23 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
 .filters .segmented{flex-wrap:wrap}
 @media(max-width:760px){.filters .segmented{width:100%}}
 
-/* 行情总览：筛选与操作同区，窄屏按报价逐条阅读。 */
-.market-toolbar{background:#fff;border:1px solid var(--line);padding:14px 16px;margin-bottom:16px}
+/* 行情总览：筛选与搜索收进「筛选」按钮（2026-11-29 用户指定），按钮排在「导出数据」右侧，点开才展开。 */
+.market-toolbar{margin-bottom:16px}
+.market-bar{display:flex;align-items:center;gap:12px;min-width:0}
+.filter-summary{margin:0;font-size:11px;color:#7f8b83;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.market-toolbar.open .filter-summary{display:none}
+.market-bar .page-bar-actions{margin-left:auto}
+.filter-count{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#eaf4ee;color:#22704f;font-size:10px;font-weight:600;line-height:1}
+.filter-caret{display:inline-flex;color:#8d988f}
+.filter-caret svg{transition:transform .16s}
+.market-toolbar.open .filter-caret svg{transform:rotate(90deg)}
+.filter-drawer{margin-top:12px;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:7px}
+.market-toolbar:not(.open) .filter-drawer{display:none}
 .market-filters{margin:0;gap:8px}
+.market-filters .reset-filters{margin-left:auto}
 .market-filters select{min-width:0;min-height:38px}
 .market-filters .search{flex:0 1 200px;min-width:150px;max-width:240px}
 .market-filters input{min-width:0;width:100%}
-.market-filters .page-bar-actions{margin-left:auto}
 .chart-panel{margin-bottom:20px}
 /* 行情总览（2026-11-28 合并采购比价）：卡片与走势并排，左窄右宽 */
 .market-top{display:grid;grid-template-columns:minmax(288px,332px) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:20px;min-width:0}
@@ -152,12 +162,15 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
 .compare-mobile-unit{display:none}
 .market-toolbar :is(button,input,select):focus-visible{outline:2px solid #237250;outline-offset:2px}
 @media(max-width:760px){
- .market-toolbar{padding:10px}
+ .market-bar{flex-wrap:wrap;gap:8px}
+ .filter-summary{flex:1 1 100%}
+ .filter-drawer{padding:12px}
  .market-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
  .market-filters select{width:100%;min-height:42px}
- .market-filters .search{max-width:none;width:100%}
- .market-filters .page-bar-actions{grid-column:1/-1;width:100%}
- .market-filters .export-label{display:inline}
+ .market-filters .search{grid-column:1/-1;max-width:none;width:100%}
+ .market-filters select:nth-of-type(5){grid-column:1/-1}
+ .market-filters .reset-filters{grid-column:1/-1;justify-self:end;margin-left:0}
+ .market-bar .export-label{display:inline}
  .market-results .table-wrap{overflow:visible}
  .market-results table{display:block;min-width:0;width:100%;white-space:normal}
  .market-results thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

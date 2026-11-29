@@ -342,13 +342,23 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
 
   assert.doesNotMatch(html, /产品参考均价/, '产品参考均价汇总表已按用户要求移除');
 
-  const toolbarAt = html.indexOf('class="filter-panel market-toolbar"');
+  const toolbarAt = html.indexOf('<div class="market-toolbar"');
   const cardsAt = html.indexOf('<div class="cards">');
   const chartAt = html.indexOf('class="panel chart-panel"');
   const tableAt = html.indexOf('class="panel market-results"');
   assert.ok(toolbarAt >= 0 && cardsAt > toolbarAt, '筛选行在最上，品类卡片紧随其后');
   assert.ok(chartAt > cardsAt, '走势排在卡片之后');
   assert.ok(tableAt > chartAt, '报价表排在走势之后');
+
+  // 2026-11-29：顶部筛选与搜索默认收进「筛选」按钮，按钮排在「导出数据」右侧。
+  assert.match(html, /aria-controls="market-filters"/, '筛选按钮应声明它控制的抽屉');
+  assert.match(html, /data-action="toggle-filters"[^>]*aria-expanded="false"/, '默认是收起状态');
+  assert.doesNotMatch(html, /market-toolbar open/, '首屏不应展开筛选抽屉');
+  const exportAt = html.indexOf('data-action="export"');
+  const toggleAt = html.indexOf('data-action="toggle-filters"');
+  assert.ok(exportAt >= 0 && toggleAt > exportAt, '筛选按钮在导出数据右侧');
+  assert.ok(html.indexOf('id="market-filters"') > toggleAt, '抽屉内容在按钮之后');
+  assert.match(html, /class="filter-summary"/, '收起时仍显示当前口径摘要');
 
   // 卡片区只放主力三类
   const cards = html.slice(cardsAt, chartAt);
@@ -368,6 +378,21 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
   assert.match(app.innerHTML, /value="lamb" selected/, '点卡片应把筛选行的产品规格切过去');
   assert.match(app.innerHTML, /value="羊" selected/, '品类下拉也应跟着切换');
   assert.doesNotMatch(app.innerHTML, /鲜鸡蛋/, '切到羊之后报价表只剩羊');
+});
+
+test('筛选抽屉：默认收起，点开后改条件不会自己收回去，重置留在抽屉内', async () => {
+  const app = stubDom('#overview');
+  await import('../src/app.js?route=filter-drawer');
+  assert.doesNotMatch(app.innerHTML, /market-toolbar open/, '进入页面时筛选是收起的');
+  assert.match(app.innerHTML, /data-action="reset-filters"/);
+  assert.ok(app.innerHTML.indexOf('data-action="reset-filters"') > app.innerHTML.indexOf('id="market-filters"'), '重置在抽屉里，不再占操作行');
+
+  app.__click({ action: 'toggle-filters' });
+  app.__change({ filter: 'days' }, '30');
+  assert.match(app.innerHTML, /class="market-toolbar open"/, '展开后再改条件，抽屉应保持展开');
+  assert.match(app.innerHTML, /aria-expanded="true"/, '展开状态同步给辅助技术');
+  const summary = app.innerHTML.match(/<p class="filter-summary">([^<]*)<\/p>/)?.[1] || '';
+  assert.match(summary, /近 30 天/, '口径摘要跟着当前条件变');
 });
 
 test('选中不展示卡片的品类时不输出空卡片容器，避免留出空白块', async () => {

@@ -172,7 +172,7 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
 .market-toolbar :is(button,input,select):focus-visible{outline:2px solid #237250;outline-offset:2px}
 @media(max-width:760px){
  .market-bar{flex-wrap:wrap;gap:8px;padding:9px 12px}
- .filter-summary{flex:1 1 auto;min-width:0}
+ .filter-summary{flex:1 1 0;min-width:0}
  .market-bar .page-bar-actions{width:auto;margin-left:auto}
  .market-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
  .market-filters .search{order:-1;grid-column:1/-1;max-width:none;width:auto;min-width:0}
@@ -194,6 +194,9 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
  .market-results td.empty{grid-column:1/-1;padding:20px 0}
  .compare-mobile-unit{display:inline;font-size:11px;font-weight:400;color:#506158}
 }
+/* 小屏（iPhone 宽度）把「导出数据」收成图标：省下的约 60px 全给摘要，
+   否则摘要会被压到只剩「全部品…」，看不出当前筛了什么。图标仍有 aria-label。 */
+@media(max-width:420px){.market-bar .export-label{display:none}}
 .market-results .quote-phone{color:#17674b;font-weight:600;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 
 /* 均价走势空状态：讲清为什么空，并给出可一键切换的有样本产品（2026-11-28） */

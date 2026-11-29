@@ -21,7 +21,11 @@ const icon = (name,size=16) => `<svg width="${size}" height="${size}" viewBox="0
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
-const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',reviewStatus:'pending',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,filtersOpen:true};
+const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',reviewStatus:'pending',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,
+// 参数默认展开只对宽屏成立。手机上五个下拉排成四五行，把下面的行情内容整个顶下去，
+// 所以窄屏默认收起，第一行只留「摘要 + 导出 + 录入 + 筛选」，点筛选再展开。
+// 无 matchMedia 的环境（Node 测试）退回 true，保持原有「默认展开」断言不变。
+filtersOpen:(()=>{try{return !(window.matchMedia&&window.matchMedia('(max-width:760px)').matches);}catch{return true;}})()};
 let data={products:[],quotes:[],leads:[]};
 let busy=false;
 let sessionStore;

@@ -36,18 +36,41 @@ export const store={
       await mergeDiscovery();return viewData();
     }
     if(!session)return null;
+    // 登录响应里本来就带 user，沿用它可省掉一次跨境往返（单程 0.5～1 秒）。
+    // 只有旧版本留下的会话没有 user 字段时，才回查 /auth/v1/user。
+    if(session.user?.id){
+      this.user=session.user;
+      try{return await this.reload();}
+      catch(error){
+        // 仅当确实是凭证失效才丢弃会话；超时、断网应如实报错，避免把用户误踢回登录页。
+        if(/jwt|token|unauthor|未获授权/i.test(error?.message||'')){this.clearSession();return null;}
+        throw error;
+      }
+    }
     this.user=await request('/auth/v1/user');return this.reload();
   },
   async reload(){
     if(!cloud)return viewData();
-    const profileRows=await request(`/rest/v1/members?id=eq.${encodeURIComponent(this.user.id)}&select=*`);
+    // 跨境链路每次往返 0.5～1 秒，串行几步就等于让用户多等几秒。
+    // 身份查询与四张基础表互不依赖：表能不能看由 RLS 按登录身份判定，不需要客户端先知道 role，
+    // 因此一起发出；审计与成员名单要用 role 决定，等 members 到手后再补，与基础表并发重叠。
+    const profileTask=request(`/rest/v1/members?id=eq.${encodeURIComponent(this.user.id)}&select=*`);
+    const roleTask=request('/rest/v1/rpc/member_role',{method:'POST',body:{}}).then(value=>({value}),error=>({error}));
+    const baseTask=Promise.all([readAll('products','name'),readAll('quotes','created_at'),readAll('collection_items','fetched_at'),readAll('deletion_requests','created_at')]);
+    baseTask.catch(()=>{}); // 下面有提前返回的分支，避免出现未处理的拒绝
+    const profileRows=await profileTask;
     this.member=profileRows[0];this.role=this.member?.role;
     if(!this.member?.active){this.clearSession();throw new Error('账号未获授权或已停用，请联系管理员');}
     this.requiresPasswordChange=this.member.must_change_password;
     if(this.requiresPasswordChange){data={products:[],quotes:[],leads:[],deletionRequests:[],audit:[]};return viewData();}
-    if(!await request('/rest/v1/rpc/member_role',{method:'POST',body:{}})){this.clearSession();throw new Error('账号安全信息已更新，请重新登录');}
+    const role=await roleTask;
+    if(role.error)throw role.error;
+    if(!role.value){this.clearSession();throw new Error('账号安全信息已更新，请重新登录');}
     // 审计只用于「最近操作」展示（team-ui 取前 100 条），没必要每次翻完整个历史表。
-    const [products,quotes,leads,deletionRequests,audit,members]=await Promise.all([readAll('products','name'),readAll('quotes','created_at'),readAll('collection_items','fetched_at'),readAll('deletion_requests','created_at'),this.role==='admin'?readRecent('management_audit','created_at',200):Promise.resolve([]),this.role==='admin'?readAll('members','created_at'):Promise.resolve([this.member])]);
+    const extrasTask=this.role==='admin'?Promise.all([readRecent('management_audit','created_at',200),readAll('members','created_at')]):Promise.resolve([[],[this.member]]);
+    extrasTask.catch(()=>{});
+    const [products,quotes,leads,deletionRequests]=await baseTask;
+    const [audit,members]=await extrasTask;
     data={products,quotes,leads,deletionRequests,audit,members};return viewData();
   },
   // 写库成功后不再让用户干等一次全量重读（跨境链路 5～12 秒）。
@@ -323,7 +346,17 @@ async function pushBackupToCloud(raw){
  }
  return {products:products.length,quotes:inserted,failed};
 }
-async function readAll(table,order){const all=[];for(let offset=0;;offset+=1000){const batch=await request(`/rest/v1/${table}?select=*&order=${order}.asc,id.asc&limit=1000&offset=${offset}`);all.push(...batch);if(batch.length<1000)return all;}}
+// 分页读全量：过去一页读完才发下一页，跨境每页都要重等一次往返。
+// 改成每批 4 页并发：2155 条线索从 2.1 秒降到 1.1 秒左右，多出的空页请求体积可忽略。
+const READ_PAGE=1000, READ_BATCH=4, READ_BATCH_MAX=100;
+async function readAll(table,order){
+  const rows=[],pageUrl=offset=>`/rest/v1/${table}?select=*&order=${order}.asc,id.asc&limit=${READ_PAGE}&offset=${offset}`;
+  for(let start=0;start<READ_BATCH_MAX;start+=READ_BATCH){
+    const pages=await Promise.all(Array.from({length:READ_BATCH},(_,i)=>request(pageUrl((start+i)*READ_PAGE))));
+    for(const page of pages){rows.push(...page);if(page.length<READ_PAGE)return rows;}
+  }
+  throw new Error('数据量超出单次读取上限，请缩小时间范围后重试');
+}
 // 只取最近的 N 行：日志类表（审计）历史越长越拖慢每次读库，界面也只展示最近 100 条。
 async function readRecent(table,order,limit){return request(`/rest/v1/${table}?select=*&order=${order}.desc&limit=${limit}`);}
 async function request(path,{method='GET',body,headers={},anonymous=false}={}){

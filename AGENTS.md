@@ -18,7 +18,7 @@
 | 采集 | GitHub Actions 定时跑 `scripts/discovery.mjs`，写回 Supabase |
 | 运行时 | Node **≥ 22**（`package.json` 已声明 `engines`） |
 | 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`，8 张表 |
-| 测试基线 | **145 项**，`npm test` 必须 `# pass 145 / # fail 0` |
+| 测试基线 | **149 项**，`npm test` 必须 `# pass 149 / # fail 0` |
 | 站点密码 | 明文不存在任何文件里，只有 PBKDF2 校验值在 `src/access-lock.js`、`src/settings-lock.js` |
 
 ⚠️ **本仓库是公开仓库**。任何密钥、客户信息、供应商联系方式都不得写进任何被 git 跟踪的文件。
@@ -32,7 +32,7 @@ cd <仓库目录>
 npm run check                 # 自检：Node 版本 / 依赖 / .env / 落后远程 / 未提交改动
 git pull --rebase origin main # 先拉，确保和线上一致
 npm ci                        # 首次或依赖变动时
-npm test                      # 基线：145 项全过
+npm test                      # 基线：149 项全过
 ```
 
 `npm run check` 换电脑时尤其重要：它会直接告出「落后远程几个提交」「有未提交文件」「缺 .env 哪个键」，比人工 `git status` 更不容易漏。网络差时用 `npm run check -- --no-fetch`。
@@ -78,6 +78,18 @@ npm test                      # 基线：145 项全过
 
 ---
 
+## 4.5 首屏速度口径（2026-11-29 用户反馈「打开还是有点慢」）
+
+实测：境外数据库**单次往返 0.5～1 秒**，线索表 2155 条分 3 页。凡是串行，用户就得多等整整一次跨境往返。三条不许改回去：
+
+1. **会话里已有 `user` 就不要回查 `/auth/v1/user`**。登录响应本身就带 user，只为拿 id 多走一次往返毫无意义；旧会话缺 user 时才回退。凭证确实失效（JWT / 未获授权）才清会话，超时断网必须如实报错，不能把用户误踢回登录页。
+2. **身份校验与基础表同时发出**。表能不能看由 RLS 按登录身份判定，客户端不需要先知道 role。`members` / `member_role` / 四张基础表一起飞；只有审计与成员名单依赖 role，等 members 到手后补，与基础表并发重叠。
+3. **分页一次并发 4 页**（`readAll` 的 `READ_BATCH`）。2155 条从 2.1 秒降到 1.1 秒，多出的空页请求体积可忽略。
+
+静态侧：`index.html` 里的 `<!--SUPABASE_HINT-->` 由 `build.mjs` 换成 `preconnect` + `dns-prefetch`（地址取自 `config.js`，换项目不用改页面）；`core.js` / `store.js` 用 `modulepreload` 提前抓。改动由 `tests/first-paint-fast.test.mjs` 守着。
+
+---
+
 ## 5. 隐私与权限红线（有测试守着）
 
 - 前端**不显示**采集来源名称、原文网址、采集痕迹——只有管理员在「数据设置」解锁后才看得到（`tests/privacy.test.mjs`）。
@@ -90,7 +102,7 @@ npm test                      # 基线：145 项全过
 ## 6. 改完必须做的四步
 
 ```bash
-npm test          # 必须 145 项全过
+npm test          # 必须 149 项全过
 npm run build     # 全量重建 dist/，自带 scanLeak 自检（查有没有把来源名/网址漏进前端）
 git add -A
 git commit -m "一句话说清改了什么"

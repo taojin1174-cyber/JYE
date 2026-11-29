@@ -1,7 +1,7 @@
 // 「核实入库」一键确认：把采集线索里已有的公开事实直接组装成一条完整报价。
 // 原则：只带入原文事实；系统补全的部分（规格归类、计价口径、有效期、报价日）
 // 一律写进备注并在确认卡上标出来，入库后仍可在报价详情里改，不静默编造。
-import { dayString, provinces, bases, normalizePrice } from './core.js';
+import { dayString, addMonths, provinces, bases, normalizePrice } from './core.js';
 
 const FROZEN = {
   '清远鸡': { id: 'frozen-qingyuan-chicken', category: '鸡', name: '清远鸡' },
@@ -19,10 +19,42 @@ const SPECIES_NAME = { 鸽: '鸽子', 鹅: '白条鹅', 鸭: '白条鸭', 鸡: '
 const SPECIES_ID = { 鸽: 'frozen-pigeon', 鹅: 'frozen-white-goose', 鸭: 'frozen-white-duck', 鸡: 'frozen-white-chicken', 猪: 'frozen-white-pig', 羊: 'frozen-white-lamb', 牛: 'frozen-white-beef' };
 const speciesOf = text => SPECIES_ORDER.find(s => String(text || '').includes(s)) || '';
 const SPEC = '冻品 · 规格待核实';
+// 2026-11-29 用户要求：白条类（白条鸡 / 白条鸭 / 白条鹅 / 白条猪等）采集到就直接入库，
+// 不必逐条人工确认。这里只放宽「要不要人点确认」，不放宽数据前提——单价必须能折成元/kg、
+// 地区必须能落到省份，否则写不进 quotes（price/province 非空且有取值范围），
+// 强行入库只会得到一条算不进均价的脏记录。
+export const AUTO_VALID_MONTHS = 1;
+const WHITE_STRIP = /白条/;
+// 不是整只白条胴体的情形：部位（掌翅腿爪等）、蛋苗活禽、设备与服务。
+// 这些标题里即便带「白条」或品类字段被判成白条，也不该自动进均价——按只 / 按件的价折算不了元/kg。
+const NON_CARCASS = /掌|翅|腿|爪|头|脖|肝|肠|胗|心|骨|血|架|碎|羽绒|蛋|苗|活禽|毛(鸡|鸭|鹅)|设备|机械|分选|检测/;
 const pick = (details, key) => {
   const m = String(details || '').match(new RegExp(`${key}：([^；。]*)[；。]`));
   return m ? m[1].trim() : '';
 };
+
+// 是否白条类线索：标题或「品类」字段出现「白条」，且标题本身不是部位、蛋苗或设备服务。
+// 设备、检测服务由采集端大多已过滤，这里再判一次，避免「白条鸭分级分选机」被当成胴体入库。
+export function isWhiteStripLead(lead) {
+  const title = String(lead?.title || '');
+  const details = String(lead?.details || '');
+  if (!WHITE_STRIP.test(title) && !WHITE_STRIP.test(pick(details, '品类'))) return false;
+  return !NON_CARCASS.test(title);
+}
+
+// 自动入库的可判条件：供货线索 + 白条 + 单一单价 + 地区可落省份 + 有原文链接。
+export function autoConvertible(lead) {
+  if (!lead) return { ok: false, reason: '线索不存在' };
+  if (lead.kind !== 'supply') return { ok: false, reason: '不是供货线索' };
+  if (!isWhiteStripLead(lead)) return { ok: false, reason: '标题与品类都不含「白条」' };
+  if (!/^\d+(?:\.\d+)?\s*元\s*\/\s*(公斤|千克|斤|吨)$/.test(String(lead.price_text || '').trim())) {
+    return { ok: false, reason: '原文不是单一单价（区间价 / 面议 / 按只计价）' };
+  }
+  const region = String(lead.region_text || '');
+  if (!provinces.some(p => region.startsWith(p))) return { ok: false, reason: '地区无法匹配到省份' };
+  if (!lead.url) return { ok: false, reason: '缺少原文链接' };
+  return { ok: true, reason: '' };
+}
 
 // 把一条线索归到具体产品：先认预设的四个货源品类，再按品类（鹅 / 鸭 / 鸡 / 猪 / 羊 / 牛）
 // 归到规范产品；同类同鲜冻状态复用库里已有记录，避免同一个品类反复新建产品。
@@ -47,7 +79,59 @@ function resolveProduct(lead, products, catLabel, state) {
   return { id: `frozen-other-${slug}`, category: lead.category || label, name: label, state, spec: SPEC };
 }
 
-export function buildQuickQuote(lead, products, today = dayString()) {
+// 自动入库前的去重：同一份报价会被多个来源、多天重复采到。2026-11-29 实测 106 条可入库
+// 线索里有 54 条是同产品 / 同地区 / 同价 / 同供应商的重复，最多一条重复 26 次。
+// 全入库会把样本数和均价一起拉偏，所以先按这四项合并；已过期的旧报价不算占位，允许重新入库。
+export function dedupeAutoQuotes(quotes, existing = [], today = dayString()) {
+  const keyOf = q => [q.product_id, q.province, q.city, q.price, q.supplier].join('|');
+  const seen = new Set((existing || []).filter(q => q.status !== 'rejected' && q.valid_until >= today).map(keyOf));
+  const out = [];
+  for (const q of quotes) {
+    const key = keyOf(q);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(q);
+  }
+  return out;
+}
+
+// 自动入库的价格护栏：采集数据里存在明显写错的价格（实测一条「鲜白条鹅 1900 元/吨」= 1.9 元/kg，
+// 同产品中位价十四元）。这类记录直接进均价会把整条走势压扁。
+// 只拦「明显偏低」：低于参考价 45% 才转待确认。偏高不拦——白条鹅广东三十几元、山东十四元
+// 都是真实地区差价，按高价拦会把正常报价全打成待审，反而增加人工负担。
+export function guardOutliers(quotes, existing = [], today = dayString(), lowRatio = 0.45) {
+  const median = list => {
+    const sorted = [...list].sort((a, b) => a - b);
+    return sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
+  };
+  const candidates = new Map();
+  for (const q of quotes) {
+    const list = candidates.get(q.product_id) || [];
+    list.push(Number(q.price));
+    candidates.set(q.product_id, list);
+  }
+  const midOf = new Map();
+  for (const [pid, list] of candidates) {
+    const active = (existing || [])
+      .filter(q => q.product_id === pid && q.status === 'approved' && q.valid_until >= today)
+      .map(q => Number(q.price));
+    // 已有有效样本满 3 条就以历史为准；否则用本批候选自己的中位价互相校验，避免首次上线无基准。
+    const mid = active.length >= 3 ? median(active) : (list.length >= 3 ? median(list) : null);
+    if (mid) midOf.set(pid, mid);
+  }
+  for (const q of quotes) {
+    const mid = midOf.get(q.product_id);
+    if (!mid) continue;
+    const price = Number(q.price);
+    if (price >= mid * lowRatio) continue;
+    q.status = 'pending';
+    q.notes += `\n★ 自动入库校验：${q.price} 元/kg 明显低于同产品参考价 ${mid} 元/kg（${Math.round((1 - price / mid) * 100)}%），疑似单位或品类写错，已转为待确认。`;
+  }
+  return quotes;
+}
+
+export function buildQuickQuote(lead, products, today = dayString(), options = {}) {
+  const auto = options.auto === true;
   const details = String(lead.details || '');
   const region = String(lead.region_text || '');
   const match = String(lead.price_text || '').match(/^(\d+(?:\.\d+)?)\s*元\s*\/\s*(公斤|千克|斤|吨)$/);
@@ -69,8 +153,9 @@ export function buildQuickQuote(lead, products, today = dayString()) {
     ? Math.round((Date.parse(`${today}T12:00:00+08:00`) - Date.parse(`${originalDate}T12:00:00+08:00`)) / 86400000)
     : null;
   const quoted_on = today;
-  // 有效期不预设：由录入人每次明确填写，避免系统替人决定这条报价"还能用多久"。
-  const valid_until = '';
+  // 人工核对：有效期不预设，由录入人当场选 1 / 2 / 3 个月，避免系统替人决定这条报价"还能用多久"。
+  // 系统自动入库：默认 1 个月（2026-11-29 用户指定），到期自动退出均价与比价。
+  const valid_until = auto ? addMonths(today, AUTO_VALID_MONTHS) : '';
   // 供应商只记联系人，不写入任何平台 / 渠道名称，避免报价列表泄露出处。
   const supplier = contact ? `${contact}（供货方）` : String(lead.title || '未注明供应商');
 
@@ -78,7 +163,9 @@ export function buildQuickQuote(lead, products, today = dayString()) {
   const notes = [
     `产品：${lead.title || ''}；标价：${lead.price_text || '待核实'}；信息日期：${originalDate || '未注明'}（价格需向供货商复核）`,
     `地区：${region || '未注明'}；规格 / 单个重量：${specClue || '待核实'}；货量：${volume || '未注明'}（发布量，不是起订量）`,
-    `★ 系统补全（可修改）：产品规格按「${product.category} / ${product.name} / ${state} / 规格待核实」归类；计价口径暂按「${bases.factory}」记录，税运条件未注明；报价日按核实当天 ${quoted_on}，有效期由录入人现场选择 1 / 2 / 3 个月；起订量与运费待询。`,
+    auto
+      ? `★ 系统自动入库（白条品类）：产品规格按「${product.category} / ${product.name} / ${state} / 规格待核实」归类；计价口径暂按「${bases.factory}」记录，税运条件未注明；报价日 ${quoted_on}，有效期默认 1 个月（至 ${valid_until}），到期自动退出均价；规格与税运条件仍待人工核实，可在报价详情中修改。`
+      : `★ 系统补全（可修改）：产品规格按「${product.category} / ${product.name} / ${state} / 规格待核实」归类；计价口径暂按「${bases.factory}」记录，税运条件未注明；报价日按核实当天 ${quoted_on}，有效期由录入人现场选择 1 / 2 / 3 个月；起订量与运费待询。`,
   ].join('\n');
 
   const quote = {
@@ -99,6 +186,8 @@ export function buildQuickQuote(lead, products, today = dayString()) {
     freight: null,
     notes,
     collection_item_id: lead.id,
+    // 自动入库的幂等键：同一线索重复跑也只有一个 collector_key，撞唯一约束即跳过。
+    collector_key: auto ? `auto:${lead.id}` : undefined,
   };
 
   const reasons = [];
@@ -111,9 +200,9 @@ export function buildQuickQuote(lead, products, today = dayString()) {
     { label: '供货价', value: price ? `¥ ${price} / kg` : '待填写', note: `标价 ${lead.price_text || '待核实'}` },
     { label: '供应商', value: supplier, note: contact ? '供货方联系人' : '按产品名暂记' },
     { label: '地区', value: `${province}${city ? ' · ' + city : ''}`, note: '仓库所在地' },
-    { label: '报价日 / 有效期', value: `${quoted_on} → 待选择`, note: '报价日 + 你选的 1/2/3 个月，到期自动退出统计' },
+    { label: '报价日 / 有效期', value: auto ? `${quoted_on} → ${valid_until}` : `${quoted_on} → 待选择`, note: auto ? `系统入库默认 ${AUTO_VALID_MONTHS} 个月，到期自动退出统计` : '报价日 + 你选的 1/2/3 个月，到期自动退出统计' },
     { label: '计价口径', value: bases.factory, note: '默认值，税运条件待核实' },
   ];
 
-  return { ok: reasons.length === 0, reasons, quote, product, rows, contact, phone, specClue, originalDate, staleDays };
+  return { ok: reasons.length === 0, reasons, auto, quote, product, rows, contact, phone, specClue, originalDate, staleDays };
 }

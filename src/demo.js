@@ -23,7 +23,7 @@ export function createDemo() {
         const quoted_on = shiftDay(today,-d);
         quotes.push({id:`demo-${pi}-${d}-${s}`, product_id:p.id, supplier:`${city}${['农牧食品','禽业供销','肉联供应','生鲜批发','冷链食品','牧源食品'][s]}`, province,city,
           price:Math.round((prices[pi] + (s-2.5)*0.18 + Math.sin(d*0.7+pi)*0.27 + d*0.035)*100)/100,
-          basis:'factory', source:s%3===0?'engine':'manual', source_name:s%3===0?'演示行情源':'电话询价（演示）', source_url:'',
+          basis:'factory', source:s%3===0?'engine':'manual', source_name:s%3===0?'演示行情源':'电话询价（演示）', source_url:'', collector_key:s%3===0?'auto:demo-'+pi+'-'+d+'-'+s:undefined,
           quoted_on,valid_until:shiftDay(quoted_on,2),status:'approved',min_order:'500 kg',freight:s%2===0?0.6:null,
           notes:'演示数据，仅用于体验界面，不代表真实市场价格。',created_at:`${quoted_on}T08:00:0${s}+08:00`,created_by:null,reviewed_by:null});
       }

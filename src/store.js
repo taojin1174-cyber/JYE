@@ -12,7 +12,7 @@ function readPrefs(){
 }
 function writePrefs(prefs){try{localStorage.setItem(PREFS_KEY,JSON.stringify(prefs));}catch{throw new Error('本机偏好保存失败，请检查浏览器存储');}}
 const cloud=Boolean(config.supabaseUrl&&config.supabaseKey);
-const mutableFields=['product_id','supplier','province','city','price','basis','source','source_name','source_url','quoted_on','valid_until','min_order','freight','notes','status'];
+const mutableFields=['product_id','supplier','province','city','price','basis','source','source_name','source_url','quoted_on','valid_until','min_order','freight','notes','status','collector_key'];
 // 发布快照把出处编码进 ref，运行时还原；静态文件本身不含明文网址 / 渠道名。
 const decodeRef=ref=>{
  if(!ref)return{};
@@ -105,6 +105,37 @@ export const store={
     if(saved.collection_item_id){if(data.quotes.some(q=>q.id!==saved.id&&q.collection_item_id===saved.collection_item_id))throw new Error('该线索已经生成报价');const lead=next.leads.find(l=>l.id===saved.collection_item_id);if(!lead||lead.kind!=='supply')throw new Error('只有供货线索可以转成报价');lead.status='converted';}
     if(i<0)next.quotes.push(saved);else next.quotes[i]=saved;
     localAudit(next,existing?'quote_updated':'quote_created',saved.id);persist(next);return viewData();
+  },
+  async autoImport(quotes,newProducts=[]){
+    // 2026-11-29：白条线索自动入库。批量写、失败降级逐条，单条失败不影响其余。
+    // 幂等靠 quotes 的两个唯一约束（collection_item_id / collector_key），重复运行只会撞约束。
+    if(!quotes?.length)return {imported:0,data:viewData()};
+    if(!cloud)throw new Error('本机演示模式不支持自动入库');
+    if(!can(this.member,'can_create_quotes'))throw new Error('当前账号没有录入权限');
+    const rows=quotes.map(q=>({...Object.fromEntries(mutableFields.filter(k=>q[k]!==undefined).map(k=>[k,q[k]])),id:q.id,...(q.collection_item_id?{collection_item_id:q.collection_item_id}:{})}));
+    if(this.role!=='admin')for(const row of rows)row.status='pending';
+    // 产品先补齐：同规格已存在时忽略冲突，避免整批因为一条重复产品全部失败。
+    if(newProducts.length){
+      try{await request('/rest/v1/products?on_conflict=id',{method:'POST',body:newProducts,headers:{Prefer:'resolution=ignore-duplicates'}});}
+      catch{for(const p of newProducts){try{await request('/rest/v1/products',{method:'POST',body:p});}catch{}}}
+    }
+    let imported=[];
+    try{await request('/rest/v1/quotes',{method:'POST',body:rows});imported=rows;}
+    // 整批失败通常是某一行外键或取值不合规。逐条重试只走前 15 条：几十条串行请求
+    // 在跨境链路上要等十几秒，剩下没进来的下次打开页面会继续补。
+    catch{for(const row of rows.slice(0,15)){try{await request('/rest/v1/quotes',{method:'POST',body:row});imported.push(row);}catch{}}}
+    if(!imported.length)return {imported:0,data:viewData()};
+    // 线索状态批量置为已入库；这一步失败不影响报价本身，下次运行会因唯一约束跳过。
+    const leadIds=imported.map(r=>r.collection_item_id).filter(Boolean);
+    if(leadIds.length){
+      const list=leadIds.map(id=>encodeURIComponent(String(id))).join(',');
+      try{await request(`/rest/v1/collection_items?id=in.(${list})`,{method:'PATCH',body:{status:'converted'}});}catch{}
+    }
+    const now=new Date().toISOString();
+    data.quotes=[...data.quotes,...imported.map(r=>({...r,created_by:this.member.id,created_at:now}))];
+    for(const row of imported){const lead=data.leads.find(l=>l.id===row.collection_item_id);if(lead)lead.status='converted';}
+    this.refreshSoon();
+    return {imported:imported.length,data:viewData()};
   },
   async review(id,status){
     const quote=data.quotes.find(q=>q.id===id);if(!canReviewQuote(this.member,quote))throw new Error('没有审核该报价的权限');

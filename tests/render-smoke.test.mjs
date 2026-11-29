@@ -621,3 +621,35 @@ test('供货报价表只列产品、供应商与地区、元/kg 价，其余收�
   assert.doesNotMatch(table, /采购条件|报价日 \/ 有效期/, '这两列已移出表格');
   assert.doesNotMatch(table, /tel:/, '联系方式不再出现在表格里');
 });
+
+// 2026-11-29：白条线索改为系统自动入库后，必须能分清「系统入库」和「人工入库」。
+test('系统自动入库的线索在列表里单独标注，不混同人工入库', async () => {
+  const storage = {
+    [DATA_KEY]: JSON.stringify({
+      products: [],
+      quotes: [{ id: 'q-auto', collection_item_id: 'fixture-0003', collector_key: 'auto:fixture-0003', product_id: 'none', status: 'approved', quoted_on: dayString(), valid_until: addMonths(dayString(), 1) }],
+      leads: [{ id: 'fixture-0003', status: 'converted' }],
+    }),
+  };
+  const app = stubDom('#settings', { storage });
+  await import('../src/app.js?route=lead-auto-done');
+  app.__change({ filter: 'leadUse' }, '');
+  const body = app.innerHTML.slice(app.innerHTML.indexOf('<tbody>') + 7, app.innerHTML.indexOf('</tbody>'));
+  const last = body.split('<tr').filter(Boolean).at(-1);
+  assert.match(last, /系统已入库/, '自动入库的线索要写明是系统入库');
+  assert.doesNotMatch(last, /data-lead="/, '已入库后不再出现核实入库按钮');
+});
+
+test('报价详情报价里写明系统入库还是人工入库', async () => {
+  const today = dayString();
+  const definitions = [{ id: 'p-duck', category: '鸭', name: '白条鸭', state: '冻品', spec: '一级' }];
+  const common = { product_id: 'p-duck', supplier: '王老板', province: '山东', city: '聊城市', price: 4.2, basis: 'factory', source: 'engine', status: 'approved', quoted_on: today, valid_until: addMonths(today, 1), notes: '', min_order: '', freight: null, created_at: new Date().toISOString() };
+  const storage = { [DATA_KEY]: JSON.stringify({ products: definitions, quotes: [{ ...common, id: 'q-sys', collector_key: 'auto:l1' }, { ...common, id: 'q-man' }], leads: [] }) };
+  const app = stubDom('#overview', { storage });
+  await import('../src/app.js?route=quote-origin');
+  const dlg = globalThis.document.querySelector('#dialog');
+  app.__click({ detail: 'q-sys' });
+  assert.match(dlg.innerHTML, /系统自动入库（白条品类/, '系统写入的报价要标出来，并说明白条与默认有效期');
+  app.__click({ detail: 'q-man' });
+  assert.match(dlg.innerHTML, /人工确认入库/, '人工核实过的报价不应被标成系统入库');
+});

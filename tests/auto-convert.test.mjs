@@ -1,0 +1,113 @@
+// 白条线索自动入库（2026-11-29）：
+// 用户要求「白条鸡 / 白条鸭 / 白条鹅 / 白条猪，只要有白条就自动入库」，
+// 并要求打开时能分清是系统入库还是人工入库、有效期默认一个月。
+// 这里锁住三件事：哪些线索可以自动入库、自动入库的报价长什么样、人工路径不受影响。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildQuickQuote, autoConvertible, isWhiteStripLead, dedupeAutoQuotes, guardOutliers } from '../src/lead-quick.js';
+import { validateQuote, addMonths } from '../src/core.js';
+
+const TODAY = '2026-11-10';
+
+const base = {
+  id: 'lead-auto-1',
+  kind: 'supply',
+  title: '白条鸭 冷冻整鸭 一级',
+  price_text: '4.20 元/公斤',
+  region_text: '山东聊城市',
+  url: 'https://example.com/duck',
+  source_name: '单一来源',
+  published_on: '2026-11-09',
+  category: '鸭',
+  status: 'pending',
+  details: '品类：白条鸭（冻品）；联系人：王老板；电话：13800138000；规格/单个重量：1.8 kg/只；原文货量：20 吨；鲜冻线索：冻品。',
+};
+const lead = overrides => ({ ...base, ...overrides });
+
+test('白条类线索可自动入库，四个主力品类都认', () => {
+  for (const title of ['白条鸡 冻品', '白条鸭 冷冻整鸭', '白条鹅 一级', '白条猪 冷鲜']) {
+    assert.equal(isWhiteStripLead(lead({ title })), true, title);
+    assert.equal(autoConvertible(lead({ title })).ok, true, title);
+  }
+});
+
+test('非白条线索不自动入库：部位、蛋苗、设备都不算', () => {
+  const cases = ['冻鹅掌 10 kg/箱', '白条鸭分级分选机', '鸭苗 出壳苗', '白条鸭检测服务'];
+  for (const title of cases) {
+    assert.equal(autoConvertible(lead({ title })).ok, false, title);
+  }
+  // 部位与设备不含「白条」，即使品类字段写了鸭也不该自动入库。
+  assert.equal(isWhiteStripLead(lead({ title: '冻鹅掌', details: '品类：鹅（冻品）；' })), false);
+});
+
+test('白条但不满足入库前提时留人工：区间价、按只计价、地区不明、缺链接', () => {
+  assert.match(autoConvertible(lead({ price_text: '4.20 - 4.50 元/公斤' })).reason, /单一单价/);
+  assert.match(autoConvertible(lead({ price_text: '38 元/只' })).reason, /单一单价/);
+  assert.match(autoConvertible(lead({ region_text: '聊城某冷库' })).reason, /省份/);
+  assert.match(autoConvertible(lead({ url: '' })).reason, /原文链接/);
+  assert.equal(autoConvertible(lead({ kind: 'market' })).ok, false, '行情资讯不是供货线索');
+});
+
+test('自动入库的报价：有效期默认一个月、带系统标记、可直接通过校验', () => {
+  const q = buildQuickQuote(lead(), [], TODAY, { auto: true });
+
+  assert.equal(q.ok, true, q.reasons.join('；'));
+  assert.equal(q.quote.valid_until, addMonths(TODAY, 1));
+  assert.equal(q.quote.valid_until, '2026-12-10');
+  assert.equal(q.quote.collector_key, 'auto:lead-auto-1', '幂等键按线索生成');
+  assert.equal(q.quote.status, 'approved');
+  assert.equal(q.quote.source, 'engine');
+  assert.match(q.quote.notes, /系统自动入库（白条品类）/);
+  assert.match(q.quote.notes, /有效期默认 1 个月（至 2026-12-10）/);
+  assert.doesNotThrow(() => validateQuote(q.quote, [q.product], TODAY));
+  // 确认卡上直接显示算好的到期日，不再让人选。
+  const row = q.rows.find(r => r.label === '报价日 / 有效期');
+  assert.equal(row.value, '2026-11-10 → 2026-12-10');
+});
+
+test('人工核实入库仍然不预设有效期，也不带自动入库标记', () => {
+  const q = buildQuickQuote(lead(), [], TODAY);
+  assert.equal(q.quote.valid_until, '');
+  assert.equal(q.quote.collector_key, undefined);
+  assert.match(q.quote.notes, /系统补全（可修改）/);
+  assert.throws(() => validateQuote(q.quote, [q.product], TODAY), /有效期/);
+});
+
+test('同类白条线索复用已有规格，不因自动入库反复建产品', () => {
+  const first = buildQuickQuote(lead(), [], TODAY, { auto: true });
+  const second = buildQuickQuote(lead({ id: 'lead-auto-2', url: 'https://example.com/duck2' }), [first.product], TODAY, { auto: true });
+  assert.equal(second.product.id, first.product.id);
+  assert.equal(second.quote.product_id, first.product.id);
+});
+
+test('同一报价被多源重复采集时只入一条，过期的旧报价不占位', () => {
+  const q = (id, price, over = {}) => ({
+    id, product_id: 'frozen-white-goose', province: '山东', city: '潍坊市', price,
+    supplier: '老李（供货方）', valid_until: '2026-12-10', status: 'approved', ...over,
+  });
+  const incoming = [q('a', 7), q('b', 7), q('c', 7), q('d', 7.5)];
+  const existing = [
+    q('old-active', 7),                        // 已有一条有效同价：新来的 7 元全部跳过
+    q('old-expired', 9, { valid_until: '2026-11-01' }), // 已过期：允许同价重新入库
+  ];
+  const kept = dedupeAutoQuotes([...incoming, q('e', 9)], existing, '2026-11-29');
+  assert.deepEqual(kept.map(x => x.id), ['d', 'e'], '7 元重复全部合并，9 元因旧记录过期可重新入一条');
+});
+
+test('价格明显偏离同产品的自动入库记录转为待确认，不直接进均价', () => {
+  const q = (id, price) => ({ id, product_id: 'frozen-white-goose', price, status: 'approved', valid_until: '2026-12-10', notes: '' });
+  const batch = [q('a', 14), q('b', 13.5), q('c', 15), q('bad', 1.9), q('guangdong', 33)];
+  guardOutliers(batch, [], '2026-11-29');
+  const bad = batch.find(x => x.id === 'bad');
+  assert.equal(bad.status, 'pending', '1.9 元/kg 远低于中位价，应转待确认');
+  assert.match(bad.notes, /明显低于同产品参考价.*转为待确认/);
+  assert.equal(batch.find(x => x.id === 'guangdong').status, 'approved', '地区高价属正常差价，不拦');
+  assert.ok(batch.filter(x => x.id !== 'bad').every(x => x.status === 'approved'), '正常价不受影响');
+});
+
+test('已过期样本不参与参考价，样本不足三条时不做偏离判断', () => {
+  const q = (id, price, valid) => ({ id, product_id: 'p', price, status: 'approved', valid_until: valid, notes: '' });
+  const batch = [q('x', 30, '2026-12-10'), q('y', 3, '2026-12-10')];
+  guardOutliers(batch, [q('old', 3, '2026-11-01')], '2026-11-29');
+  assert.ok(batch.every(x => x.status === 'approved'), '只有两条候选、旧样本已过期，不做判断');
+});

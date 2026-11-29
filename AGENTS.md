@@ -18,7 +18,7 @@
 | 采集 | GitHub Actions 定时跑 `scripts/discovery.mjs`，写回 Supabase |
 | 运行时 | Node **≥ 22**（`package.json` 已声明 `engines`） |
 | 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`，8 张表 |
-| 测试基线 | **127 项**，`npm test` 必须 `# pass 127 / # fail 0` |
+| 测试基线 | **145 项**，`npm test` 必须 `# pass 145 / # fail 0` |
 | 站点密码 | 明文不存在任何文件里，只有 PBKDF2 校验值在 `src/access-lock.js`、`src/settings-lock.js` |
 
 ⚠️ **本仓库是公开仓库**。任何密钥、客户信息、供应商联系方式都不得写进任何被 git 跟踪的文件。
@@ -32,7 +32,7 @@ cd <仓库目录>
 npm run check                 # 自检：Node 版本 / 依赖 / .env / 落后远程 / 未提交改动
 git pull --rebase origin main # 先拉，确保和线上一致
 npm ci                        # 首次或依赖变动时
-npm test                      # 基线：127 项全过
+npm test                      # 基线：145 项全过
 ```
 
 `npm run check` 换电脑时尤其重要：它会直接告出「落后远程几个提交」「有未提交文件」「缺 .env 哪个键」，比人工 `git status` 更不容易漏。网络差时用 `npm run check -- --no-fetch`。
@@ -71,6 +71,10 @@ npm test                      # 基线：127 项全过
 5. **市场行情价 ≠ 供货价**，两类分开统计，不能混算。
 6. **样本 < 5 条或覆盖 < 3 省** 要标注「样本较少」。
 7. 均价为空时显示**单个 `—`**，不要出现「— — 元/kg」这类拼接。
+8. **白条类线索自动入库（2026-11-29 用户指定）**。标题或品类含「白条」（白条鸡 / 鸭 / 鹅 / 猪 / 羊 / 牛）的**供货**线索自动转成报价，不必逐条点确认，也**不需要有人打开页面**。四条硬前提不放宽：① 单一单价（区间价、面议、按只计价仍留人工）；② 地区能落到省份；③ 有原文链接；④ 标题不是部位 / 蛋苗 / 设备服务（掌翅腿爪、鸭苗、分选机等一律不自动入库）。自动入库的报价 `collector_key = auto:<线索ID>`，有效期默认 1 个月，详情里显示「系统自动入库」，与人工确认入库区分。
+   - **执行位置**：采集工作流 `discover.yml` 的 `Auto import white-strip quotes` 步骤跑 `scripts/auto-import-white-strip.mjs`，每次采集后自动补齐（每天 3 次）。页面打开时的 `autoImportLeads()` 只是兜底，不是主路径。
+   - **写库的两步走不能合并**：`guard_quote` 触发器会把 `service_role` 的插入强制改成 `pending`，但更新分支不拦 service_role，所以脚本先插入、再按 id 把该确认的 `PATCH` 成 `approved`。若插入成功却一条也确认不了，脚本必须非零退出，不许静默留一堆待审。
+9. 自动入库前必须过两道闸：**去重**（同产品 + 同地区 + 同价 + 同供应商只入一条，过期旧报价不占位；实测 106 条里有 54 条是重复采集，最多一条重复 26 次）和**低价护栏**（低于同产品参考价 45% 的转待确认，例如「白条鹅 1900 元/吨」= 1.9 元/kg；偏高不拦，广东三十几元与山东十四元是真实地区差价）。
 
 ---
 
@@ -86,7 +90,7 @@ npm test                      # 基线：127 项全过
 ## 6. 改完必须做的四步
 
 ```bash
-npm test          # 必须 127 项全过
+npm test          # 必须 145 项全过
 npm run build     # 全量重建 dist/，自带 scanLeak 自检（查有没有把来源名/网址漏进前端）
 git add -A
 git commit -m "一句话说清改了什么"

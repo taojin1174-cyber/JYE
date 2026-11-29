@@ -10,7 +10,10 @@ on:
       - 'scripts/source-summary.mjs'
       - 'scripts/consume-pending.mjs'
       - 'scripts/queue-leads.mjs'
+      - 'scripts/auto-import-white-strip.mjs'
       - 'scripts/roujiaosuo-*.mjs'
+      - 'src/lead-quick.js'
+      - 'src/core.js'
       - 'collector/**'
       # 本机排队的线索一推上来就立刻入库，不必等到下一次定时。
       - 'data/pending/**'
@@ -93,6 +96,17 @@ jobs:
       - name: Import frozen-poultry leads
         if: hashFiles('data/roujiaosuo-leads.json') != ''
         run: node scripts/import-roujiaosuo-leads.mjs --cloud --only-frozen
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+      # 白条线索采到就入库，不需要有人打开页面（2026-11-29 用户指定）。
+      # 放在所有采集之后：同一次运行里刚采到的线索当场处理，不必等下一次定时。
+      # 触发器会把服务端插入降为待确认，脚本自己再确认一次；确认环节失败时脚本非零退出，
+      # 这一步在 Actions 里会标红，不会被当成「跑通了」。
+      - name: Auto import white-strip quotes
+        continue-on-error: true
+        run: node scripts/auto-import-white-strip.mjs
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

@@ -406,8 +406,54 @@ test('选中不展示卡片的品类时不输出空卡片容器，避免留出�
   const app = stubDom('#overview', { storage });
   await import('../src/app.js?route=empty-cards');
   assert.match(app.innerHTML, /<div class="cards">/, '默认视图应有卡片容器');
+  assert.doesNotMatch(app.innerHTML, /market-top no-cards/, '有卡片时仍应两栏并排');
   app.__change({ filter: 'category' }, '猪');
   assert.doesNotMatch(app.innerHTML, /<div class="cards">/, '猪不出卡片，不应留空容器');
+  assert.match(app.innerHTML, /class="market-top no-cards"/, '没有卡片时走势图应独占整行');
+});
+
+test('走势图独占整行时坐标系同步加宽，右侧不再留白', async () => {
+  const today = dayString();
+  const storage = { [DATA_KEY]: JSON.stringify({
+    products: [
+      { id: 'goose', category: '鹅', name: '白条鹅', state: '冻品', spec: '3-4 斤/只' },
+      { id: 'pig', category: '猪', name: '白条猪', state: '鲜品', spec: '胴体' },
+    ],
+    quotes: ['山东', '河南', '江苏'].map((province, i) => ({
+      id: `q-${i}`, product_id: 'pig', supplier: `供应商${i}`, province, city: '', price: 18 + i, basis: 'factory',
+      source: 'manual', source_name: '', source_url: '', quoted_on: today, valid_until: today,
+      min_order: '', freight: null, notes: '', status: 'approved', created_at: `${today}T00:00:00Z`,
+    })),
+  }) };
+  const app = stubDom('#overview', { storage });
+  globalThis.window.innerWidth = 1440; // 桌面宽度：手机仍用窄坐标系，避免图被压扁
+  await import('../src/app.js?route=wide-chart');
+  app.__change({ filter: 'category' }, '猪');
+  assert.match(app.innerHTML, /class="chart wide"/, '整行时应标记宽图');
+  assert.match(app.innerHTML, /viewBox="0 0 900 165"/, '宽图用加宽的坐标系，图形才不会缩在中间');
+});
+
+test('切换品类时清空已选规格，走势不再落到别的品类上', async () => {
+  const today = dayString();
+  const mkQuote = (id, productId, price, province) => ({
+    id, product_id: productId, supplier: `供应商${id}`, province, city: '', price, basis: 'factory',
+    source: 'manual', source_name: '', source_url: '', quoted_on: today, valid_until: today,
+    min_order: '', freight: null, notes: '', status: 'approved', created_at: `${today}T00:00:00Z`,
+  });
+  const storage = { [DATA_KEY]: JSON.stringify({
+    products: [
+      { id: 'goose', category: '鹅', name: '白条鹅', state: '冻品', spec: '3-4 斤/只' },
+      { id: 'pig', category: '猪', name: '白条猪', state: '鲜品', spec: '胴体' },
+    ],
+    quotes: [mkQuote('g1', 'goose', 22, '广东'), mkQuote('g2', 'goose', 23, '广西'), mkQuote('g3', 'goose', 24, '江西'), mkQuote('p1', 'pig', 18, '山东')],
+  }) };
+  const app = stubDom('#overview', { storage });
+  await import('../src/app.js?route=switch-category');
+  app.__click({ pick: 'goose' });
+  assert.match(app.innerHTML, /均价走势 <small>白条鹅 · 冻品/, '先看鹅的走势');
+  app.__change({ filter: 'category' }, '猪');
+  assert.doesNotMatch(app.innerHTML, /均价走势 <small>白条鹅/, '换品类后不该还停在鹅上');
+  assert.match(app.innerHTML, /均价走势 <small>白条猪 · 鲜品/, '走势应跟随新品类里真有样本的规格');
 });
 
 test('数据中心：筛选组排在最左，标题与类型切换在其后', async () => {

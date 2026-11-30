@@ -362,3 +362,67 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* 弹窗底部两个动作并排：复制清单（不清空）+ 记录。窄屏不挤压文字。 */
 .note-actions{display:flex;gap:6px;flex-shrink:0}
 .note-actions .btn{padding:4px 9px;font-size:11px}
+
+/* ==========================================================================
+   2026-11-30 全站配色改版：按「肉价通 · 行情总览」参考稿（浅色松绿）
+   参考稿：rou-jia-tong.html —— 深松绿顶栏白字、浅灰绿纸底、白卡细线
+   12px 圆角、红涨 #c43b2f / 绿跌 #1b8a5a。只换颜色与圆角，
+   不动布局结构与数据口径。
+   ========================================================================== */
+:root{
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+  color:#1b2823;background:#f2f5f3;
+  --green:#176b52;--spruce:#0f4c3a;--mint:#e4f0ea;
+  --muted:#5a6b64;--line:#dfe6e2;--red:#c43b2f;--down:#1b8a5a;
+}
+
+/* 1. 顶栏：深松绿实底 + 白字，页签白色下划线，按钮改幽灵 / 白底反转 */
+.topbar{background:var(--spruce);border-bottom:0;color:#fff}
+.brand img{background:#fff;border-radius:8px;padding:3px}
+.brand strong{color:#fff}
+.brand small{color:#b9d3c8}
+.nav button{color:#b9d3c8}
+.nav button.active{color:#fff}
+.nav button.active:after{background:#fff}
+.nav .count{background:rgba(255,255,255,.18);color:#fff}
+.topbar .btn{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff}
+.topbar .btn:hover{background:rgba(255,255,255,.12);text-decoration:none}
+.topbar .btn.primary{background:#fff;border-color:#fff;color:var(--spruce);font-weight:600}
+.topbar .btn.primary:hover{background:var(--mint)}
+.topbar .filter-toggle[aria-expanded="true"]{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.45);color:#fff}
+.topbar .filter-caret{color:#b9d3c8}
+.topbar .filter-count{background:rgba(255,255,255,.22);color:#fff}
+.topbar .mode{color:#b9d3c8}
+.topbar .account{color:#fff;background:transparent;border-color:rgba(255,255,255,.35)}
+.topbar .account:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}
+.topbar button:focus-visible,.topbar a:focus-visible{outline-color:#fff}
+
+/* 2. 卡片：12px 圆角；品类卡选中 = 薄荷底 + 松绿边 */
+.panel,.price-card,.market-toolbar,.login{border-radius:12px}
+.price-card:hover{border-color:#bcd4c5}
+.price-card.selected{border-color:var(--spruce);background:var(--mint)}
+
+/* 3. 表格与走势大数字 */
+th{background:#f8faf9;color:#5a6b64}
+tbody tr:hover{background:#f8faf9}
+.market-results td:nth-child(3){color:var(--spruce)}
+.chart-pick button{border-color:#cfe0d6;background:#f2f8f4;color:var(--green)}
+
+/* 4. 悬浮球与建议面板：深色霓虹版作废，改浅色松绿 */
+:root{
+  --note-bg:#fff;--note-border:#dfe6e2;--note-glow:rgba(15,76,58,.14);
+  --note-accent:#176b52;--note-text:#1b2823;--note-muted:#8a9993;
+}
+.note-btn{border-color:#dfe6e2;background:#fff;color:var(--note-accent);box-shadow:0 3px 10px rgba(15,76,58,.16)}
+.note-btn:hover,.note-btn:focus-visible{box-shadow:0 6px 14px rgba(15,76,58,.24)}
+.note-btn svg{filter:none}
+.note-btn::before{background:#fff;color:#1b2823;border:1px solid #dfe6e2;box-shadow:0 4px 12px rgba(15,76,58,.12)}
+.note-panel{background:#fff;border-color:#dfe6e2;color:#1b2823;box-shadow:0 16px 36px rgba(15,76,58,.18);backdrop-filter:none}
+.note-head::before{background:var(--note-accent);box-shadow:none}
+.note-spot{background:#f2f6f3;border-color:#dfe6e2;color:#5a6b64}
+.note-close:hover{color:#1b2823;background:#f2f6f3}
+#improve-form textarea{background:#f8faf9;border-color:#dfe6e2;color:#1b2823}
+#improve-form textarea:focus{border-color:var(--green)}
+#improve-form textarea::placeholder{color:#8a9993}
+.note-actions .btn:not(.primary){background:#fff;color:var(--green);border:1px solid #dfe6e2}
+.note-actions .btn.primary{background:var(--green);color:#fff}

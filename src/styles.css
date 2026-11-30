@@ -341,3 +341,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .improve-actions{display:flex;gap:6px;flex-shrink:0}
 .improve-foot{flex-wrap:wrap}
 @media(max-width:520px){.improve-foot{flex-direction:column;align-items:flex-start;gap:8px}.improve-actions{width:100%}.improve-actions .btn{flex:1}}
+
+/* 弹窗底部两个动作并排：复制清单（不清空）+ 记录。窄屏不挤压文字。 */
+.note-actions{display:flex;gap:6px;flex-shrink:0}
+.note-actions .btn{padding:4px 9px;font-size:11px}

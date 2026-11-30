@@ -100,6 +100,18 @@ test('改进建议：管理员两页都有右下角悬浮球，面板写明自�
   assert.doesNotMatch(html, /<select[^>]*improve-form|name="module"/, '不再让使用者手选版块');
 });
 
+test('悬浮球弹窗：有待处理条目时提供「复制清单」，且不会误提交表单', async () => {
+  const storage = { 'hqt-improve-v1': JSON.stringify([
+    { id: 'n1', module: '行情总览', context: '鸡 · 白条鸡', content: '品类卡片字太小', status: 'open', created_at: '2026-11-30T05:18:00.000Z' },
+  ]) };
+  const app = stubDom('#overview', { storage });
+  await import('../src/app.js?route=note-orb-copy');
+  const html = app.innerHTML;
+  assert.match(html, /data-action="note-copy-keep"[^>]*>复制清单</, '弹窗里应能直接复制清单发给我');
+  assert.match(html, /type="button" data-action="note-copy-keep"/, '复制不能触发表单提交');
+  assert.match(html, /已有 1 条/, '弹窗提示当前条目数');
+});
+
 test('基础设置：改进建议按版块分组，复制并清空按钮在同一条底部', async () => {
   const storage = {
     'hqt-improve-v1': JSON.stringify([

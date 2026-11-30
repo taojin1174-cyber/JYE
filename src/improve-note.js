@@ -39,19 +39,19 @@ export function groupImprovements(rows = []) {
  }));
 }
 
-// 复制出来的文字：抬头就是「哪个版块 / 哪个位置」，逐条带上下文与时间。
-// 粘给 AI 或贴进文档时不用再补一句「这是在说哪」。
+// 复制出来的文字给 AI 直接读：每条三行——编号 / 位置 / 内容 + 时间。
+// 编号便于用户说「改第 2 条」；「位置：」让 AI 一眼定位到版块与当前卡片；
+// 内容独占一行，不会被括号里的上下文挤断。抬头带站点，避免和别的项目混。
 export function improvementText(rows = [], now = new Date()) {
  const groups = groupImprovements(rows);
  if (!groups.length) return '';
- const head = `肉价通 · 改进清单（${improveTime(now)}）`;
- const body = groups.map(group => {
-  const lines = group.items.map((row, index) => {
-   const where = row.context ? `（${String(row.context).trim()}）` : '';
-   const time = improveTime(row.created_at);
-   return `${index + 1}. ${where}${String(row.content || '').trim()}${time ? `（${time}）` : ''}`;
-  });
-  return `【${group.module}】${group.items.length} 条\n${lines.join('\n')}`;
- }).join('\n\n');
+ const head = `肉价通 · 改进清单 | ${improveTime(now)}\n站点：行情跳动（bbroot01.bbroot.com）`;
+ let n = 0;
+ const body = groups.map(group => group.items.map(row => {
+  n += 1;
+  const where = [group.module, String(row.context || '').trim()].filter(Boolean).join(' › ');
+  const time = improveTime(row.created_at);
+  return `${String(n).padStart(2, '0')} 位置：${where}\n内容：${String(row.content || '').trim()}${time ? `\n时间：${time}` : ''}`;
+ }).join('\n\n')).join('\n\n');
  return `${head}\n\n${body}`;
 }

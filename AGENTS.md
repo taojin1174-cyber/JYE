@@ -12,13 +12,13 @@
 | 项 | 值 |
 |---|---|
 | 线上 | https://bbroot01.bbroot.com （GitHub Pages + 自定义域名） |
-| 仓库 | https://github.com/taojin1174-cyber/JYE · 主分支 `main` |
+| 仓库 | https://github.com/taojin1175-cyber/JYE · 主分支 `main` |
 | 前端 | 原生 HTML + CSS + ES Module，**无框架、无打包器**，`src/` 直接跑 |
 | 后端 | 无自建后端。数据全在 Supabase，前端直连 REST |
 | 采集 | GitHub Actions 定时跑 `scripts/discovery.mjs`，写回 Supabase |
 | 运行时 | Node **≥ 22**（`package.json` 已声明 `engines`） |
 | 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`，8 张表 |
-| 测试基线 | **174 项**，`npm test` 必须 `# pass 174 / # fail 0` |
+| 测试基线 | **175 项**，`npm test` 必须 `# pass 175 / # fail 0` |
 | 站点密码 | 明文不存在任何文件里，只有 PBKDF2 校验值在 `src/access-lock.js`、`src/settings-lock.js` |
 
 ⚠️ **本仓库是公开仓库**。任何密钥、客户信息、供应商联系方式都不得写进任何被 git 跟踪的文件。
@@ -32,7 +32,7 @@ cd <仓库目录>
 npm run check                 # 自检：Node 版本 / 依赖 / .env / 落后远程 / 未提交改动
 git pull --rebase origin main # 先拉，确保和线上一致
 npm ci                        # 首次或依赖变动时
-npm test                      # 基线：174 项全过
+npm test                      # 基线：175 项全过
 ```
 
 `npm run check` 换电脑时尤其重要：它会直接告出「落后远程几个提交」「有未提交文件」「缺 .env 哪个键」，比人工 `git status` 更不容易漏。网络差时用 `npm run check -- --no-fetch`。
@@ -106,7 +106,7 @@ npm test                      # 基线：174 项全过
 ## 6. 改完必须做的四步
 
 ```bash
-npm test          # 必须 174 项全过
+npm test          # 必须 175 项全过
 npm run build     # 全量重建 dist/，自带 scanLeak 自检（查有没有把来源名/网址漏进前端）
 git add -A
 git commit -m "一句话说清改了什么"
@@ -116,7 +116,7 @@ git push origin main
 **推送后 45~90 秒**自动构建并发布。验证：
 
 ```bash
-curl -s "https://api.github.com/repos/taojin1174-cyber/JYE/actions/runs?per_page=1"
+curl -s "https://api.github.com/repos/taojin1175-cyber/JYE/actions/runs?per_page=1"
 curl -s "https://bbroot01.bbroot.com/" | grep -o 'src/app.js?v=[a-z0-9]*'
 ```
 

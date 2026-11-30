@@ -49,7 +49,7 @@ test('汇总文字：抬头就是版块 / 位置，逐条带上下文与时间',
     { module: '数据设置 · 基础设置', context: '', content: '产品库删除按钮太靠右', created_at: '2026-11-30T05:20:00.000Z' },
   ];
   const text = improvementText(rows, new Date('2026-11-30T05:20:00.000Z'));
-  assert.match(text, /^肉价通 · 改进清单 \| 11-30 13:20 · 共 2 条\n站点：行情跳动（bbroot01\.bbroot\.com）/);
+  assert.match(text, /^肉价通 · 改进清单 \| 11-30 13:20 · 共 2 条\n站点：肉价通（bbroot01\.bbroot\.com）/);
   assert.match(text, /1130-01 位置：行情总览 › 鸡 · 白条鸡\n内容：品类卡片价格字号偏小\n时间：11-30 13:18/);
   assert.match(text, /1130-02 位置：数据设置 · 基础设置\n内容：产品库删除按钮太靠右\n时间：11-30 13:20/);
   // 没有记录时不产出半截文字，避免把空清单粘出去。

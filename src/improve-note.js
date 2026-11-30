@@ -58,6 +58,7 @@ export function improvementText(rows = [], now = new Date()) {
   const no = day ? `${day}-${String(n).padStart(2, '0')}` : String(n).padStart(2, '0');
   return `${no} 位置：${where}\n内容：${String(row.content || '').trim()}${time ? `\n时间：${time}` : ''}`;
  }).join('\n\n')).join('\n\n');
- const head = `肉价通 · 改进清单 | ${copyAt} · 共 ${n} 条\n站点：行情跳动（bbroot01.bbroot.com）`;
+ // 站点名统一为「肉价通」（2026-11-30）：旧名「行情跳动」只在归档目录名里保留。
+ const head = `肉价通 · 改进清单 | ${copyAt} · 共 ${n} 条\n站点：肉价通（bbroot01.bbroot.com）`;
  return `${head}\n\n${body}`;
 }

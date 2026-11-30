@@ -8,6 +8,8 @@ import { improveSpot, groupImprovements, improvementText, improveTime } from './
 import { sourceCatalog,sourceKinds } from './sources.js';
 import { createSettingsAccess } from './settings-access.js';
 import { accessGate } from './access-gate.js';
+// 员工账号：角色名与权限项集中在这一个模块，界面不要另抄一份文案（改字要改两处的坑）。
+import { roleNames, permissionNames, defaultPermissions } from './permissions.js';
 
 const icons = {
   plus:'<path d="M12 5v14M5 12h14"/>', down:'<path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>',
@@ -469,12 +471,63 @@ function settings() {
  return `<div class="settings-tabs"><div class="segmented" aria-label="数据设置栏目">${tab('sources','数据中心')}${tab('review','报价审核',pending?`<span class="count">${pending}</span>`:'')}${tab('general','基础设置')}${tab('account','账户')}</div><div class="tabs-actions">${state.settingsView==='account'?'':`${canWrite()?`<button class="btn primary small" data-action="add">${icon('plus',13)}录入报价</button>`:''}<button class="btn small" data-action="export" aria-label="导出数据">${icon('down',13)}<span class="export-label">导出数据</span></button>`}</div></div>` + (state.settingsView==='review' ? review() : state.settingsView==='sources' ? sourcesPage() : state.settingsView==='account' ? accountPanel() : settingsBody());
 }
 // 2026-11-30 需求：右上角账户入口并入数据设置，作为第四个栏目。
-// 顶栏只留身份文字，管理成员、退出登录、退出访问这些不常用动作收进这里，避免误点。
+// 顶栏只留身份文字；账号相关的事集中在这一页：我的账号 + （管理员）员工与权限。
 function accountPanel() {
  const who = store.member?.display_name || '';
  const email = store.member?.email || store.user?.email || '';
- const roleName = ({ admin:'管理员', editor:'编辑人员', viewer:'只读成员' })[store.role] || '';
- return `<div class="settings-grid"><section class="panel full acc-panel"><div class="settings-body"><div class="settings-row"><span>当前账号</span><strong>${esc(who || '本机用户')}</strong></div>${email ? `<div class="settings-row"><span>登录账号</span><span>${esc(email)}</span></div>` : ''}<div class="settings-row"><span>角色</span><strong>${esc(roleName)}</strong></div><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud ? '共享数据库' : '此设备（未上传）'}</strong></div><div class="settings-row"><span>访问保护</span><strong>已启用访问密码</strong></div><p class="subtle" style="margin:14px 0 0">退出访问后，本设备需重新输入密码才能看到内容；已录入的报价不受影响。</p><div class="heading-actions acc-actions">${store.cloud ? `${admin() ? '<button class="btn" data-action="members">管理成员</button>' : ''}<button class="btn" data-action="logout">退出登录</button>` : ''}<button class="btn danger" data-action="lock-access">退出访问</button></div></div></section></div>`;
+ const roleName = roleNames[store.role] || '';
+ return `<div class="settings-grid"><section class="panel full acc-panel"><div class="settings-body"><div class="settings-row"><span>当前账号</span><strong>${esc(who || '本机用户')}</strong></div>${email ? `<div class="settings-row"><span>登录账号</span><span>${esc(email)}</span></div>` : ''}<div class="settings-row"><span>角色</span><strong>${esc(roleName)}</strong></div><div class="settings-row"><span>操作权限</span><span class="acc-perm">${esc(permissionText(store.member))}</span></div><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud ? '共享数据库' : '此设备（未上传）'}</strong></div><div class="settings-row"><span>访问保护</span><strong>已启用访问密码</strong></div><p class="subtle" style="margin:14px 0 0">退出访问后，本设备需重新输入密码才能看到内容；已录入的报价不受影响。</p><div class="heading-actions acc-actions">${store.cloud ? '<button class="btn" data-action="staff-password">修改我的密码</button><button class="btn" data-action="logout">退出登录</button>' : ''}<button class="btn danger" data-action="lock-access">退出访问</button></div></div></section>${staffPanel()}</div>`;
+}
+
+// 权限摘要：管理员写「全部权限」，员工列出勾选的四项，只读写「只读」。
+// 员工界面上「员工」和「编辑人员」曾经两种叫法，统一取 permissions.js 的 roleNames。
+function permissionText(member) {
+ if (!member) return '只读';
+ if (member.role === 'admin') return '全部权限';
+ if (member.role === 'viewer') return '只读';
+ const list = Object.entries(permissionNames).filter(([key]) => member[key] === true).map(([, name]) => name);
+ return list.length ? list.join(' · ') : '仅可登录查看';
+}
+
+// 员工与权限只有管理员在共享数据库下才能管理：本机模式没有真实账号，
+// 但入口要留着并说清为什么不能建号，否则用户会以为功能没做。
+function staffPanel() {
+ if (!store.cloud) return `<section class="panel full staff-panel"><div class="panel-head"><h2>${icon('shield',15)}员工与权限</h2></div><div class="settings-body"><p style="margin:0">本机模式没有可管理的登录账号。连接团队数据库后，这里可以新增员工、设置角色与操作权限、重置密码和停用账号。</p></div></section>`;
+ if (!admin()) return '';
+ const members = data.members || [];
+ // 管理员排前面，其余按姓名拼音，找人不至于每次都要扫全表。
+ const rows = members.slice().sort((a, b) => ((a.role === 'admin' ? 0 : 1) - (b.role === 'admin' ? 0 : 1)) || String(a.display_name || a.email || '').localeCompare(String(b.display_name || b.email || ''), 'zh'));
+ const body = rows.map(m => {
+  const self = m.id === store.member?.id;
+  return `<tr><td><span class="staff-name">${esc(m.display_name || '未填姓名')}</span>${self ? '<span class="tag fresh">你</span>' : ''}<div class="product-spec">${esc(m.email || '')}</div></td><td>${esc(roleNames[m.role] || m.role || '未知')}</td><td class="staff-perm">${esc(permissionText(m))}</td><td>${m.active === false ? '<span class="staff-off">已停用</span>' : '正常'}${m.must_change_password ? '<div class="product-spec">待改初始密码</div>' : ''}</td><td><div class="review-actions staff-actions"><button class="btn small" data-action="staff-edit" data-id="${esc(m.id)}">授权</button>${self ? '' : `<button class="btn small" data-action="staff-reset" data-id="${esc(m.id)}">重置密码</button><button class="btn small ${m.active === false ? '' : 'danger'}" data-action="staff-toggle" data-id="${esc(m.id)}">${m.active === false ? '启用' : '停用'}</button>`}</div></td></tr>`;
+ }).join('') || '<tr><td colspan="5" class="empty">还没有员工账号，点右上角「新增员工」创建第一个登录账号。</td></tr>';
+ return `<section class="panel full staff-panel"><div class="panel-head"><h2>${icon('shield',15)}员工与权限 <small>${members.length} 个账号</small></h2><button class="btn primary small" data-action="staff-new">${icon('plus',13)}新增员工</button></div><div class="table-wrap"><table class="staff-table"><thead><tr><th>姓名 / 登录账号</th><th>角色</th><th>操作权限</th><th>状态</th><th aria-label="账号管理"></th></tr></thead><tbody>${body}</tbody></table></div><div class="table-foot"><span>密码不显示原文：新增与重置时设定临时密码，员工首次登录必须自行修改；停用后业务权限立即失效，数据不受影响。</span></div></section>`;
+}
+
+// 新增员工 / 编辑授权共用一个表单：新增多一个邮箱和初始密码，编辑的邮箱只读。
+function staffForm(id) {
+ const member = id ? (data.members || []).find(m => m.id === id) : null;
+ if (id && !member) { toast('账号不存在，请刷新后重试'); return; }
+ const self = Boolean(member) && member.id === store.member?.id;
+ const draft = member || { role: 'editor', display_name: '', email: '', ...defaultPermissions('editor') };
+ const boxes = Object.entries(permissionNames).map(([key, label]) => `<label class="perm-option"><input type="checkbox" name="${key}" ${draft.role === 'admin' || (draft.role === 'editor' && draft[key] === true) ? 'checked' : ''} ${draft.role === 'editor' ? '' : 'disabled'}>${label}</label>`).join('');
+ showDialog(dialogHead(id ? '编辑员工授权' : '新增员工', id ? '修改姓名、角色与操作权限；登录邮箱不可改。' : '创建登录账号并设定临时密码，员工首次登录必须改密。') + `<form id="staff-form" data-id="${esc(id || '')}"><div class="form-body"><p class="form-error" role="alert"></p><div class="form-grid">${field('姓名 <span>*</span>', `<input name="display_name" aria-label="员工姓名" maxlength="60" required value="${esc(draft.display_name || '')}" placeholder="例如：张采购">`)}${field('登录邮箱 <span>*</span>', `<input name="email" aria-label="登录邮箱" type="email" maxlength="254" ${id ? 'disabled' : 'required'} value="${esc(draft.email || '')}" placeholder="作为登录账号的邮箱" autocomplete="off">`)}${field('角色', `<select name="role" aria-label="员工角色" ${self ? 'disabled' : ''}>${options(Object.entries(roleNames), draft.role, '请选择角色')}</select>${self ? '<small>不能修改自己的角色，请让另一位管理员操作。</small>' : ''}`, true)}${id ? '' : field('初始密码 <span>*</span>', '<input name="password" aria-label="初始密码" type="password" minlength="12" maxlength="128" required autocomplete="new-password" placeholder="至少 12 位"><small>建议字母 + 数字 + 符号组合；员工首次登录须改密。</small>', true)}<div class="field full"><label>操作权限</label><div class="permission-grid">${boxes}</div><small>管理员恒为全部权限，只读成员不能录入；删除审批与账号管理始终只有管理员可做。</small></div></div></div><div class="dialog-foot"><button class="btn" type="button" data-action="close">取消</button><button class="btn primary" type="submit">${id ? '保存授权' : '创建员工'}</button></div></form>`);
+ // 角色一改就联动权限勾选：否则选「只读」时还满勾着，看着像给了权限，实际保存后被后端清空。
+ const roleSelect = dialog.querySelector('[name=role]');
+ if (roleSelect) roleSelect.addEventListener('change', () => {
+  const editor = roleSelect.value === 'editor';
+  dialog.querySelectorAll('.permission-grid input').forEach(box => { box.disabled = !editor; if (!editor) box.checked = roleSelect.value === 'admin'; });
+ });
+}
+
+function staffResetForm(id) {
+ const member = (data.members || []).find(m => m.id === id);
+ if (!member) { toast('账号不存在，请刷新后重试'); return; }
+ showDialog(dialogHead('重置员工密码', `${member.display_name || member.email} · ${member.email}`) + `<form id="staff-reset-form" data-id="${esc(id)}"><div class="form-body"><p class="form-error" role="alert"></p>${field('新的临时密码 <span>*</span>', '<input name="password" aria-label="临时密码" type="password" minlength="12" maxlength="128" required autocomplete="new-password" placeholder="至少 12 位">')}<p class="subtle">重置后员工当前登录立即失效，须用这个临时密码重新登录并设置自己的新密码。</p></div><div class="dialog-foot"><button class="btn" type="button" data-action="close">取消</button><button class="btn primary" type="submit">重置密码</button></div></form>`);
+}
+
+function changePasswordForm() {
+ showDialog(dialogHead('修改我的密码', '修改成功后当前登录会失效，需用新密码重新登录。') + `<form id="staff-password-form"><div class="form-body"><p class="form-error" role="alert"></p><div class="form-grid">${field('当前密码 <span>*</span>', '<input name="current_password" aria-label="当前密码" type="password" required autocomplete="current-password">', true)}${field('新密码 <span>*</span>', '<input name="password" aria-label="新密码" type="password" minlength="12" maxlength="128" required autocomplete="new-password" placeholder="至少 12 位">')}${field('再次输入新密码 <span>*</span>', '<input name="confirmation" aria-label="再次输入新密码" type="password" minlength="12" maxlength="128" required autocomplete="new-password">')}</div></div><div class="dialog-foot"><button class="btn" type="button" data-action="close">取消</button><button class="btn primary" type="submit">修改密码</button></div></form>`);
 }
 function settingsBody() {
  const recentCount=data.quotes.filter(q=>q.status==='approved'&&quoteVisible(q)&&isValidQuote(q)).length;
@@ -807,7 +860,19 @@ document.addEventListener('click',event=>{
  }
  if(action==='refresh')execute(async()=>{data=await store.reload();render();toast('记录已刷新');},el);
  if(action==='logout')execute(async()=>{settingsAccess.lock();await store.logout();loginPage();},el);
- if(action==='members')execute(showMembers,el);
+ // 员工账号管理（2026-11-30）：新增 / 改授权 / 重置密码 / 停用启用，全部走 account-admin 云函数，
+ // 前端只提交意图，角色与权限由服务端复核，不信任浏览器。
+ if(action==='staff-new')staffForm('');
+ if(action==='staff-edit')staffForm(el.dataset.id);
+ if(action==='staff-reset')staffResetForm(el.dataset.id);
+ if(action==='staff-password')changePasswordForm();
+ if(action==='staff-toggle')execute(async()=>{
+  if(!admin())throw new Error('需要管理员权限');
+  const member=(data.members||[]).find(m=>m.id===el.dataset.id);
+  if(!member)throw new Error('账号不存在，请刷新后重试');
+  const result=await store.accountAction('set_active',{id:member.id,active:member.active===false});
+  data=await store.reload();render();toast(result?.message||'账号状态已更新');
+ },el);
 });
 document.addEventListener('change',event=>{
  if(event.target.id==='import-backup-file'){
@@ -915,16 +980,42 @@ document.addEventListener('submit',event=>{
    data=await store.addProduct(p);dialog.close();render();toast('产品规格已添加');
   }
   if(form.id==='login-form') {const result=await store.login(fields.password);if(result){data=result;render();}}
-  if(form.id==='members-form') {
-   for(const [id,role]of Object.entries(fields))if(form.querySelector(`[name="${CSS.escape(id)}"]`).dataset.original!==role)await store.changeRole(id,role);
-   dialog.close();toast('成员角色已保存');
+  // 员工账号：新增与改授权走同一个表单，后端 Edge Function 会按角色归一化权限位。
+  if(form.id==='staff-form') {
+   if(!admin())throw new Error('需要管理员权限');
+   const id=form.dataset.id||'';
+   const current=(data.members||[]).find(m=>m.id===id);
+   const role=fields.role||current?.role;
+   if(!role)throw new Error('请选择员工角色');
+   const display_name=String(fields.display_name||'').trim();
+   if(!display_name)throw new Error('请填写员工姓名');
+   const permissions={};
+   for(const key of Object.keys(permissionNames))permissions[key]=form.querySelector(`[name="${key}"]`)?.checked===true;
+   if(id) {
+    const result=await store.accountAction('update_member',{id,display_name,role,...permissions});
+    data=await store.reload();dialog.close();render();toast(result?.message||'授权已保存');
+   } else {
+    const email=String(fields.email||'').trim();
+    if(!email)throw new Error('请填写登录邮箱');
+    if(String(fields.password||'').length<12)throw new Error('初始密码至少 12 位');
+    const result=await store.accountAction('create',{email,password:fields.password,display_name,role,...permissions});
+    data=await store.reload();dialog.close();render();toast(result?.message||'员工账号已创建');
+   }
+  }
+  if(form.id==='staff-reset-form') {
+   if(!admin())throw new Error('需要管理员权限');
+   if(String(fields.password||'').length<12)throw new Error('临时密码至少 12 位');
+   const result=await store.accountAction('reset_password',{id:form.dataset.id,password:fields.password});
+   dialog.close();toast(result?.message||'密码已重置');
+  }
+  if(form.id==='staff-password-form') {
+   if(String(fields.password||'')!==String(fields.confirmation||''))throw new Error('两次输入的新密码不一致');
+   const result=await store.accountAction('change_password',{current_password:fields.current_password||'',password:fields.password||''});
+   // 后端改密会作废旧会话，这里主动退回登录页，别让用户对着已失效的界面继续点。
+   settingsAccess.lock();await store.logout();loginPage();toast(result?.message||'密码已修改，请用新密码登录');
   }
  },form.querySelector('[type=submit]'));
 });
-async function showMembers() {
- const members=await store.members();
- showDialog(dialogHead('团队成员','新增成员请先在 Supabase Authentication 中邀请，再加入 members 表授权。')+`<form id="members-form"><div class="form-body"><p class="form-error" role="alert"></p>${members.map(m=>`<div class="settings-row"><span>${esc(m.display_name||m.email||m.id)}${m.id===store.user?.id?'（你）':''}</span>${m.id===store.user?.id?'<span class="muted">管理员</span>':`<select name="${esc(m.id)}" aria-label="${esc(m.display_name||m.email)}的角色" data-original="${esc(m.role)}">${options([['viewer','只读成员'],['editor','编辑人员'],['admin','管理员']],m.role)}</select>`}</div>`).join('')}</div><div class="dialog-foot"><button class="btn" type="button" data-action="close">取消</button><button class="btn primary" type="submit">保存权限</button></div></form>`);
-}
 function loginPage(error='') {app.innerHTML=`<main class="login"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>验证数据库口令</h1><p>首次在这台设备打开，或登录状态已过期。<br>口令由你自己保管，网页不保存、不缓存。</p><form id="login-form"><p class="form-error" role="alert">${esc(error)}</p><div class="field"><label for="password">数据库口令</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus></div><button class="btn primary" type="submit">验证并进入</button></form><small class="access-tip">验证通过后本设备会记住登录状态，之后只输访问密码即可。</small><p class="net-hint" hidden></p></main>`;
  // 静默探一次数据库是否可达：手机网络连不上 supabase.co 时，
  // 以前只能反复试密码，看不出是网络问题。这里直接说清楚。

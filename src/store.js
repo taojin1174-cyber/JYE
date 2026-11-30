@@ -32,7 +32,7 @@ export const store={
       try{data=saved?JSON.parse(saved):config.localTrial?{products:structuredClone(defaultProducts),quotes:[],leads:[]}:createDemo();}catch{throw new Error('本机数据无法读取，请先备份浏览器存储，避免覆盖');}
       if(!Array.isArray(data?.quotes)||!Array.isArray(data?.products))throw new Error('本机数据格式不正确');
       if(config.localTrial)this.member={id:'local-owner',display_name:'本机操作者',email:'',role:'admin',active:true,...defaultPermissions('admin')};
-      data.deletionRequests||=[];data.audit||=[];data.improvements=readLocalImprovements();data.members=config.localTrial?[this.member]:structuredClone(demoMembers);this.user={id:this.member.id,email:this.member.email};
+      data.deletionRequests||=[];data.audit||=[];data.improvements=readLocalImprovements();data.improveHistory=[];data.members=config.localTrial?[this.member]:structuredClone(demoMembers);this.user={id:this.member.id,email:this.member.email};
       await mergeDiscovery();return viewData();
     }
     if(!session)return null;
@@ -62,16 +62,17 @@ export const store={
     this.member=profileRows[0];this.role=this.member?.role;
     if(!this.member?.active){this.clearSession();throw new Error('账号未获授权或已停用，请联系管理员');}
     this.requiresPasswordChange=this.member.must_change_password;
-    if(this.requiresPasswordChange){data={products:[],quotes:[],leads:[],deletionRequests:[],audit:[],improvements:[]};return viewData();}
+    if(this.requiresPasswordChange){data={products:[],quotes:[],leads:[],deletionRequests:[],audit:[],improvements:[],improveHistory:[]};return viewData();}
     const role=await roleTask;
     if(role.error)throw role.error;
     if(!role.value){this.clearSession();throw new Error('账号安全信息已更新，请重新登录');}
     // 审计只用于「最近操作」展示（team-ui 取前 100 条），没必要每次翻完整个历史表。
-    const extrasTask=this.role==='admin'?Promise.all([readRecent('management_audit','created_at',200),readAll('members','created_at'),openImprovements()]):Promise.resolve([[],[this.member],[]]);
+    const extrasTask=this.role==='admin'?Promise.all([readRecent('management_audit','created_at',200),readAll('members','created_at'),loadImprovements()]):Promise.resolve([[],[this.member],{open:[],archived:[]}]);
     extrasTask.catch(()=>{});
     const [products,quotes,leads,deletionRequests]=await baseTask;
-    const [audit,members,improvements]=await extrasTask;
-    data={products,quotes,leads,deletionRequests,audit,members,improvements};return viewData();
+    const [audit,members,notes]=await extrasTask;
+    // 待处理与已归档分开存：卡片默认只显示待处理，历史是留底查询，不参与「复制并清空」。
+    data={products,quotes,leads,deletionRequests,audit,members,improvements:notes.open,improveHistory:notes.archived};return viewData();
   },
   // 写库成功后不再让用户干等一次全量重读（跨境链路 5～12 秒）。
   // 先把结果落到内存、界面立即更新，再在后台静默同步一次，补上数据库生成的字段。
@@ -131,15 +132,43 @@ export const store={
   async archiveImprovements(ids){
     const list=[...new Set((ids||[]).filter(Boolean))];
     if(!list.length)return viewData();
+    const at=new Date().toISOString();
+    // 先留底再清空：改成 archived 而不是删行，下次想回头查还能看到原话与时间。
+    const moved=(data.improvements||[]).filter(row=>list.includes(row.id)).map(row=>({...row,status:'archived',archived_at:at}));
     if(cloud&&!this.improveOffline){
-      try{await request(`/rest/v1/improvements?id=in.(${list.map(encodeURIComponent).join(',')})`,{method:'PATCH',body:{status:'archived',archived_at:new Date().toISOString()}});}
+      try{await request(`/rest/v1/improvements?id=in.(${list.map(encodeURIComponent).join(',')})`,{method:'PATCH',body:{status:'archived',archived_at:at}});}
       // 复制已经成功，这里失败只影响清空：如实报出来，不要让用户以为云端也清了。
       catch(error){throw new Error(`改进建议已复制到剪贴板，但清空云端记录失败：${error.message}`);}
     }
     const rest=readLocalImprovements().filter(row=>!list.includes(row.id));
     writeLocalImprovements(rest);
     data.improvements=(data.improvements||[]).filter(row=>!list.includes(row.id));
+    if(moved.length)data.improveHistory=[...moved,...(data.improveHistory||[])];
     return viewData();
+  },
+  // 只补拉改进建议：跨设备场景（手机刚记、电脑要看到）不必重拉整库，两次请求就够。
+  async reloadImprovements(){
+    if(!cloud)return viewData();
+    const notes=await loadImprovements();
+    data.improvements=notes.open;data.improveHistory=notes.archived;
+    return viewData();
+  },
+  // 本机兜底记录补传到云端：表刚建好、或手机当时断网时用。
+  // 一条条发，失败就停在原地并报「已成功几条」，不静默丢弃。
+  localImproveCount(){return readLocalImprovements().length;},
+  async syncLocalImprovements(){
+    if(!cloud)throw new Error('当前是本机模式，没有可上传的云端位置');
+    if(this.role!=='admin')throw new Error('只有管理员可以上传改进建议');
+    const rows=readLocalImprovements();
+    if(!rows.length)return viewData();
+    const done=[];
+    for(const row of rows){
+      try{await request('/rest/v1/improvements',{method:'POST',body:{id:row.id,module:row.module,context:row.context,content:row.content}});done.push(row.id);}
+      catch(error){throw new Error(`上传中断（已成功 ${done.length}/${rows.length} 条）：${error.message}`);}
+    }
+    writeLocalImprovements(readLocalImprovements().filter(row=>!done.includes(row.id)));
+    this.improveOffline=false;
+    return this.reloadImprovements();
   },
   async saveQuote(quote){
     const existing=data.quotes.find(q=>q.id===quote.id);
@@ -414,14 +443,20 @@ async function readRecent(table,order,limit){return request(`/rest/v1/${table}?s
 const IMPROVE_KEY='hqt-improve-v1';
 function readLocalImprovements(){try{const rows=JSON.parse(localStorage.getItem(IMPROVE_KEY)||'[]');return Array.isArray(rows)?rows.filter(row=>row&&row.status!=='archived'):[];}catch{return[];}}
 function writeLocalImprovements(rows){try{localStorage.setItem(IMPROVE_KEY,JSON.stringify((rows||[]).slice(-200)));}catch{}}
-// 只读待处理（status=open）：复制过的已经归档，不必每次拖回来。
+// 待处理 + 最近归档各取一批：卡片默认只看待处理，历史是留底查询，100 条足够回头翻。
 // 表还没建时 PostgREST 会报 404，这里吞掉异常并标记本机模式，避免一条新功能把整页加载拖死。
-async function openImprovements(){
-  let rows=[];
-  try{rows=await request('/rest/v1/improvements?select=*&status=eq.open&order=created_at.asc&limit=200');store.improveOffline=false;}
-  catch{store.improveOffline=true;}
-  const local=readLocalImprovements().filter(row=>!rows.some(cloud=>cloud.id===row.id));
-  return [...rows,...local].sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||'')));
+async function loadImprovements(){
+  let open=[],archived=[];
+  try{
+    [open,archived]=await Promise.all([
+      request('/rest/v1/improvements?select=*&status=eq.open&order=created_at.asc&limit=200'),
+      request('/rest/v1/improvements?select=*&status=eq.archived&order=archived_at.desc&limit=100')
+    ]);
+    store.improveOffline=false;
+  }catch{store.improveOffline=true;open=[];archived=[];}
+  const local=readLocalImprovements().filter(row=>!open.some(cloud=>cloud.id===row.id));
+  open=[...open,...local].sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||'')));
+  return {open,archived};
 }
 async function request(path,{method='GET',body,headers={},anonymous=false}={}){
   if(!anonymous&&session?.refresh_token&&session.expires_at<Date.now()/1000+60){if(!refreshTask)refreshTask=request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token},anonymous:true}).then(value=>{session={...value,expires_at:Math.floor(Date.now()/1000)+value.expires_in};localStorage.setItem(SESSION_KEY,JSON.stringify(session));}).finally(()=>{refreshTask=null;});await refreshTask;}

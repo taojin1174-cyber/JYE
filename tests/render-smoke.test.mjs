@@ -117,6 +117,24 @@ test('基础设置：改进建议按版块分组，复制并清空按钮在同�
   assert.match(html, /class="improve-ctx">鸡 · 白条鸡</, '总览记录带上当时的品类与规格');
   assert.match(html, /11-30 13:18/, '按北京时间显示记录时间');
   assert.match(html, /data-action="note-copy"/, '复制入口只有一个');
+  // 2026-11-30：取走动作有两个——复制到剪贴板、下载成 .md（攒批后交给 AI 读文件）。
+  assert.match(html, /data-action="note-download"[^>]*>下载并清空</, '应能下载成文件并清空待处理');
+  assert.match(html, /data-action="note-tab" data-tab="open"/, '应有待处理视图');
+  assert.match(html, /data-action="note-tab" data-tab="archived"/, '应有已处理（留底）视图');
+  assert.match(html, /class="improve-tab active" data-action="note-tab" data-tab="open"/, '默认停在待处理');
+});
+
+test('基础设置：切到「已处理」是留底视图，空态明确说原话不会丢', async () => {
+  const app = stubDom('#settings/general', { storage: { 'hqt-improve-v1': JSON.stringify([
+    { id: 'n1', module: '行情总览', context: '', content: '走势图太矮', status: 'open', created_at: '2026-11-30T05:18:00.000Z' },
+  ]) } });
+  await import('../src/app.js?route=improve-history');
+  app.__click({ action: 'note-tab', tab: 'archived' });
+  const html = app.innerHTML;
+  assert.match(html, /class="improve-tab active" data-action="note-tab" data-tab="archived"/, '切到已处理');
+  assert.match(html, /还没有处理过的记录/, '空历史要说清楚，不是加载失败');
+  assert.match(html, /留底/, '告知复制/下载后原话与时间仍保留');
+  assert.doesNotMatch(html, /data-action="note-copy"/, '已处理视图不再提供「复制并清空」');
 });
 
 test('数据设置页的导出与录入按钮并入栏目行，不再单独占一行', async () => {

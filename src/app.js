@@ -27,7 +27,9 @@ const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',cate
 // 2026-11-29 定版二：参数区两端都默认收起。用户要求「行情总览 / 数据设置 / 录入报价 / 导出数据 / 筛选」
 // 五个排在一条带子上，而五个下拉 + 搜索需要约 1000px、五个按钮已占 686px（内容区仅 1280px），
 // 常显必然再折一行。收起后首屏只有一条顶栏，条件摘要写进筛选按钮的 title 与徽标。
-filtersOpen:false};
+filtersOpen:false,
+// 改进建议卡的两个视图：待处理（open）/ 已处理（archived，留底回看）。
+improveTab:'open'};
 let data={products:[],quotes:[],leads:[]};
 let busy=false;
 let sessionStore;
@@ -134,12 +136,28 @@ function toggleNotePanel(force){
  if(open) panel.querySelector('textarea')?.focus();
 }
 // 「数据设置 · 基础设置」里的汇总卡片：按版块分组列出待处理条目，一键复制后清空。
+// 「数据设置 · 基础设置」里的汇总卡片：待处理按版块分组，复制或下载后转「已处理」留底。
 function improveCard(){
- const rows = data.improvements || [];
- const groups = groupImprovements(rows);
- const offline = !store.cloud || store.improveOffline;
- const list = groups.map(group => `<div class="improve-group"><h3>${esc(group.module)}<small>${group.items.length} 条</small></h3>${group.items.map(row => `<div class="improve-row"><span>${row.context ? `<small class="improve-ctx">${esc(row.context)}</small>` : ''}${esc(row.content)}</span><small>${esc(improveTime(row.created_at))}</small></div>`).join('')}</div>`).join('');
- return `<details class="panel fold full" data-improve-card><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>改进建议</h2><small>${rows.length ? `${rows.length} 条待处理` : '暂无待处理'}</small></span></summary><div class="settings-body">${rows.length ? `<div class="improve-list">${list}</div><div class="improve-foot"><p class="subtle">复制后移出待处理，不会重复出现。</p><button class="btn primary small" data-action="note-copy">复制并清空</button></div>` : '<p>还没有记录。页面右下角的悬浮球可以把想法直接记到当前版块。</p>'}${offline ? '<p class="subtle">云端记录表未就绪，当前记录只保存在这台设备。</p>' : ''}</div></details>`;
+ const rows=data.improvements||[];
+ const history=data.improveHistory||[];
+ const tab=state.improveTab==='archived'?'archived':'open';
+ const source=tab==='archived'?history:rows;
+ // 历史按归档时间倒序：组内最新一条放最上（groupImprovements 按记录时间正序，这里翻过来）。
+ const groups=groupImprovements(source).map(group=>({...group,items:tab==='archived'?group.items.slice().reverse():group.items}));
+ const list=groups.map(group=>`<div class="improve-group"><h3>${esc(group.module)}<small>${group.items.length} 条</small></h3>${group.items.map(row=>`<div class="improve-row"><span>${row.context?`<small class="improve-ctx">${esc(row.context)}</small>`:''}${esc(row.content)}</span><small>${esc(improveTime(tab==='archived'?row.archived_at||row.created_at:row.created_at))}</small></div>`).join('')}</div>`).join('');
+ const tabs=`<div class="improve-tabs"><button class="improve-tab${tab==='open'?' active':''}" data-action="note-tab" data-tab="open">待处理 <b>${rows.length}</b></button><button class="improve-tab${tab==='archived'?' active':''}" data-action="note-tab" data-tab="archived">已处理 <b>${history.length}</b></button></div>`;
+ const body=source.length?`<div class="improve-list">${list}</div>`:`<p>${tab==='open'?'还没有记录。页面右下角的悬浮球可以把想法直接记到当前版块。':'还没有处理过的记录。复制或下载后，条目会转到这里留底，原话和时间都不会丢。'}</p>`;
+ const foot=tab==='open'&&rows.length?`<div class="improve-foot"><p class="subtle">复制或下载后移出待处理，转存到「已处理」，原话与时间都留着。</p><span class="improve-actions"><button class="btn small" data-action="note-download">下载并清空</button><button class="btn primary small" data-action="note-copy">复制并清空</button></span></div>`:'';
+ const unsynced=store.cloud?store.localImproveCount():0;
+ // 两种「看不到」要分开说：一种根本没连库，一种是当初写不进去只留在本机。
+ const hints=[];
+ if(!store.cloud)hints.push('<p class="subtle">当前是本机模式，记录只存在这台设备；连上共享数据库后才会跨设备同步。</p>');
+ else{
+  if(store.improveOffline)hints.push('<p class="subtle">云端记录暂时读不到（多半是记录表还没建，或当前网络连不上）。</p>');
+  if(unsynced)hints.push(`<p class="subtle">另有 ${unsynced} 条当初没写进云端，只存在这台设备。<button class="text-btn" data-action="note-sync">上传到云端</button></p>`);
+ }
+ const hint=hints.join('');
+ return `<details class="panel fold full" data-improve-card><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>改进建议</h2><small>${rows.length?`${rows.length} 条待处理`:'暂无待处理'}${history.length?` · 已处理 ${history.length}`:''}</small></span></summary><div class="settings-body">${tabs}${body}${foot}${hint}</div></details>`;
 }
 // 剪贴板：优先异步 API，失败再退回隐藏 textarea（老浏览器 / 非安全上下文）。
 async function copyText(text){
@@ -161,6 +179,23 @@ async function copyImprovements(){
  const card = document.querySelector('[data-improve-card]');
  if(card) card.open = true;
  toast(`已复制 ${rows.length} 条改进建议，待处理列表已清空`);
+}
+// 下载成 .md：比复制更适合「攒够一批一次改完」——文件落在下载目录，AI 与文档都能直接读。
+// 文件名带北京时间到分钟，回看时能对上「这是哪一次改之前记的」。
+function stampNow(){
+ const d=new Date(Date.now()+8*3600*1000);const p=n=>String(n).padStart(2,'0');
+ return `${d.getUTCFullYear()}-${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
+}
+async function downloadImprovements(){
+ const rows = data.improvements || [];
+ if(!rows.length) throw new Error('没有待处理的改进建议');
+ download(improvementText(rows), `肉价通-改进清单-${stampNow()}.md`, 'text/markdown;charset=utf-8');
+ // 下载即视为取走：与「复制并清空」同口径，旧条目转入「已处理」，界面不重复出现。
+ data = await store.archiveImprovements(rows.map(row => row.id));
+ state.improveTab = 'open'; render();
+ const card = document.querySelector('[data-improve-card]');
+ if(card) card.open = true;
+ toast(`已下载 ${rows.length} 条，待处理已清空（可在「已处理」里回看）`);
 }
 // 常用主操作放在组首（BY-Skill 2.2）：录入在前，导出作为辅助操作在后。
 function pageActionButtons() {
@@ -718,6 +753,10 @@ document.addEventListener('click',event=>{
  if(action==='note-toggle'){toggleNotePanel();return;}
  if(action==='note-close'){toggleNotePanel(false);return;}
  if(action==='note-copy'){copyImprovements().catch(error=>toast(error.message));return;}
+ if(action==='note-download'){downloadImprovements().catch(error=>toast(error.message));return;}
+ if(action==='note-tab'){state.improveTab=el.dataset.tab==='archived'?'archived':'open';render();const card=document.querySelector('[data-improve-card]');if(card)card.open=true;return;}
+ // 本机兜底记录补传：表刚建好、或当时断网没写进云端时，一条条补上去。
+ if(action==='note-sync'){execute(async()=>{data=await store.syncLocalImprovements();render();const card=document.querySelector('[data-improve-card]');if(card)card.open=true;toast('本机记录已上传到云端，其它设备刷新后就能看到');},el);return;}
  if(action==='add')quoteForm();
  if(action==='add-product')productForm();
  // 一键补齐「品类 × 部位」的标准产品线。只新建缺的，已存在同名规格跳过，不覆盖、不删除。
@@ -883,5 +922,20 @@ async function boot() {
   else app.innerHTML=`<div class="error-panel"><h1>暂时无法读取数据</h1><p>${esc(error.message)}</p><button class="btn" onclick="location.reload()">重新打开</button></div>`;
  }
 }
-window.addEventListener('hashchange',()=>{readRoute();if(store.role)render();});
+// 改进建议的跨设备刷新（2026-11-30）：手机刚记的条目，电脑这边切回窗口或点进基础设置时要能看到。
+// 只换这一块卡片，不整页重绘——否则折叠状态、筛选条件和滚动位置都会被重置。
+function refreshImproveCard(){
+ const el=document.querySelector('[data-improve-card]');
+ if(!el)return;
+ const open=el.open;
+ el.outerHTML=improveCard();
+ const next=document.querySelector('[data-improve-card]');
+ if(next)next.open=open;
+}
+async function syncImprovementsOnce(){
+ if(!store.cloud||!admin()||state.page!=='settings'||state.settingsView!=='general')return;
+ try{data=await store.reloadImprovements();refreshImproveCard();}catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncImprovementsOnce();});
+window.addEventListener('hashchange',()=>{readRoute();if(store.role){render();syncImprovementsOnce();}});
 if(accessGate.isUnlocked())await boot();else accessPage();

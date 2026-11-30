@@ -2,7 +2,13 @@ import { writeFile } from 'node:fs/promises';
 
 const BASE = 'https://www.roujiaosuo.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
-const KEYWORDS = ['清远鸡', '白条鹅', '清远麻鸡', '鸽子'];
+// 2026-11-30：原来只搜四个词，站内真正的大池子没碰过——白条鸡 3771 条 / 白条鸭 1710 条 /
+// 三黄鸡 1106 条，而白条鹅只有 86 条、清远鸡 34 条。结果是「鸡鸭的报价样本一直很少」。
+// 词表按整只胴体取，不搜「鸡腿」「鹅掌」这类部位词：抓回来也会被判定挡掉，白耗请求。
+const KEYWORDS = ['白条鸡', '三黄鸡', '清远鸡', '清远麻鸡', '白条鸭', '白条鹅', '鸽子'];
+// 大词全量翻页要十几分钟，且后面全是几个月前的旧帖。列表按发布时间倒序，只取前几页即可覆盖当天供货；
+// 同一条线索换词再搜到也不会重复入库（id 由原文链接哈希生成）。
+const MAX_PAGES = 20;
 const dayString = (d = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const TODAY = dayString();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -125,16 +131,16 @@ function parseDetail(html) {
 }
 
 function classify(row) {
-  const t = row.title || '';
+  // 顺序：先具体品种，再泛品类。原来兜底写死「清远鸡」，扩词后会把白条鸭、三黄鸡全归错。
+  const t = `${row.title || ''} ${row.keyword || ''}`;
   if (/麻鸡/.test(t)) return '清远麻鸡';
   if (/鸽/.test(t)) return '鸽子';
   if (/鹅/.test(t)) return '白条鹅';
-  if (/清远鸡|清远/.test(t)) return '清远鸡';
-  const k = row.keyword || '';
-  if (k === '清远麻鸡') return '清远麻鸡';
-  if (k === '鸽子') return '鸽子';
-  if (k === '白条鹅') return '白条鹅';
-  return '清远鸡';
+  if (/鸭/.test(t)) return '白条鸭';
+  if (/清远/.test(t)) return '清远鸡';
+  if (/三黄鸡/.test(t)) return '三黄鸡';
+  if (/鸡/.test(t)) return '白条鸡';
+  return '';
 }
 
 async function main() {
@@ -147,7 +153,7 @@ async function main() {
       try {
         const html = await get(url);
         const parsed = parseList(html, kw);
-        if (page === 1) { pages = parsed.pages; total = parsed.total; }
+        if (page === 1) { total = parsed.total; pages = Math.min(parsed.pages || 1, MAX_PAGES); }
         for (const item of parsed.items) {
           if (!all.has(item.id)) all.set(item.id, { ...item, keywords: [kw] });
           else if (!all.get(item.id).keywords.includes(kw)) all.get(item.id).keywords.push(kw);

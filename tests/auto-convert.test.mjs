@@ -4,10 +4,12 @@
 // 这里锁住三件事：哪些线索可以自动入库、自动入库的报价长什么样、人工路径不受影响。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQuickQuote, autoConvertible, isWhiteStripLead, dedupeAutoQuotes, guardOutliers } from '../src/lead-quick.js';
+import { buildQuickQuote, autoConvertible as autoConvertibleRaw, isWhiteStripLead, dedupeAutoQuotes, guardOutliers, guardPriceBand } from '../src/lead-quick.js';
 import { validateQuote, addMonths } from '../src/core.js';
 
 const TODAY = '2026-11-10';
+// 判定里带了「原文发布超过 14 天不入库」，测试样本固定在某一天，必须把「今天」一起固定住。
+const autoConvertible = (l, today = TODAY) => autoConvertibleRaw(l, today);
 
 const base = {
   id: 'lead-auto-1',
@@ -155,4 +157,34 @@ test('单位写错的高价转待确认，真实地区差价不拦', () => {
   assert.equal(batch.find(x => x.id === 'typo').status, 'pending', '12000 元/公斤是元/吨写错，应转待确认');
   assert.match(batch.find(x => x.id === 'typo').notes, /明显高于同产品参考价/);
   assert.equal(batch.find(x => x.id === 'guangdong').status, 'approved', '地区差价不拦');
+});
+
+test('旧帖不入库：站内搜索按相关度排，第 20 页还翻得到 8 月的价', () => {
+  const fresh = autoConvertible(lead({ published_on: '2026-11-28' }), '2026-11-30');
+  const old = autoConvertible(lead({ published_on: '2026-08-24' }), '2026-11-30');
+  const edge14 = autoConvertible(lead({ published_on: '2026-11-16' }), '2026-11-30');
+  const edge15 = autoConvertible(lead({ published_on: '2026-11-15' }), '2026-11-30');
+  assert.equal(fresh.ok, true, '两天前的帖照常入库');
+  assert.equal(edge14.ok, true, '正好 14 天仍在窗口内');
+  assert.equal(edge15.ok, false, '第 15 天起按旧帖处理');
+  assert.match(edge15.reason, /旧帖/);
+  assert.equal(old.ok, false);
+  assert.match(old.reason, /98 天前/);
+  // 原文没写日期时不猜，仍按可入库处理（与人工核实流程一致）。
+  assert.equal(autoConvertible(lead({ published_on: '' }), '2026-11-30').ok, true);
+});
+
+test('品类常识价格带：元/斤写成元/公斤的鸭价转待确认，正常价放行', () => {
+  const q = (id, price) => ({ id, product_id: 'duck-frozen', price, status: 'approved', notes: '' });
+  const batch = [q('dirty', 4.5), q('ok', 9.2), q('low', 3.5), q('high', 26)];
+  guardPriceBand(batch, new Map(batch.map(x => [x.id, '白条鸭'])));
+  assert.equal(batch.find(x => x.id === 'dirty').status, 'pending');
+  assert.match(batch.find(x => x.id === 'dirty').notes, /常识区间 6–20/);
+  assert.equal(batch.find(x => x.id === 'ok').status, 'approved');
+  assert.equal(batch.find(x => x.id === 'low').status, 'pending');
+  assert.equal(batch.find(x => x.id === 'high').status, 'pending');
+  // 没有登记价格带的产品不误伤。
+  const other = [{ id: 'p', product_id: 'frozen-pigeon', price: 60, status: 'approved', notes: '' }];
+  guardPriceBand(other, new Map([['p', '鸽子']]));
+  assert.equal(other[0].status, 'approved');
 });

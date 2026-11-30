@@ -13,7 +13,7 @@
 //   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/auto-import-white-strip.mjs
 //   ... --dry-run          只算不写，打印将要入库的条数
 //   ... --limit 1          只处理一条，用于验证写库链路
-import { autoConvertible, buildQuickQuote, dedupeAutoQuotes, guardOutliers, AUTO_VALID_MONTHS } from '../src/lead-quick.js';
+import { autoConvertible, buildQuickQuote, dedupeAutoQuotes, guardOutliers, guardPriceBand, AUTO_VALID_MONTHS } from '../src/lead-quick.js';
 import { dayString } from '../src/core.js';
 import { pathToFileURL } from 'node:url';
 
@@ -110,6 +110,8 @@ async function main() {
   const keptIds = new Set(dedupeAutoQuotes(built.map(b => b.quote), existingForDedupe, today).map(q => q.id));
   const unique = built.filter(b => keptIds.has(b.quote.id));
   guardOutliers(unique.map(b => b.quote), existingForDedupe, today);
+  // 相对护栏之后再按品类常识区间兜一次：一批全是脏数据时，相对护栏的中位价也会被带偏。
+  guardPriceBand(unique.map(b => b.quote), new Map(unique.map(b => [b.quote.id, b.product.name])));
 
   const limited = LIMIT ? unique.slice(0, LIMIT) : unique;
   const approved = limited.filter(b => b.quote.status === 'approved');

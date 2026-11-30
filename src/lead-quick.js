@@ -58,10 +58,21 @@ export function isWhiteStripLead(lead) {
 }
 
 // 自动入库的可判条件：供货线索 + 白条 + 单一单价 + 地区可落省份 + 有原文链接。
-export function autoConvertible(lead) {
+// 2026-11-30：站内搜索按相关度排、不按时间，扩词后第 8 页还能翻到 8 月的帖。
+// 旧帖原样当「今天报价」入库会把均价拉回几个月前，超过两周就不再自动入库，留给人工判断。
+export const STALE_DAYS = 14;
+export function staleDaysOf(lead, today = dayString()) {
+  const date = String(lead?.published_on || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const days = Math.round((Date.parse(`${today}T12:00:00+08:00`) - Date.parse(`${date}T12:00:00+08:00`)) / 86400000);
+  return Number.isFinite(days) ? days : null;
+}
+export function autoConvertible(lead, today = dayString()) {
   if (!lead) return { ok: false, reason: '线索不存在' };
   if (lead.kind !== 'supply') return { ok: false, reason: '不是供货线索' };
   if (!isWhiteStripLead(lead)) return { ok: false, reason: '不是整只胴体（部位 / 蛋苗 / 熟食 / 设备）' };
+  const stale = staleDaysOf(lead, today);
+  if (stale !== null && stale > STALE_DAYS) return { ok: false, reason: `原文发布 ${stale} 天前（旧帖，价格需重新核实）` };
   if (!/^\d+(?:\.\d+)?\s*元\s*\/\s*(公斤|千克|斤|吨)$/.test(String(lead.price_text || '').trim())) {
     return { ok: false, reason: '原文不是单一单价（区间价 / 面议 / 按只计价）' };
   }
@@ -165,8 +176,28 @@ export function guardOutliers(quotes, existing = [], today = dayString(), lowRat
   return quotes;
 }
 
-export function buildQuickQuote(lead, products, today = dayString(), options = {}) {
-  const auto = options.auto === true;
+// 冻品白条整只的常识价格带（元/kg，出厂不含运）。相对护栏看「同批中位价」，
+// 一批里混进大量脏数据时中位价自己被带偏，就拦不住了；绝对区间是另一道兜底。
+// 2026-11-30 实测：白条鸭抓到一批 4.2–4.8 元/kg（山东临沂），明显是把元/斤写成元/公斤，
+// 或毛鸭价当白条价。这类进均价会把整条品类拉低一半。
+const PRICE_BAND = {
+  '白条鸡': [5, 25], '三黄鸡': [5, 25], '清远鸡': [10, 32], '清远麻鸡': [10, 32],
+  '白条鸭': [6, 20], '白条鹅': [10, 35], '猪肉': [10, 32], '白条猪': [10, 32],
+};
+export function guardPriceBand(quotes, nameOf) {
+  for (const q of quotes) {
+    const name = nameOf?.get?.(q.id) || '';
+    const band = PRICE_BAND[name];
+    if (!band || !q.price) continue;
+    const price = Number(q.price);
+    if (price >= band[0] && price <= band[1]) continue;
+    q.status = 'pending';
+    q.notes += `\n★ 自动入库校验：${price} 元/kg 不在「${name}」的常识区间 ${band[0]}–${band[1]} 元/kg 内（多见于元/斤写成元/公斤，或毛禽价当白条价），已转为待确认。`;
+  }
+  return quotes;
+}
+
+export function buildQuickQuote(lead, products, today = dayString(), options = {}) {  const auto = options.auto === true;
   const details = String(lead.details || '');
   const region = String(lead.region_text || '');
   const match = String(lead.price_text || '').match(/^(\d+(?:\.\d+)?)\s*元\s*\/\s*(公斤|千克|斤|吨)$/);

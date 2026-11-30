@@ -184,6 +184,19 @@ export const store={
     const next=structuredClone(data);const quote=next.quotes.find(q=>q.id===id);if(!quote?.deleted_at)throw new Error('报价不在回收站');Object.assign(quote,{deleted_at:null,deleted_by:null,deletion_request_id:null,restored_at:new Date().toISOString(),restored_by:this.member.id,restore_reason:reason.trim()});localAudit(next,'quote_restored',id,{reason:reason.trim()});persist(next);return viewData();
   },
   async addProduct(product){requireAdmin();if(cloud){await request('/rest/v1/products',{method:'POST',body:product});data.products=[...data.products,product].sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh'));this.refreshSoon();return viewData();}const next=structuredClone(data);next.products.push(product);persist(next);return viewData();},
+  // 批量补建标准规格（品类 × 部位）。逐条 POST 要几十次往返，一次数组提交由 PostgREST 处理。
+  async addProducts(products){
+   requireAdmin();
+   const list=Array.isArray(products)?products.filter(Boolean):[];
+   if(!list.length)return viewData();
+   if(cloud){
+    try{await request('/rest/v1/products?on_conflict=id',{method:'POST',body:list,headers:{Prefer:'resolution=ignore-duplicates'}});}
+    catch(error){throw new Error(`批量写入产品失败：${error.message}`);}
+    data.products=[...data.products,...list].sort((a,b)=>String(a.name).localeCompare(String(b.name),'zh'));
+    this.refreshSoon();return viewData();
+   }
+   const next=structuredClone(data);next.products.push(...list);persist(next);return viewData();
+  },
   // 删除产品规格。已有报价引用的产品不允许直接删，避免报价变成无主记录。
   async deleteProduct(id){
    requireAdmin();

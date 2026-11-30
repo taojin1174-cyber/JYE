@@ -747,3 +747,31 @@ test('报价详情报价里写明系统入库还是人工入库', async () => {
   app.__click({ detail: 'q-man' });
   assert.match(dlg.innerHTML, /人工确认入库/, '人工核实过的报价不应被标成系统入库');
 });
+
+test('产品规格下拉按部位分组，选定品类后默认落在白条', async () => {
+  const storage = { [DATA_KEY]: JSON.stringify({
+    products: [
+      { id: 'c-white', category: '鸡', name: '白条鸡', state: '冻品', spec: '白条整只' },
+      { id: 'c-leg', category: '鸡', name: '鸡腿', state: '冻品', spec: '腿' },
+      { id: 'c-wing', category: '鸡', name: '鸡翅', state: '冻品', spec: '翅' },
+      { id: 'g-white', category: '鹅', name: '白条鹅', state: '冻品', spec: '白条整只' },
+    ],
+    quotes: [],
+  }) };
+  const app = stubDom('#overview', { storage });
+  await import('../src/app.js?route=parts-dropdown');
+  // 桩里没有真实 toolbar 节点，toggle 只改状态；用一次条件变更把新状态渲染出来。
+  app.__click({ action: 'toggle-filters' });
+  app.__change({ filter: 'days' }, '7');
+  const html = app.innerHTML;
+  assert.match(html, /<optgroup label="白条（整只）">/, '白条单独成组并排第一');
+  assert.match(html, /<optgroup label="腿">/, '部位按组列出');
+  assert.match(html, /<optgroup label="翅">/);
+  // 品类为「全部」时不预选具体产品，否则明细会被缩到某一个品类的白条。
+  assert.match(html, /<option value="" selected>全部产品规格<\/option>/);
+
+  // 选定品类后默认落到该品类的白条。
+  app.__change({ filter: 'category' }, '鸡');
+  assert.match(app.innerHTML, /<option value="c-white" selected>/, '选「鸡」后默认选中白条鸡');
+  assert.doesNotMatch(app.innerHTML, /<option value="g-white" selected>/, '不应落到别的品类的白条');
+});

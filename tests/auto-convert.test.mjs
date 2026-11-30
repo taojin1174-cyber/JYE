@@ -57,7 +57,7 @@ test('自动入库的报价：有效期默认一个月、带系统标记、可�
   assert.equal(q.quote.collector_key, 'auto:lead-auto-1', '幂等键按线索生成');
   assert.equal(q.quote.status, 'approved');
   assert.equal(q.quote.source, 'engine');
-  assert.match(q.quote.notes, /系统自动入库（白条品类）/);
+  assert.match(q.quote.notes, /系统自动入库（整只胴体）/);
   assert.match(q.quote.notes, /有效期默认 1 个月（至 2026-12-10）/);
   assert.doesNotThrow(() => validateQuote(q.quote, [q.product], TODAY));
   // 确认卡上直接显示算好的到期日，不再让人选。
@@ -110,4 +110,49 @@ test('已过期样本不参与参考价，样本不足三条时不做偏离判�
   const batch = [q('x', 30, '2026-12-10'), q('y', 3, '2026-12-10')];
   guardOutliers(batch, [q('old', 3, '2026-11-01')], '2026-11-29');
   assert.ok(batch.every(x => x.status === 'approved'), '只有两条候选、旧样本已过期，不做判断');
+});
+
+// 2026-11-30：鸡的线索数量不比鹅少（同批 96 vs 94），自动入库却是 0 vs 89。
+// 根因是判定要求标题含「白条」，而鸡的供货标题写品种名（清远鸡 / 三黄鸡）。
+// 下面三条锁住「整只品种名等同胴体」「按品种分线」「单位写错的高价要拦」。
+const chicken = overrides => lead({
+  id: 'lead-chicken-1',
+  category: '鸡',
+  title: '清远鸡 冻品 整只',
+  price_text: '16 元/公斤',
+  region_text: '广东清远市',
+  url: 'https://example.com/chicken',
+  details: '品类：鸡（冻品）；联系人：陈老板；电话：13900139000；规格/单个重量：1.3 kg/只；原文货量：5 吨；鲜冻线索：冻品。',
+  ...overrides,
+});
+
+test('整只品种名等同白条胴体：清远鸡 / 三黄鸡 / 黄油鸡可自动入库', () => {
+  for (const title of ['清远鸡 冻品 整只', '二级三黄鸡', '黄油鸡（清远鸡）', '散养土鸡 整只']) {
+    assert.equal(isWhiteStripLead(chicken({ title })), true, title);
+    assert.equal(autoConvertible(chicken({ title })).ok, true, title);
+  }
+});
+
+test('部位与熟食切割仍不自动入库：鸡胸、鸡腿、鸡脚筋、烧鸡、清远鸡块', () => {
+  for (const title of ['鸡胸肉 冷冻', '单冻琵琶腿', '鸡脚筋', '烧鸡 清远鸡', '清远鸡块']) {
+    assert.equal(autoConvertible(chicken({ title })).ok, false, title);
+  }
+});
+
+test('整只鸡按品种分产品线，品种差价不混成一条均价', () => {
+  const ids = ['清远鸡', '清远麻鸡', '三黄鸡'].map(t =>
+    buildQuickQuote(chicken({ title: t }), [], TODAY, { auto: true }).product);
+  assert.deepEqual(ids.map(p => p.id), ['frozen-qingyuan-chicken', 'frozen-qingyuan-ma-chicken', 'frozen-sanhuang-chicken']);
+  assert.deepEqual(ids.map(p => p.name), ['清远鸡', '清远麻鸡', '三黄鸡']);
+  // 规格必须是可比文本，否则入库也不进均价。
+  assert.ok(ids.every(p => p.spec === '白条整只'));
+});
+
+test('单位写错的高价转待确认，真实地区差价不拦', () => {
+  const q = (id, price, pid = 'frozen-qingyuan-chicken') => ({ id, product_id: pid, price, status: 'approved', valid_until: '2026-12-10', notes: '' });
+  const batch = [q('a', 16), q('b', 15), q('c', 17), q('typo', 12000), q('guangdong', 35)];
+  guardOutliers(batch, [], '2026-11-30');
+  assert.equal(batch.find(x => x.id === 'typo').status, 'pending', '12000 元/公斤是元/吨写错，应转待确认');
+  assert.match(batch.find(x => x.id === 'typo').notes, /明显高于同产品参考价/);
+  assert.equal(batch.find(x => x.id === 'guangdong').status, 'approved', '地区差价不拦');
 });

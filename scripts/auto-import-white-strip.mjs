@@ -77,6 +77,9 @@ async function main() {
   ]);
 
   const convertible = leads.filter(lead => autoConvertible(lead).ok);
+  // 自动入库建出来的「整只胴体」产品：id 是固定集合，规格待核实的都是历史遗留。
+  const CARCASS_PRODUCT = /^frozen-(white-(goose|duck|chicken|pig|lamb|beef)|qingyuan-(chicken|ma-chicken)|sanhuang-chicken|pigeon)$/;
+  const legacySpec = products.filter(p => CARCASS_PRODUCT.test(p.id) && /待核实/.test(p.spec || ''));
   const byKey = new Map(quotes.filter(q => q.collector_key).map(q => [q.collector_key, q]));
   const byLead = new Map(quotes.filter(q => q.collection_item_id).map(q => [q.collection_item_id, q]));
 
@@ -121,9 +124,26 @@ async function main() {
     for (const b of limited.slice(0, 10)) {
       console.log(`  ${b.quote.product_id}｜${b.quote.province}${b.quote.city}｜${b.quote.price} 元/kg｜${b.quote.status}`);
     }
+    console.log(`存量规格待修正 ${legacySpec.length} 个：${legacySpec.map(p => p.name).join('、') || '无'}`);
     console.log('--dry-run：未写入任何数据');
     return;
   }
+
+  // 存量修正：2026-11-30 之前自动建的白条产品，规格写的是「冻品 · 规格待核实」。
+  // hasComparableSpec() 判为不可比 → 这些产品下已入库的报价一条都不进均价
+  // （白条鹅入库 89 条、统计为 0 就是这个原因）。整只胴体本身就是可比规格，
+  // 这里只改规格字段，不动报价、价格与状态。
+  let fixedSpec = 0;
+  for (const p of legacySpec) {
+    try {
+      await request(`/rest/v1/products?id=eq.${encodeURIComponent(p.id)}`, { method: 'PATCH', body: { spec: '白条整只' } });
+      fixedSpec += 1;
+    } catch (error) {
+      console.warn(`规格修正失败（${p.id}）：${error.message}`);
+    }
+  }
+  if (fixedSpec) console.log(`修正存量产品规格 ${fixedSpec} 个，使其进入均价统计`);
+
   if (!limited.length && !promote.length) {
     console.log('没有需要入库的白条报价');
     return;

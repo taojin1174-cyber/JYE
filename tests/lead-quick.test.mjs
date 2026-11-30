@@ -32,7 +32,10 @@ test('四个品类各自归到固定产品规格，同类线索复用同一规�
   const a = buildQuickQuote(sample('清远鸡'), [], TODAY);
   const b = buildQuickQuote(sample('清远鸡'), [a.product], TODAY);
   assert.equal(b.product.id, a.product.id);
-  assert.equal(b.rows[0].value.includes('规格待核实'), true);
+  // 2026-11-30：整只胴体的规格写「白条整只」而不是「规格待核实」——后者会被
+  // hasComparableSpec() 判为不可比，入库了也不进均价（白条鹅 89 条统计为 0 的原因）。
+  assert.equal(b.product.spec, '白条整只');
+  assert.equal(b.rows[0].value.includes('白条整只'), true);
 });
 
 test('元/斤按 ×2 折算，系统补全项明确写进备注', () => {
@@ -77,7 +80,9 @@ test('有效期不预设，缺了就不能入库', () => {
 const withCat = (cat, extra = '') => lead({ category: '', title: cat, details: `品类：${cat}（冻品）；联系人：黄老板；电话：131****0003；规格/单个重量：待核实；原文货量：3000 公斤；鲜冻线索：冻品线索${extra}` });
 
 test('品类能认出来时按品类归到规范产品，不再落到「其他冻品」', () => {
-  const cases = [['老鹅', '鹅', '白条鹅'], ['一级白条鸭', '鸭', '白条鸭'], ['二级三黄鸡', '鸡', '白条鸡'], ['牛肉', '牛', '牛肉']];
+  // 2026-11-30：整只鸡按品种分线。三黄鸡 6 元/kg 与清远鸡 16–21 元/kg 差近三倍，
+  // 混成一条「白条鸡」会把均价拉平，也过不了价格护栏。
+  const cases = [['老鹅', '鹅', '白条鹅'], ['一级白条鸭', '鸭', '白条鸭'], ['二级三黄鸡', '鸡', '三黄鸡'], ['牛肉', '牛', '牛肉']];
   for (const [cat, category, name] of cases) {
     const p = buildQuickQuote(withCat(cat), [], TODAY).product;
     assert.equal(p.category, category, `${cat} 应归到 ${category}`);

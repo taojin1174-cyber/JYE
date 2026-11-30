@@ -426,3 +426,27 @@ tbody tr:hover{background:#f8faf9}
 #improve-form textarea::placeholder{color:#8a9993}
 .note-actions .btn:not(.primary){background:#fff;color:var(--green);border:1px solid #dfe6e2}
 .note-actions .btn.primary{background:var(--green);color:#fff}
+
+/* ==========================================================================
+   2026-11-30 需求 02/03：品类卡横排一行（桌面 + 手机都是三卡一排）
+   原布局是左栏竖排三张卡 + 走势并排；现改为三卡横排在上方，走势整行在下。
+   ========================================================================== */
+.market-top{grid-template-columns:minmax(0,1fr)}
+.market-top .cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.market-top .price-card{padding:12px 14px 10px}
+.market-top .card-price{margin:8px 0 6px}
+.market-top .card-price strong{font-size:24px}
+@media(max-width:760px){
+  /* 手机端三张小卡挤一行：字号与留白收紧，冻品/鲜品标签与条数让位 */
+  .market-top .cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .market-top .price-card{padding:8px 8px 7px}
+  .market-top .card-head{font-size:10px}
+  .market-top .card-head .tag{display:none}
+  .market-top .category-dot{width:20px;height:20px;margin-right:4px;font-size:9px}
+  .market-top .card-sub{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .market-top .card-price{margin:5px 0 3px}
+  .market-top .card-price strong{font-size:17px}
+  .market-top .card-bottom{font-size:9px}
+  .market-top .card-bottom span:last-child{display:none}
+  .market-top .card-valid{font-size:9px}
+}

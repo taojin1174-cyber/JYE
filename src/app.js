@@ -298,11 +298,10 @@ function overview() {
  const rows = comparisonRows();
  const p = product(state.product);
  const s = p && hasComparableSpec(p) ? summarize(rows) : null;
- // 卡片与走势并排：报价表是采购最常看的，不能被上面两块挤到第二屏。
- // 选中的品类不出卡片时（如「猪」目前不展示概览卡）左侧会空掉，此时走势图独占整行，
- // 并把图按容器宽度重算，否则右边会留出一大片白。
+ // 品类卡横排一行（2026-11-30 需求）：三卡一排在上方，走势整行在下。
+ // 选中的品类不出卡片时（如「猪」目前不展示概览卡）直接只有走势行。
  const cards = categoryCards();
- const wide = !cards && typeof window !== 'undefined' && window.innerWidth >= 800;
+ const wide = typeof window !== 'undefined' && window.innerWidth >= 800;
  return `<div id="market-toolbar-root">${marketToolbar()}</div><div class="market-top${cards ? '' : ' no-cards'}">${cards}${chartPanel(wide)}</div>${s ? summaryStrip(s) : ''}${quotePanel(rows, p, s)}`;
 }
 // 每个产品在「最近 7 日」窗口内真正可用的样本数。口径必须和图形一致，
@@ -564,7 +563,7 @@ function quoteForm(existing,lead) {
 function quoteDetail(id) {
  const q=data.quotes.find(q=>q.id===id); if(!q)return;
  const p=product(q.product_id);
- showDialog(dialogHead('报价详情',productLabel(p))+`<div class="form-body"><div class="form-grid">${[['供应商',q.supplier],['联系方式',quoteMobile(q.notes)||'未填写'],['地区',`${q.province} ${q.city}`],['供货价格',`¥ ${money(q.price)} / kg`],['价格口径',bases[q.basis]],['报价日期',q.quoted_on],['有效期',q.valid_until],['起订量',q.min_order||'未填写'],['运费（元/kg）',q.freight!=null?`¥ ${money(q.freight)}`:'待询'],['状态',`${statuses[q.status]}${q.valid_until<dayString()?' · 已过期':''}`],['入库方式',autoImported(q)?`系统自动入库（白条品类，有效期默认 ${AUTO_VALID_MONTHS} 个月）`:'人工确认入库']].map(([l,v])=>field(l,`<div>${esc(v)}</div>`)).join('')}${admin()?field('出处',`<div>${esc(q.source==='engine'?'引擎采集':'人工询价')} · ${esc(q.source_name||'未填写')}</div>${q.source_url&&/^https?:\/\//i.test(q.source_url)?`<div class="source-url"><a target="_blank" rel="noopener noreferrer" href="${esc(q.source_url)}">${esc(q.source_url)}</a></div>`:'<div class="source-url subtle">未提供源网址</div>'}`,true):''}${field('备注',`<div style="white-space:pre-wrap;line-height:1.8">${esc(safeNotes(q.notes))}</div>`,true)}${q.reviewed_at?field('最近审核时间',`<span class="subtle">${esc(new Date(q.reviewed_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}))}</span>`,true):''}</div></div><div class="dialog-foot">${admin()?`<button class="btn" data-edit="${esc(q.id)}">编辑报价</button>${q.status==='pending'?`<button class="btn danger" data-review="rejected" data-id="${esc(q.id)}">忽略</button><button class="btn primary" data-review="approved" data-id="${esc(q.id)}">确认入库</button>`:''}`:''}<button class="btn" data-action="close">关闭</button></div>`);
+ showDialog(dialogHead('报价详情',productLabel(p))+`<div class="form-body"><div class="form-grid">${[['供应商',q.supplier],['联系方式',quoteMobile(q.notes)||'未填写'],['地区',`${q.province} ${q.city}`],['供货价格',`¥ ${money(q.price)} / kg`],['价格口径',bases[q.basis]],['报价日期',q.quoted_on],['有效期',q.valid_until],['起订量',q.min_order||'未填写'],['运费（元/kg）',q.freight!=null?`¥ ${money(q.freight)}`:'待询'],['状态',`${statuses[q.status]}${q.valid_until<dayString()?' · 已过期':''}`],['入库方式',autoImported(q)?`系统自动入库（白条品类，有效期默认 ${AUTO_VALID_MONTHS} 个月）`:'人工确认入库']].map(([l,v])=>field(l,`<div>${esc(v)}</div>`)).join('')}${admin()?field('出处',`<div>${esc(q.source==='engine'?'引擎采集':'人工询价')} · ${esc(q.source_name||'未填写')}</div>${q.source_url&&/^https?:\/\//i.test(q.source_url)?`<div class="source-url"><a target="_blank" rel="noopener noreferrer" href="${esc(q.source_url)}">${esc(q.source_url)}</a></div>`:'<div class="source-url subtle">未提供源网址</div>'}`,true):''}${field('备注',`<div style="white-space:pre-wrap;line-height:1.8">${esc(safeNotes(q.notes))}</div>`,true)}${q.reviewed_at?field('最近审核时间',`<span class="subtle">${esc(new Date(q.reviewed_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}))}</span>`,true):''}</div></div><div class="dialog-foot">${admin()?`<button class="btn" data-edit="${esc(q.id)}">编辑报价</button>${q.status==='pending'?`<button class="btn danger" data-review="rejected" data-id="${esc(q.id)}">忽略</button><button class="btn primary" data-review="approved" data-id="${esc(q.id)}">确认入库</button>`:q.status==='approved'?`<button class="btn danger" data-review="rejected" data-id="${esc(q.id)}" title="标记后这条报价不再计入均价，数据保留，随时可在这里恢复">不参与均价</button>`:q.status==='rejected'?`<button class="btn primary" data-review="approved" data-id="${esc(q.id)}">恢复参与均价</button>`:''}`:''}<button class="btn" data-action="close">关闭</button></div>`);
 }
 // 核价品类管理：改名 / 停用 / 删除（可恢复），停用后全站核价入口一并移除。
 function categoryDialog() {

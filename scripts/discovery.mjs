@@ -13,6 +13,10 @@ const clean=value=>String(value).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'
 const attr=(html,key)=>html.match(new RegExp(`\\b${key}\\s*=\\s*["']([^"']*)["']`,'i'))?.[1];
 const dateIn=value=>String(value).match(/20\d{2}[-/]\d{2}[-/]\d{2}/)?.[0]?.replaceAll('/','-')||null;
 const inferCategory=title=>['猪','鸡','鸭','鹅','羊','牛'].find(c=>title.includes(c))||'';
+// 惠农网按栏目页分抓（/p/zhurou/、/p/erou…）。标题不含动物字眼的部位货
+// （排骨、猪手、鸡翅…）靠栏目页归属品类，否则被 inferCategory 拦掉，整栏丢失（2026-11-30）。
+const URL_CATEGORY={zhurou:'猪',erou:'鹅',jirou:'鸡',yarou:'鸭',niurou:'牛',yangrou:'羊'};
+const urlCategory=url=>URL_CATEGORY[String(url).match(/\/p\/([a-z]+)\//)?.[1]||'']||'';
 
 // ---- 报价单位与折算：苗价按只/羽计价，不与毛禽混算 ----
 const UNITS=new Set(['元/公斤','元/斤','元/只','元/羽','元/吨']);
@@ -198,7 +202,7 @@ const stripContact=value=>clean(String(value||'')
 
 // 惠农网供应列表页（Vue 服务端渲染），一页 20 条。
 // 结构：<div class="supply-item"> → <a href="/gongying/数字/"> → 价格 / 标题 / 店铺 / 城市 / 成交量
-export function parseCnhnb(html){
+export function parseCnhnb(html,hint=''){
  const out=[];
  for(const block of String(html).split(/<div class="supply-item"[^>]*>/).slice(1)){
   const path=attr(block,'href');
@@ -209,7 +213,7 @@ export function parseCnhnb(html){
   if(!unit)continue;
   const title=stripContact(block.match(/<h2[^>]*>([\s\S]*?)<\/h2>/)?.[1]||'');
   if(!title)continue;
-  const category=inferCategory(title);
+  const category=inferCategory(title)||hint;
   if(!category)continue;
   const region=clean(block.match(/<div class="r-shop-btm"[^>]*>([\s\S]*?)<\/div>/)?.[1]||'');
   const shop=stripContact(block.match(/<a href="\/homepage\/\d+\/"[^>]*>([\s\S]*?)<\/a>/)?.[1]||'');
@@ -264,7 +268,7 @@ export function parseDiscovery(html,source) {
  const records=[];
  const published_on=dateIn(html.match(/<h1[^>]*id=["']title["'][^>]*>([\s\S]*?)<\/h1>/i)?.[1])||dateIn(html.match(/<title>([\s\S]*?)<\/title>/i)?.[1])||null;
  if(source.adapter==='cnhnb') {
-  records.push(...parseCnhnb(html));
+  records.push(...parseCnhnb(html,urlCategory(source.url)));
  } else if(source.adapter==='qiye11467') {
   records.push(...parse11467(html));
  } else if(source.adapter==='cnfowl-price'||source.adapter==='cnfowl-offer') {

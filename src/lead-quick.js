@@ -41,7 +41,31 @@ const NON_CARCASS = /掌|翅|腿|爪|头|脖|肝|肠|胗|心|骨|血|架|碎|羽
 // 2026-11-30：鸡的供货标题普遍写品种名（「清远鸡」「二级三黄鸡」「黄油鸡」）而不写「白条」，
 // 鹅则直接写「白条鹅」。结果是同规模线索里鹅自动入库 89 条、鸡 0 条——鸡的 41 条整只胴体
 // 全被「必须含白条二字」卡住。整只品种名与「白条」是同一件事，等价对待。
-const WHOLE_BIRD = /清远麻鸡|清远鸡|三黄鸡|黄油鸡|文昌鸡|麻黄鸡|麻鸡|土鸡|草鸡|柴鸡|童子鸡|老母鸡|母鸡|公鸡|走地鸡|散养鸡|白羽鸡|整鸡/;
+const WHOLE_BIRD = /清远麻鸡|清远鸡|三黄鸡|黄油鸡|文昌鸡|麻黄鸡|麻鸡|土鸡|草鸡|柴鸡|童子鸡|老母鸡|母鸡|公鸡|走地鸡|散养鸡|白羽鸡|整鸡|鸽子|乳鸽|整鸽/;
+
+// 2026-11-30 晚（需求 08–10）：部位货过去一律挡在自动入库之外，理由是「按只 / 按件折算不了元/kg」。
+// 但猪牛羊部位货本来就按公斤标价，标题也已明确到部位；挡掉的结果是排骨、猪手、牛腩
+// 三条线在行情总览里长期没有数据。改为：按部位独立建产品、独立算均价，不并入白条。
+// 不并价的理由有实测支撑——搜「排骨」出来的龙骨块 5.5 元/kg、尾骨块 5.8，而寸排 27.5，差 5 倍。
+// spec 直接写部位名（「排骨」「牛腩」），既让 hasComparableSpec 通过，也让 parts.js 的 partOf 认得。
+export const PART_PRODUCT = {
+  '排骨': { id: 'frozen-pig-ribs', category: '猪', name: '猪排骨', part: '排骨', re: /排骨|肋排|寸排|前排/ },
+  '猪手': { id: 'frozen-pig-trotter', category: '猪', name: '猪蹄', part: '蹄', re: /猪手|猪蹄|猪脚/ },
+  '牛腩': { id: 'frozen-beef-brisket', category: '牛', name: '牛腩', part: '牛腩', re: /牛腩/ },
+  '牛腱': { id: 'frozen-beef-shank', category: '牛', name: '牛腱子', part: '腱子', re: /牛腱|腱子/ },
+  '羊腿': { id: 'frozen-lamb-leg', category: '羊', name: '羊腿', part: '腿', re: /羊腿|羊后腿|羊前腿/ },
+  '羊排': { id: 'frozen-lamb-rack', category: '羊', name: '羊排', part: '排', re: /羊排|羊肋排/ },
+};
+
+// 线索属于哪个部位产品。先认采集端写进「品类」的品名（最可信），再退回标题正则。
+// 注意：线索的 category 字段存的是动物（猪 / 牛 / 羊），不是品名，所以不能拿它直接查表。
+export function leadPartCategory(lead) {
+  const label = pick(lead?.details || '', '品类').replace(/（[^）]*）$/, '');
+  if (PART_PRODUCT[label]) return label;
+  const title = String(lead?.title || '');
+  for (const key of Object.keys(PART_PRODUCT)) if (PART_PRODUCT[key].re.test(title)) return key;
+  return '';
+}
 const pick = (details, key) => {
   const m = String(details || '').match(new RegExp(`${key}：([^；。]*)[；。]`));
   return m ? m[1].trim() : '';
@@ -70,7 +94,10 @@ export function staleDaysOf(lead, today = dayString()) {
 export function autoConvertible(lead, today = dayString()) {
   if (!lead) return { ok: false, reason: '线索不存在' };
   if (lead.kind !== 'supply') return { ok: false, reason: '不是供货线索' };
-  if (!isWhiteStripLead(lead)) return { ok: false, reason: '不是整只胴体（部位 / 蛋苗 / 熟食 / 设备）' };
+  // 整只胴体与明确部位都放行；部位单独成产品，不与白条混算均价。
+  if (!isWhiteStripLead(lead) && !leadPartCategory(lead)) {
+    return { ok: false, reason: '不是整只胴体或明确部位（蛋苗 / 熟食 / 设备 / 笼统大词）' };
+  }
   const stale = staleDaysOf(lead, today);
   if (stale !== null && stale > STALE_DAYS) return { ok: false, reason: `原文发布 ${stale} 天前（旧帖，价格需重新核实）` };
   if (!/^\d+(?:\.\d+)?\s*元\s*\/\s*(公斤|千克|斤|吨)$/.test(String(lead.price_text || '').trim())) {
@@ -86,6 +113,14 @@ export function autoConvertible(lead, today = dayString()) {
 // 归到规范产品；同类同鲜冻状态复用库里已有记录，避免同一个品类反复新建产品。
 function resolveProduct(lead, products, catLabel, state) {
   const list = Array.isArray(products) ? products : [];
+  // 部位优先：同一个品类的部位与大词不能共用一个产品，否则 5.5 元的龙骨会把排骨均价拉平。
+  const partKey = leadPartCategory(lead);
+  if (partKey) {
+    const preset = PART_PRODUCT[partKey];
+    return list.find(p => p.id === preset.id && p.state === state)
+      || list.find(p => p.id === preset.id)
+      || { id: preset.id, category: preset.category, name: preset.name, state, spec: preset.part };
+  }
   const known = FROZEN[catLabel];
   if (known) return list.find(p => p.id === known.id) || { ...known, state, spec: SPEC };
 
@@ -209,6 +244,7 @@ export function buildQuickQuote(lead, products, today = dayString(), options = {
   const hint = pick(details, '鲜冻线索');
   const state = /鲜/.test(hint) && !/冻/.test(hint) ? '鲜品' : '冻品';
   const product = resolveProduct(lead, products, catLabel, state);
+  const partKey = leadPartCategory(lead);
 
   const contact = pick(details, '联系人');
   const phone = pick(details, '电话').replace(/（.*$/, '');
@@ -226,11 +262,13 @@ export function buildQuickQuote(lead, products, today = dayString(), options = {
   const supplier = contact ? `${contact}（供货方）` : String(lead.title || '未注明供应商');
 
   // 备注只保留核价事实与系统补全说明；出处信息统一由「原始来源」字段在解锁后查看。
+  // 部位货按部位名单独记，注明「已与白条分开统计」，避免后来看记录的人以为它被并进了整只均价。
+  const autoKind = partKey ? `可比部位·${PART_PRODUCT[partKey].part}` : '整只胴体';
   const notes = [
     `产品：${lead.title || ''}；标价：${lead.price_text || '待核实'}；信息日期：${originalDate || '未注明'}（价格需向供货商复核）`,
     `地区：${region || '未注明'}；规格 / 单个重量：${specClue || '待核实'}；货量：${volume || '未注明'}（发布量，不是起订量）`,
     auto
-      ? `★ 系统自动入库（整只胴体）：产品规格按「${product.category} / ${product.name} / ${state} / ${product.spec}」归类；单只重量与税运条件未注明，另记在下方；计价口径暂按「${bases.factory}」，报价日 ${quoted_on}，有效期默认 1 个月（至 ${valid_until}），到期自动退出均价，可在报价详情中修改。`
+      ? `★ 系统自动入库（${autoKind}）：产品规格按「${product.category} / ${product.name} / ${state} / ${product.spec}」归类；单只重量与税运条件未注明，另记在下方；计价口径暂按「${bases.factory}」，报价日 ${quoted_on}，有效期默认 1 个月（至 ${valid_until}），到期自动退出均价，可在报价详情中修改。`
       : `★ 系统补全（可修改）：产品规格按「${product.category} / ${product.name} / ${state} / ${product.spec}」归类；计价口径暂按「${bases.factory}」记录，税运条件未注明；报价日按核实当天 ${quoted_on}，有效期由录入人现场选择 1 / 2 / 3 个月；起订量与运费待询。`,
   ].join('\n');
 

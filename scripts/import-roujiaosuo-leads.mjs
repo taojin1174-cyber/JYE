@@ -15,9 +15,9 @@ if (existsSync('.env')) {
 
 const SOURCE_ID = 'roujiaosuo_cats';
 const SOURCE_NAME = '肉交所·四品类';
-const CATS = ['清远鸡', '白条鸡', '三黄鸡', '白条鹅', '白条鸭', '清远麻鸡', '鸽子', '白条猪', '排骨', '猪手'];
-const CAT_DESC = { '清远鸡': '清远鸡（冻品）', '白条鸡': '白条鸡（冻品）', '三黄鸡': '三黄鸡（冻品）', '白条鹅': '白条鹅（冻品）', '白条鸭': '白条鸭（冻品）', '清远麻鸡': '清远麻鸡（冻品）', '鸽子': '鸽子（冻品）', '白条猪': '白条猪（冻品）', '排骨': '排骨（冻品）', '猪手': '猪手（冻品）' };
-const CAT_OF = { '清远鸡': '鸡', '白条鸡': '鸡', '三黄鸡': '鸡', '白条鹅': '鹅', '白条鸭': '鸭', '清远麻鸡': '鸡', '鸽子': '', '白条猪': '猪', '排骨': '猪', '猪手': '猪' };
+const CATS = ['清远鸡', '白条鸡', '三黄鸡', '白条鹅', '白条鸭', '清远麻鸡', '鸽子', '白条猪', '排骨', '猪手', '牛腩', '牛腱', '白条羊', '羊腿', '羊排'];
+const CAT_DESC = { '清远鸡': '清远鸡（冻品）', '白条鸡': '白条鸡（冻品）', '三黄鸡': '三黄鸡（冻品）', '白条鹅': '白条鹅（冻品）', '白条鸭': '白条鸭（冻品）', '清远麻鸡': '清远麻鸡（冻品）', '鸽子': '鸽子（冻品）', '白条猪': '白条猪（冻品）', '排骨': '排骨（冻品）', '猪手': '猪蹄（冻品）', '牛腩': '牛腩（冻品）', '牛腱': '牛腱（冻品）', '白条羊': '白条羊（冻品）', '羊腿': '羊腿（冻品）', '羊排': '羊排（冻品）' };
+const CAT_OF = { '清远鸡': '鸡', '白条鸡': '鸡', '三黄鸡': '鸡', '白条鹅': '鹅', '白条鸭': '鸭', '清远麻鸡': '鸡', '鸽子': '鸽', '白条猪': '猪', '排骨': '猪', '猪手': '猪', '牛腩': '牛', '牛腱': '牛', '白条羊': '羊', '羊腿': '羊', '羊排': '羊' };
 
 const dayString = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 // 相对时间以抓取时刻为基准；本机与 GitHub Actions（UTC）都按北京时间统一格式化。
@@ -56,7 +56,9 @@ const items = [];
 for (const r of rows) {
   if (seen.has(r.url)) continue;
   seen.add(r.url);
-  const cat = CATS.includes(r.category) ? r.category : (r.keywords || []).find(k => CATS.includes(k)) || '';
+  // 分类只在抓取端做一次，导入端不再拿搜索词兜底：搜「排骨」的整页结果里混着龙骨块（5.5 元/kg）、
+  // 尾骨块（5.8），用 keyword 兜底会把它们并进寸排（27.5）的均价。判不出就不收，交给人工另处理。
+  const cat = CATS.includes(r.category) ? r.category : '';
   const published_on = parseDateText(r.updated_text, raw.fetched_at) || (/^\d{4}-\d{2}-\d{2}$/.test(r.updated_on || '') ? r.updated_on : '');
   const spec = r.spec_weight || specClue(r.description);
   const perJin = Number.isFinite(r.price_per_jin) ? `${r.price_per_jin} 元/斤（由原文折算，仅供参考）` : '不适用（按只/羽或面议）';

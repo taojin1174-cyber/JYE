@@ -4,11 +4,27 @@ const BASE = 'https://www.roujiaosuo.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 // 2026-11-30：原来只搜四个词，站内真正的大池子没碰过——白条鸡 3771 条 / 白条鸭 1710 条 /
 // 三黄鸡 1106 条，而白条鹅只有 86 条、清远鸡 34 条。结果是「鸡鸭的报价样本一直很少」。
-// 词表按整只胴体取，不搜「鸡腿」「鹅掌」这类部位词：抓回来也会被判定挡掉，白耗请求。
-const KEYWORDS = ['白条鸡', '三黄鸡', '清远鸡', '清远麻鸡', '白条鸭', '白条鹅', '鸽子', '白条猪', '排骨', '猪手'];
+//
+// 2026-11-30 晚（需求 08–10）：猪、牛、羊、鸽四条线整体缺失，行情总览里「猪·猪肉」「羊·羊肉」
+// 「鸽·鸽子」一直没有数据。实测站内货源：白条猪 49 / 排骨 11,300 / 猪手 3,031 /
+// 鸽子 54 / 白条羊 73 / 羊腿 1,674 / 羊排 若干 / 牛腩 4,436 / 牛腱 若干。
+// 笼统大词「牛肉」(4,207)、「羊肉」(3,789) 不采：标题从「牛肉四分体」到「牛肉馅」跨 32–72 元/kg，
+// 混成一个均价没有业务意义，采回来也只能整批丢弃。只采品名明确、同一产品内可比的词。
+// 部位词照样采，入库时按标题归到独立部位产品（排骨 / 牛腩 / 羊腿…），不并入白条均价。
+const ALL_KEYWORDS = ['白条鸡', '三黄鸡', '清远鸡', '清远麻鸡', '白条鸭', '白条鹅', '鸽子',
+  '白条猪', '排骨', '猪手', '牛腩', '牛腱', '白条羊', '羊腿', '羊排'];
 // 大词全量翻页要十几分钟，且后面全是几个月前的旧帖。列表按发布时间倒序，只取前几页即可覆盖当天供货；
 // 同一条线索换词再搜到也不会重复入库（id 由原文链接哈希生成）。
 const MAX_PAGES = 20;
+// 畜类各词的池子大小差很多（牛腩 4,436 条，白条羊只有 73 条），统一 20 页要么白抓要么不够。
+// 按「能覆盖近两周供货」定页数：每页 20 条，部位货 4–8 页就有 80–160 条近期样本。
+const PAGE_CAP = { '白条猪': 6, '排骨': 8, '猪手': 6, '牛腩': 8, '牛腱': 5, '白条羊': 4, '羊腿': 8, '羊排': 5 };
+// 本机只想验证某几个词时用：RJ_ONLY=牛腩,猪手 RJ_MAX_PAGES=2 node scripts/roujiaosuo-scrape.mjs
+// 两个变量都只影响本次运行，云端不设即按上表全量跑。
+const ONLY = String(process.env.RJ_ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
+const HARD_CAP = Number(process.env.RJ_MAX_PAGES) > 0 ? Number(process.env.RJ_MAX_PAGES) : 0;
+const pageCap = kw => (HARD_CAP ? Math.min(HARD_CAP, PAGE_CAP[kw] || MAX_PAGES) : PAGE_CAP[kw] || MAX_PAGES);
+const KEYWORDS = ONLY.length ? ALL_KEYWORDS.filter(k => ONLY.includes(k)) : ALL_KEYWORDS;
 const dayString = (d = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const TODAY = dayString();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -132,7 +148,11 @@ function parseDetail(html) {
 
 function classify(row) {
   // 顺序：先具体品种，再泛品类。原来兜底写死「清远鸡」，扩词后会把白条鸭、三黄鸡全归错。
-  const t = `${row.title || ''} ${row.keyword || ''}`;
+  //
+  // 2026-11-30 晚：只看标题，不再拼 row.keyword。搜索词是「排骨」「牛腩」这种品名，
+  // 拿它兜底等于把整页结果强行贴成同一个标——搜「排骨」出来的龙骨块(5.5 元/kg)、
+  // 尾骨块(5.8)会被并进排骨均价，跟寸排(27.5)差 5 倍。判不出的宁可返回空、由导入端丢弃。
+  const t = String(row.title || '');
   if (/麻鸡/.test(t)) return '清远麻鸡';
   if (/鸽/.test(t)) return '鸽子';
   if (/鹅/.test(t)) return '白条鹅';
@@ -140,6 +160,15 @@ function classify(row) {
   if (/清远/.test(t)) return '清远鸡';
   if (/三黄鸡/.test(t)) return '三黄鸡';
   if (/鸡/.test(t)) return '白条鸡';
+  // 畜类：部位名先于品种名，否则「猪排骨」会被先判成猪肉。
+  if (/牛腩/.test(t)) return '牛腩';
+  if (/牛腱|腱子/.test(t)) return '牛腱';
+  if (/羊排|羊肋排/.test(t)) return '羊排';
+  if (/羊腿|羊后腿|羊前腿/.test(t)) return '羊腿';
+  if (/猪手|猪蹄|猪脚/.test(t)) return '猪手';
+  if (/排骨|肋排|寸排|前排/.test(t)) return '排骨';
+  if (/白条羊|羊酮体|羊胴体|整羊/.test(t)) return '白条羊';
+  if (/白条猪|生猪|猪肉/.test(t)) return '白条猪';
   return '';
 }
 
@@ -153,7 +182,7 @@ async function main() {
       try {
         const html = await get(url);
         const parsed = parseList(html, kw);
-        if (page === 1) { total = parsed.total; pages = Math.min(parsed.pages || 1, MAX_PAGES); }
+        if (page === 1) { total = parsed.total; pages = Math.min(parsed.pages || 1, pageCap(kw)); }
         for (const item of parsed.items) {
           if (!all.has(item.id)) all.set(item.id, { ...item, keywords: [kw] });
           else if (!all.get(item.id).keywords.includes(kw)) all.get(item.id).keywords.push(kw);

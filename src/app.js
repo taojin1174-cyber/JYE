@@ -606,7 +606,8 @@ function seedStandardSpecs(){
  const rows=[];
  for(const cat of categories()){
   for(const part of partsFor(cat)){
-   const name=part===DEFAULT_PART?`白条${cat}`:`${cat}${part}`;
+   // 部位名本身已含品类字的不再重复拼一遍（「牛腩」不再写成「牛牛腩」），与自动入库的产品名保持一致。
+   const name=part===DEFAULT_PART?`白条${cat}`:(part.startsWith(cat)?part:`${cat}${part}`);
    if(data.products.some(p=>p.category===cat&&p.name===name))continue;
    const spec=part===DEFAULT_PART?'白条整只':part;
    rows.push({id:crypto.randomUUID(),category:cat,name,state:'冻品',spec});

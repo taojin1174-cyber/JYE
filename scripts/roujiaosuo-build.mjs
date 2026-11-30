@@ -4,12 +4,20 @@ import { settingsLock } from '../src/settings-lock.js';
 // 发布出去的页面不出现明文网址：链接与整份数据先编码，解锁后才在浏览器内还原。
 const b64 = s => Buffer.from(String(s ?? ''), 'utf8').toString('base64');
 const raw = JSON.parse(await readFile(new URL('../data/roujiaosuo-leads.json', import.meta.url), 'utf8'));
-const CATS = ['清远鸡', '白条鹅', '清远麻鸡', '鸽子'];
+const CATS = ['清远鸡', '白条鹅', '清远麻鸡', '鸽子', '白条猪', '排骨', '猪手', '牛腩', '牛腱', '白条羊', '羊腿', '羊排'];
 const CAT_DESC = {
   '清远鸡': '清远鸡（冻品）',
   '白条鹅': '白条鹅（冻品）',
   '清远麻鸡': '清远麻鸡（冻品）',
   '鸽子': '鸽子（冻品）',
+  '白条猪': '白条猪（冻品）',
+  '排骨': '排骨（冻品）',
+  '猪手': '猪蹄（冻品）',
+  '牛腩': '牛腩（冻品）',
+  '牛腱': '牛腱（冻品）',
+  '白条羊': '白条羊（冻品）',
+  '羊腿': '羊腿（冻品）',
+  '羊排': '羊排（冻品）',
 };
 
 const dayString = (d = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);

@@ -188,3 +188,36 @@ test('品类常识价格带：元/斤写成元/公斤的鸭价转待确认，正
   guardPriceBand(other, new Map([['p', '鸽子']]));
   assert.equal(other[0].status, 'approved');
 });
+
+// 2026-11-30 晚（需求 08–10）：行情总览里猪、牛、羊、鸽长期没有数据。
+// 根因之一是部位货被一刀切挡在自动入库外，而猪牛羊的货源恰恰主要在部位上。
+// 这里锁住「部位单独成产品、不与白条混算」这件事。
+test('部位线索按独立产品入库，不并入白条均价', () => {
+  const cases = [
+    { title: '母猪寸排 冷冻 一级', cat: '排骨', id: 'frozen-pig-ribs' },
+    { title: '3603猪手 冷冻', cat: '猪手', id: 'frozen-pig-trotter' },
+    { title: '巴西2015牛腩', cat: '牛腩', id: 'frozen-beef-brisket' },
+    { title: '澳洲686大羊后腿', cat: '羊腿', id: 'frozen-lamb-leg' },
+    { title: '羔羊排 冷冻', cat: '羊排', id: 'frozen-lamb-rack' },
+  ];
+  for (const c of cases) {
+    const l = lead({
+      title: c.title,
+      price_text: '48.50 元/公斤',
+      published_on: '2026-11-28',
+      details: `品类：${c.cat}（冻品）；联系人：王老板；电话：13800138000；规格/单个重量：20 kg/箱；原文货量：5 吨；鲜冻线索：冻品。`,
+    });
+    assert.equal(autoConvertible(l, '2026-11-30').ok, true, `${c.title} 应可自动入库`);
+    const q = buildQuickQuote(l, [], '2026-11-30', { auto: true });
+    assert.equal(q.ok, true, `${c.title}: ${q.reasons.join('；')}`);
+    assert.equal(q.quote.product_id, c.id, `${c.title} 应归到独立部位产品`);
+    assert.match(q.quote.notes, /可比部位/);
+  }
+});
+
+test('笼统大词与混杂骨件仍不自动入库', () => {
+  // 搜「排骨」整页里混着龙骨块（5.5 元/kg）、尾骨块（5.8），与寸排（27.5）差 5 倍，不能并价。
+  for (const title of ['龙骨块', '尾骨块', '大块牛肉', '牛肉馅']) {
+    assert.equal(autoConvertible(lead({ title, published_on: '2026-11-28', details: '品类：待核实（冻品）；' }), '2026-11-30').ok, false, title);
+  }
+});

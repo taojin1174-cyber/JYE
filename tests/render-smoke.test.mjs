@@ -107,8 +107,9 @@ test('悬浮球弹窗：有待处理条目时提供「复制清单」，且不�
   const app = stubDom('#overview', { storage });
   await import('../src/app.js?route=note-orb-copy');
   const html = app.innerHTML;
-  assert.match(html, /data-action="note-copy-keep"[^>]*>复制清单</, '弹窗里应能直接复制清单发给我');
-  assert.match(html, /type="button" data-action="note-copy-keep"/, '复制不能触发表单提交');
+  assert.match(html, /data-action="note-copy"[^>]*>复制清单</, '弹窗里应能直接复制清单发给我');
+  assert.match(html, /type="button" data-action="note-copy"/, '复制不能触发表单提交');
+  assert.match(html, /复制成功后待处理即清空/, '复制后应清空待处理，避免下次累积重复复制');
   assert.match(html, /已有 1 条/, '弹窗提示当前条目数');
 });
 
@@ -146,7 +147,7 @@ test('基础设置：切到「已处理」是留底视图，空态明确说原�
   assert.match(html, /class="improve-tab active" data-action="note-tab" data-tab="archived"/, '切到已处理');
   assert.match(html, /还没有处理过的记录/, '空历史要说清楚，不是加载失败');
   assert.match(html, /留底/, '告知复制/下载后原话与时间仍保留');
-  assert.doesNotMatch(html, /data-action="note-copy"/, '已处理视图不再提供「复制并清空」');
+  assert.doesNotMatch(html, /复制并清空/, '已处理视图不再提供「复制并清空」（悬浮球的「复制清单」不受影响）');
 });
 
 test('数据设置页的导出与录入按钮并入栏目行，不再单独占一行', async () => {

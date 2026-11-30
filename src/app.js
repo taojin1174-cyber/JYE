@@ -124,7 +124,7 @@ function noteOrb(){
  if(!admin() || (state.page === 'settings' && !settingsAccess.isUnlocked())) return '';
  const spot = improveTarget();
  const count = (data.improvements || []).length;
- return `<div class="note-orb" data-note-root><div class="note-panel" data-note-panel hidden><div class="note-head"><span>改进方案记录</span><span class="note-spot" title="自动归入这个版块">${esc(spot.module)}${spot.context ? ` · ${esc(spot.context)}` : ''}</span><button class="note-close" data-action="note-close" aria-label="关闭">✕</button></div><form id="improve-form"><textarea name="content" rows="3" maxlength="1200" placeholder="写下当前页面的改进方案，自动归入对应主版块汇总..." required aria-label="改进内容"></textarea><p class="form-error" role="alert"></p><div class="note-foot"><span class="note-hint">Ctrl + Enter 提交${count ? ` · 已有 ${count} 条` : ''}</span><span class="note-actions">${count?`<button class="btn small" type="button" data-action="note-copy-keep" title="复制清单发给我；不会清空，随时可再复制">复制清单</button>`:''}<button class="btn primary small" type="submit">记录</button></span></div></form></div><button class="note-btn" data-action="note-toggle" aria-expanded="false" aria-controls="improve-form" aria-label="记录改进方案" title="改进方案"><span class="note-ring"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7 12 2"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg></button></div>`;
+ return `<div class="note-orb" data-note-root><div class="note-panel" data-note-panel hidden><div class="note-head"><span>改进方案记录</span><span class="note-spot" title="自动归入这个版块">${esc(spot.module)}${spot.context ? ` · ${esc(spot.context)}` : ''}</span><button class="note-close" data-action="note-close" aria-label="关闭">✕</button></div><form id="improve-form"><textarea name="content" rows="3" maxlength="1200" placeholder="写下当前页面的改进方案，自动归入对应主版块汇总..." required aria-label="改进内容"></textarea><p class="form-error" role="alert"></p><div class="note-foot"><span class="note-hint">Ctrl + Enter 提交${count ? ` · 已有 ${count} 条` : ''}</span><span class="note-actions">${count?`<button class="btn small" type="button" data-action="note-copy" title="复制全部待处理建议；复制成功后待处理即清空，留底在「已处理」">复制清单</button>`:''}<button class="btn primary small" type="submit">记录</button></span></div></form></div><button class="note-btn" data-action="note-toggle" aria-expanded="false" aria-controls="improve-form" aria-label="记录改进方案" title="改进方案"><span class="note-ring"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7 12 2"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg></button></div>`;
 }
 function toggleNotePanel(force){
  const panel = document.querySelector('[data-note-panel]');
@@ -168,13 +168,6 @@ async function copyText(text){
   document.body.appendChild(area); area.select();
   const ok = document.execCommand('copy'); area.remove(); return ok;
  }catch{ return false; }
-}
-// 弹窗里的「复制清单」：只复制、不清空。用户随时贴给 AI，处理完再从汇总卡清空。
-async function copyImprovementsKeep(){
- const rows = data.improvements || [];
- if(!rows.length) throw new Error('还没有待处理的改进建议');
- if(!await copyText(improvementText(rows))) throw new Error('复制失败，请到数据设置 → 基础设置里复制');
- toast(`已复制 ${rows.length} 条（未清空，可重复复制）`);
 }
 async function copyImprovements(){
  const rows = data.improvements || [];
@@ -758,7 +751,6 @@ document.addEventListener('click',event=>{
  if(action==='close')dialog.close();
  if(action==='note-toggle'){toggleNotePanel();return;}
  if(action==='note-close'){toggleNotePanel(false);return;}
- if(action==='note-copy-keep'){copyImprovementsKeep().catch(error=>toast(error.message));return;}
  if(action==='note-copy'){copyImprovements().catch(error=>toast(error.message));return;}
  if(action==='note-download'){downloadImprovements().catch(error=>toast(error.message));return;}
  if(action==='note-tab'){state.improveTab=el.dataset.tab==='archived'?'archived':'open';render();const card=document.querySelector('[data-improve-card]');if(card)card.open=true;return;}

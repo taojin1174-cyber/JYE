@@ -40,8 +40,8 @@ function readRoute() {
  const route = location.hash.slice(1) || 'overview';
  // 报价审核已并入数据设置（2026-11-18）；采购比价已并入行情总览（2026-11-28）。
  // 旧的 #review / #compare 链接自动落到新位置，不留在导航里。
- state.page = ['sources','settings','settings/sources','settings/general','settings/review','review'].includes(route) ? 'settings' : route === 'compare' ? 'overview' : route;
- if(state.page === 'settings') state.settingsView = route === 'settings/general' ? 'general' : (route === 'settings/review' || route === 'review') ? 'review' : 'sources';
+ state.page = ['sources','settings','settings/sources','settings/general','settings/review','settings/account','review'].includes(route) ? 'settings' : route === 'compare' ? 'overview' : route;
+ if(state.page === 'settings') state.settingsView = route === 'settings/general' ? 'general' : route === 'settings/account' ? 'account' : (route === 'settings/review' || route === 'review') ? 'review' : 'sources';
 }
 readRoute();
 const admin=()=>store.role==='admin';
@@ -93,6 +93,17 @@ function changeValue(values) {
   render();
 }
 
+// 回到首页默认视图（2026-11-30 需求）：点「肉价通」或「行情总览」都回到这里。
+// 之前停在某个品类 / 规格或带着筛选条件时，再点这两个入口毫无反应——路由没变，什么都不会发生。
+// 这里把品类、规格、省份、来源、搜索、周期全部还原成默认，收起参数区、回到第一页并滚到顶部。
+function goHome() {
+ Object.assign(state, { page:'overview', days:7, basis:'factory', category:'', province:'', product:'', source:'', search:'', sort:'price', sortDir:'asc', pageNumber:1, filtersOpen:false });
+ const hash = location.hash.replace(/^#/, '');
+ if (hash !== 'overview') location.hash = 'overview';
+ else render();
+ if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top:0, behavior:'smooth' });
+}
+
 // 主导航只留两页（2026-11-28）：采购比价并入行情总览，报价审核收进「数据设置」。
 function header() {
  const pending=data.quotes.filter(q=>q.status==='pending').length;
@@ -101,7 +112,9 @@ function header() {
  // 2026-11-29 用户定版：行情总览 / 数据设置 两个页签与 录入报价 / 导出数据 / 筛选 必须在同一条带子上，
  // 之前页签在顶栏、三个按钮在下面白卡里，视觉上分成两行，用户反复提这一点。
  // 因此三个操作按钮上移到顶栏，与页签并排；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
- return `<header class="topbar"><a href="#overview" class="brand" aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','数据设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav>${state.page==='overview'?overviewActions():''}</div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><button class="account" data-action="account" aria-label="账户信息：${esc(who)}">${esc(who)}</button></div></header>`;
+ // 2026-11-30 需求：右上角的账户入口（管理员功能）挪进「数据设置 · 账户」，
+ // 顶栏右侧只留模式徽标与当前身份，避免看行情时误点弹窗。身份仍显示，方便确认是谁在操作。
+ return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','数据设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav>${state.page==='overview'?overviewActions():''}</div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><span class="who" title="账户与权限在「数据设置 · 账户」">${esc(who)}</span></div></header>`;
 }
 // 总览页只留「筛选」。
 // 2026-11-30 需求：录入报价 / 导出数据 属于维护动作，挪进「数据设置」页（那里已有同款按钮），
@@ -453,7 +466,15 @@ function settings() {
  }
  const pending=data.quotes.filter(q=>q.status==='pending').length;
  const tab=(id,label,extra='')=>`<button data-settings-view="${id}" class="${state.settingsView===id?'active':''}" aria-pressed="${state.settingsView===id}">${label}${extra}</button>`;
- return `<div class="settings-tabs"><div class="segmented" aria-label="数据设置栏目">${tab('sources','数据中心')}${tab('review','报价审核',pending?`<span class="count">${pending}</span>`:'')}${tab('general','基础设置')}</div><div class="tabs-actions">${canWrite()?`<button class="btn primary small" data-action="add">${icon('plus',13)}录入报价</button>`:''}<button class="btn small" data-action="export" aria-label="导出数据">${icon('down',13)}<span class="export-label">导出数据</span></button></div></div>` + (state.settingsView==='review' ? review() : state.settingsView==='sources' ? sourcesPage() : settingsBody());
+ return `<div class="settings-tabs"><div class="segmented" aria-label="数据设置栏目">${tab('sources','数据中心')}${tab('review','报价审核',pending?`<span class="count">${pending}</span>`:'')}${tab('general','基础设置')}${tab('account','账户')}</div><div class="tabs-actions">${state.settingsView==='account'?'':`${canWrite()?`<button class="btn primary small" data-action="add">${icon('plus',13)}录入报价</button>`:''}<button class="btn small" data-action="export" aria-label="导出数据">${icon('down',13)}<span class="export-label">导出数据</span></button>`}</div></div>` + (state.settingsView==='review' ? review() : state.settingsView==='sources' ? sourcesPage() : state.settingsView==='account' ? accountPanel() : settingsBody());
+}
+// 2026-11-30 需求：右上角账户入口并入数据设置，作为第四个栏目。
+// 顶栏只留身份文字，管理成员、退出登录、退出访问这些不常用动作收进这里，避免误点。
+function accountPanel() {
+ const who = store.member?.display_name || '';
+ const email = store.member?.email || store.user?.email || '';
+ const roleName = ({ admin:'管理员', editor:'编辑人员', viewer:'只读成员' })[store.role] || '';
+ return `<div class="settings-grid"><section class="panel full acc-panel"><div class="settings-body"><div class="settings-row"><span>当前账号</span><strong>${esc(who || '本机用户')}</strong></div>${email ? `<div class="settings-row"><span>登录账号</span><span>${esc(email)}</span></div>` : ''}<div class="settings-row"><span>角色</span><strong>${esc(roleName)}</strong></div><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud ? '共享数据库' : '此设备（未上传）'}</strong></div><div class="settings-row"><span>访问保护</span><strong>已启用访问密码</strong></div><p class="subtle" style="margin:14px 0 0">退出访问后，本设备需重新输入密码才能看到内容；已录入的报价不受影响。</p><div class="heading-actions acc-actions">${store.cloud ? `${admin() ? '<button class="btn" data-action="members">管理成员</button>' : ''}<button class="btn" data-action="logout">退出登录</button>` : ''}<button class="btn danger" data-action="lock-access">退出访问</button></div></div></section></div>`;
 }
 function settingsBody() {
  const recentCount=data.quotes.filter(q=>q.status==='approved'&&quoteVisible(q)&&isValidQuote(q)).length;
@@ -681,7 +702,10 @@ document.addEventListener('click',event=>{
  const notePanel=document.querySelector('[data-note-panel]');
  if(notePanel&&!notePanel.hidden&&!event.target.closest?.('[data-note-root]'))toggleNotePanel(false);
  const el=event.target.closest('button,a'); if(!el)return;
- if(el.dataset.page) {location.hash=el.dataset.page;return;}
+ // 「肉价通」与「行情总览」都回到首页默认视图：清掉当前品类 / 规格 / 筛选项。
+ // 注意用 !== undefined 判断：空属性值取出来是空串，用真值判断会漏掉。
+ if(el.dataset.home !== undefined) {event.preventDefault();goHome();return;}
+ if(el.dataset.page) {if(el.dataset.page==='overview'){goHome();return;}location.hash=el.dataset.page;return;}
  if(el.dataset.settingsView) {state.pageNumber=1;location.hash=`settings/${el.dataset.settingsView}`;return;}
  if(el.dataset.category!==undefined){changeValue({category:el.dataset.category,product:''});return;}
  if(el.dataset.pick){const id=el.dataset.pick;state.product=id;state.category=product(id)?.category||'';state.pageNumber=1;render();return;}
@@ -764,7 +788,6 @@ document.addEventListener('click',event=>{
  if(action==='import-backup')document.querySelector('#import-backup-file')?.click();
  if(action==='export'){if(state.page==='settings')exportForm();else exportData();}
  if(action==='backup')download(store.backup(),`肉价通-完整备份-${dayString()}.json`,'application/json');
- if(action==='account')accountDialog();
  if(action==='lock-access')execute(async()=>{settingsAccess.lock();accessGate.lock();if(store.cloud)await store.logout();dialog.close();accessPage();toast('已退出访问，需重新输入密码');},el);
  if(action==='reset-filters')changeValue({category:'',product:'',province:'',source:'',search:'',basis:'factory',days:7,sort:'price',sortDir:'asc'});
  // 展开 / 收起参数区：只替换参数容器本身，走势图与报价表不重画，避免白闪；
@@ -906,11 +929,6 @@ function loginPage(error='') {app.innerHTML=`<main class="login"><img src="./fav
  // 静默探一次数据库是否可达：手机网络连不上 supabase.co 时，
  // 以前只能反复试密码，看不出是网络问题。这里直接说清楚。
  setTimeout(async()=>{try{if(typeof window==='undefined')return;const hint=app.querySelector?.('.net-hint');if(!hint)return;if(await probeCloud()==='fail'){hint.hidden=false;hint.textContent='当前网络连不到云端数据库（supabase.co）。这不是口令问题——请切换 Wi-Fi 或移动网络后重试。';}}catch{}},80);}
-function accountDialog() {
- const who = store.cloud ? (store.user?.email || '团队账号') : '正式版';
- const roleName = ({admin:'管理员',editor:'编辑人员',viewer:'只读成员'})[store.role] || '';
- showDialog(dialogHead('账户',`${esc(who)}${roleName?` · ${roleName}`:''}`)+`<div class="form-body"><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud?'共享数据库':'此浏览器（未上传）'}</strong></div><div class="settings-row"><span>访问保护</span><strong>已启用访问密码</strong></div><p class="subtle" style="margin:14px 0 0">退出访问后，本设备需重新输入密码才能看到内容；已录入的报价不受影响。</p></div><div class="dialog-foot"><button class="btn" data-action="close">关闭</button><button class="btn danger" data-action="lock-access">退出访问</button></div>`);
-}
 // 全站访问门：未解锁前不加载任何数据，报价与线索不进入内存和页面。
 function accessPage(error='') {
  app.innerHTML=`<main class="login access"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>肉价通</h1><p>内部采购参考站，请输入访问密码。</p><form id="access-form"><p class="form-error" role="alert">${esc(error)}</p><div class="field"><label for="access-password">访问密码</label><input id="access-password" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="请输入访问密码" autofocus></div><button class="btn primary" type="submit">进入</button></form><small class="access-tip">仅在本设备记住访问状态，清除浏览器数据后需重新输入。</small></main>`;

@@ -4,9 +4,9 @@
 // 版块自动识别，不再让使用者选：从哪一页记的，就归到哪个版块；
 // 总览再补一句当前品类/规格，读汇总时才知道说的是哪张卡片、哪段走势。
 
-export const IMPROVE_MODULES = ['行情总览', '数据设置 · 数据中心', '数据设置 · 报价审核', '数据设置 · 基础设置'];
+export const IMPROVE_MODULES = ['行情总览', '数据设置 · 数据中心', '数据设置 · 报价审核', '数据设置 · 基础设置', '数据设置 · 账户'];
 
-const SETTINGS_VIEWS = { sources: '数据中心', review: '报价审核', general: '基础设置' };
+const SETTINGS_VIEWS = { sources: '数据中心', review: '报价审核', general: '基础设置', account: '账户' };
 
 // page / view 取自 app.js 的 state；productName 是当前选中规格的产品名（没选就空）。
 export function improveSpot(page, view, { category = '', productName = '' } = {}) {

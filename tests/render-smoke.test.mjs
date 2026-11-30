@@ -56,6 +56,8 @@ const cases = [
   ['settings/review', ['待确认', '刷新记录', '数据中心', '基础设置']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
   ['settings/general', ['管理品类', '导入备份', '此设备（未上传）', '产品库', '改进建议', '最近入库']],
+  // 2026-11-30 需求：右上角账户入口并入数据设置，作为「账户」栏目。
+  ['settings/account', ['账户', '当前账号', '访问保护', '退出访问']],
 ];
 
 for (const [hash, markers] of cases) {
@@ -429,6 +431,10 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
   assert.ok(toggleAt > settingsAt, '筛选按钮排页签右侧');
   assert.doesNotMatch(header, /data-action="add"/, '录入报价不再留在总览顶栏');
   assert.doesNotMatch(header, /data-action="export"/, '导出数据不再留在总览顶栏');
+  // 账户入口迁进数据设置：顶栏只留身份文字，不再有可点的账户按钮。
+  assert.match(header, /class="brand" data-home/, '点肉价通要能回到首页默认视图');
+  assert.match(header, /<span class="who"/, '顶栏保留当前身份文字');
+  assert.doesNotMatch(header, /data-action="account"/, '顶栏不再挂账户弹窗按钮');
   assert.doesNotMatch(html.slice(html.indexOf('</header>'), cardsAt), /data-action="toggle-filters"/,
     '筛选按钮不应再出现在下方卡片里');
 

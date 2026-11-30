@@ -4,14 +4,16 @@ import { improveSpot, groupImprovements, improvementText, improveTime, IMPROVE_M
 
 // 改进建议：版块自动识别 + 汇总文字。这两件事直接决定「复制出来能不能看懂要改哪里」。
 
-test('版块自动识别：总览只记版块，数据设置细分到三个视图', () => {
+test('版块自动识别：总览只记版块，数据设置细分到四个视图', () => {
   assert.deepEqual(improveSpot('overview', 'sources', {}), { module: '行情总览', context: '' });
   assert.deepEqual(improveSpot('settings', 'sources', {}), { module: '数据设置 · 数据中心', context: '' });
   assert.deepEqual(improveSpot('settings', 'review', {}), { module: '数据设置 · 报价审核', context: '' });
   assert.deepEqual(improveSpot('settings', 'general', {}), { module: '数据设置 · 基础设置', context: '' });
+  // 2026-11-30 新增「账户」栏目（右上角账户入口迁入），从这页记的建议要归对版块。
+  assert.deepEqual(improveSpot('settings', 'account', {}), { module: '数据设置 · 账户', context: '' });
   // 未知视图不能让记录丢版块，落回数据中心。
   assert.equal(improveSpot('settings', 'unknown', {}).module, '数据设置 · 数据中心');
-  assert.equal(IMPROVE_MODULES.length, 4);
+  assert.equal(IMPROVE_MODULES.length, 5);
 });
 
 test('版块自动识别：总览带上当前品类与规格，作为这条记录的位置', () => {

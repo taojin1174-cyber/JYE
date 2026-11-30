@@ -198,8 +198,10 @@ async function downloadImprovements(){
  toast(`已下载 ${rows.length} 条，待处理已清空（可在「已处理」里回看）`);
 }
 // 常用主操作放在组首（BY-Skill 2.2）：录入在前，导出作为辅助操作在后。
+// 文字各包一层 span（add-label / export-label）：手机底栏把这两个入口都搬到底部后，宽度不够时按断点收成图标，
+// 图标仍有 aria-label，功能不丢（2026-11-30 需求 07）。
 function pageActionButtons() {
- return `${canWrite()?`<button class="btn primary" data-action="add">${icon('plus',14)}录入报价</button>`:''}<button class="btn" data-action="export" aria-label="导出数据">${icon('down',14)}<span class="export-label">导出数据</span></button>`;
+ return `${canWrite()?`<button class="btn primary" data-action="add" aria-label="录入报价">${icon('plus',14)}<span class="add-label">录入报价</span></button>`:''}<button class="btn" data-action="export" aria-label="导出数据">${icon('down',14)}<span class="export-label">导出数据</span></button>`;
 }
 function deltaFor(id) {
  const now=stats(id).average; const before=summarize(latestQuotes(data.quotes,queryOptions(id,{day:shiftDay(dayString(),-1)}))).average;
@@ -776,6 +778,11 @@ document.addEventListener('click',event=>{
   if(root) root.innerHTML=marketToolbar();
   const box=document.querySelector('.top-actions-main');
   if(box) box.outerHTML=overviewActions();
+  // 手机端「筛选」在屏幕底部的固定栏里，展开的参数区在页面最上方；不滚过去等于点了没反应（2026-11-30 需求 07）。
+  // matchMedia / scrollIntoView 都先探测：测试用的假 DOM 没有这两个方法，不能因此把点击弄挂。
+  const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(max-width:760px)').matches;
+  const bar = narrow ? document.querySelector('#market-filters') : null;
+  if(state.filtersOpen && bar && typeof bar.scrollIntoView === 'function') bar.scrollIntoView({block:'center',behavior:'smooth'});
   return;
  }
  if(action==='refresh')execute(async()=>{data=await store.reload();render();toast('记录已刷新');},el);

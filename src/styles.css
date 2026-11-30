@@ -450,3 +450,44 @@ tbody tr:hover{background:#f8faf9}
   .market-top .card-bottom span:last-child{display:none}
   .market-top .card-valid{font-size:9px}
 }
+
+/* ==========================================================================
+   2026-11-30 需求 07：手机端顶栏只留品牌与账户，五个入口整体下移为底部固定栏
+   用户原话：「这个抬头要不放在手机下边吧？然后顶上看看怎么处理好看点」
+   五个入口仍是一条带子（2026-11-29 定版二），只是从屏幕顶部挪到底部；
+   顶部随之瘦成一行，滚走即让位，把高度还给行情数据本身。
+   ========================================================================== */
+@media(max-width:760px){
+  /* 1. 顶部：54px 单行，品牌左、账户右 */
+  .topbar{height:54px;min-height:54px;flex-wrap:nowrap;padding:0 14px;gap:10px;align-items:center}
+  .brand{gap:9px}
+  .brand img{width:26px;height:26px}
+  .brand strong{font-size:16px;letter-spacing:.5px}
+  .top-actions{margin-left:auto;gap:8px}
+  .topbar .account{font-size:11px;padding:5px 9px;max-width:112px;overflow:hidden;text-overflow:ellipsis}
+
+  /* 2. 底部：页签 + 三个操作共处一条固定栏，并让开 iPhone 底部安全区 */
+  .topbar-center{position:fixed;left:0;right:0;bottom:0;z-index:900;order:0;width:auto;margin:0;
+    height:auto;min-height:calc(56px + env(safe-area-inset-bottom));padding:0 12px env(safe-area-inset-bottom);
+    gap:10px;justify-content:space-between;align-items:stretch;
+    background:var(--spruce);border-top:1px solid rgba(255,255,255,.14);box-shadow:0 -6px 18px rgba(9,32,24,.18)}
+  .topbar-center .nav{order:0;width:auto;flex:0 0 auto;height:auto;margin:0;gap:14px;justify-content:flex-start;align-self:stretch}
+  .topbar-center .nav button{font-size:12px;padding:0 2px;display:inline-flex;align-items:center}
+  /* 栏在屏幕底部，选中线改到上沿，离手指更近的那一侧不再顶一条线 */
+  .topbar-center .nav button.active:after{top:0;bottom:auto;height:2px}
+  .topbar-center .top-actions-main{gap:6px;align-items:center}
+  .topbar-center .btn{min-height:30px;padding:5px 8px;font-size:11px}
+
+  /* 3. 让内容留出底栏高度；悬浮球与提示条上移，不被底栏压住 */
+  body{padding-bottom:calc(56px + env(safe-area-inset-bottom))}
+  #toast{bottom:calc(72px + env(safe-area-inset-bottom))}
+  .note-orb{right:12px;bottom:calc(70px + env(safe-area-inset-bottom))}
+}
+/* 320～360 宽的老机型：再收一档，宽度不够时两个文字标签按需退成图标 */
+@media(max-width:360px){
+  .topbar-center{padding-left:9px;padding-right:9px;gap:6px}
+  .topbar-center .nav{gap:8px}
+  .topbar-center .nav button{font-size:11px}
+  .topbar-center .btn{padding:5px 6px}
+  .topbar .export-label,.topbar .add-label{display:none}
+}

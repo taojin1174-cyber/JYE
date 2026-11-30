@@ -82,6 +82,23 @@ test('PostgreSQL 实际权限：录入、越权、删除审批、停用和审计
     assert.equal((await as('entry','select public.member_role() as role')).rows[0].role,null);
     await db.query("update public.members set auth_valid_after='1970-01-01' where id=$1",[ids.entry]);
   });
+  await t.test('改进建议只有管理员可读写，员工与只读成员都碰不到',async()=>{
+    const insertNote=who=>as(who,"insert into public.improvements(module,context,content) values('行情总览','鸡 · 白条鸡','品类卡片字太小')");
+    await insertNote('admin');
+    assert.equal((await as('admin','select count(*)::int as n from public.improvements')).rows[0].n,1);
+    // created_by 由服务端补成当前登录人，前端不必也不该自己填。
+    assert.equal((await as('admin','select created_by from public.improvements')).rows[0].created_by,ids.admin);
+    await assert.rejects(insertNote('entry'));
+    await assert.rejects(insertNote('viewer'));
+    assert.equal((await as('entry','select count(*)::int as n from public.improvements')).rows[0].n,0);
+    // RLS 可能报错，也可能把可更新行过滤为零；两种情况都必须保持记录仍是待处理。
+    try{await as('entry',"update public.improvements set status='archived' where status='open'");}catch{}
+    assert.equal((await as('admin',"select count(*)::int as n from public.improvements where status='open'")).rows[0].n,1);
+    // 管理员只能改状态与归档时间：正文是当时写下的原话，不允许事后改。
+    await as('admin',"update public.improvements set status='archived',archived_at=now() where status='open'");
+    await assert.rejects(as('admin',"update public.improvements set content='改掉原文'"));
+    assert.equal((await as('admin',"select count(*)::int as n from public.improvements where status='open'")).rows[0].n,0);
+  });
   await t.test('至少保留一名管理员，迁移重跑不重置自定义权限',async()=>{
     await assert.rejects(db.query('update public.members set active=false where id=$1',[ids.admin]));
     await db.query('update public.members set can_create_quotes=false where id=$1',[ids.entry]);

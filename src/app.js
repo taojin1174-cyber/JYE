@@ -4,6 +4,7 @@ import { buildQuickQuote, autoConvertible, dedupeAutoQuotes, guardOutliers, AUTO
 import { filterExport } from './export-filter.js';
 import { store, probeCloud } from './store.js';
 import { partOf, partsFor, groupByPart, defaultProductId, isWholeCarcass, DEFAULT_PART } from './parts.js';
+import { improveSpot, groupImprovements, improvementText, improveTime } from './improve-note.js';
 import { sourceCatalog,sourceKinds } from './sources.js';
 import { createSettingsAccess } from './settings-access.js';
 import { accessGate } from './access-gate.js';
@@ -109,9 +110,58 @@ function overviewActions() {
 }
 function render() {
  if(!['overview','settings'].includes(state.page)) state.page='overview';
- app.innerHTML=header()+`<main class="shell">${({overview:overview,settings:settings}[state.page])()}<footer class="footer"><span>北京时间 ${dayString().replaceAll('-','.')} · 报价一律折算为元 / kg</span><span>样本参考均价，以实际询价及成交条件为准</span></footer></main>`;
+ app.innerHTML=header()+`<main class="shell${admin()?' has-note':''}">${({overview:overview,settings:settings}[state.page])()}<footer class="footer"><span>北京时间 ${dayString().replaceAll('-','.')} · 报价一律折算为元 / kg</span><span>样本参考均价，以实际询价及成交条件为准</span></footer></main>`+noteOrb();
 }
-// 导航已标明页面名称，正文不再重复大标题；操作按钮与左侧筛选同排。
+// 改进建议 · 右下角悬浮球（仅管理员）。不占版面、不挡操作，点开只写一句话。
+// 版块自动识别：从哪页记的就归哪页，总览再带上当前品类 / 规格，汇总时才知道说的是哪块。
+function improveTarget(){
+ return improveSpot(state.page, state.settingsView, {category: state.category, productName: state.product ? (product(state.product)?.name || '') : ''});
+}
+function noteOrb(){
+ // 数据设置未解锁时不出现：那时页面里没有任何可评价的内容，记下来也归不准版块。
+ if(!admin() || (state.page === 'settings' && !settingsAccess.isUnlocked())) return '';
+ const spot = improveTarget();
+ const count = (data.improvements || []).length;
+ return `<div class="note-orb" data-note-root><div class="note-panel" data-note-panel hidden><div class="note-head"><span class="note-spot" title="自动归入这个版块">${esc(spot.module)}${spot.context ? ` · ${esc(spot.context)}` : ''}</span><button class="note-close" data-action="note-close" aria-label="关闭">${icon('close',14)}</button></div><form id="improve-form"><textarea name="content" rows="3" maxlength="1200" placeholder="这一页还要改什么？" required aria-label="改进内容"></textarea><p class="form-error" role="alert"></p><div class="note-foot"><span class="note-hint">Ctrl + Enter 提交${count ? ` · 已有 ${count} 条` : ''}</span><button class="btn primary small" type="submit">记录</button></div></form></div><button class="note-btn" data-action="note-toggle" aria-expanded="false" aria-controls="improve-form" aria-label="记录改进方案" title="记录改进方案"><span class="note-ring"></span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polygon points="12 2.6 20 7.2 20 16.8 12 21.4 4 16.8 4 7.2 12 2.6"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg></button></div>`;
+}
+function toggleNotePanel(force){
+ const panel = document.querySelector('[data-note-panel]');
+ if(!panel) return;
+ const open = force === undefined ? panel.hidden : Boolean(force);
+ panel.hidden = !open;
+ const btn = document.querySelector('[data-action="note-toggle"]');
+ if(btn) btn.setAttribute('aria-expanded', String(open));
+ if(open) panel.querySelector('textarea')?.focus();
+}
+// 「数据设置 · 基础设置」里的汇总卡片：按版块分组列出待处理条目，一键复制后清空。
+function improveCard(){
+ const rows = data.improvements || [];
+ const groups = groupImprovements(rows);
+ const offline = !store.cloud || store.improveOffline;
+ const list = groups.map(group => `<div class="improve-group"><h3>${esc(group.module)}<small>${group.items.length} 条</small></h3>${group.items.map(row => `<div class="improve-row"><span>${row.context ? `<small class="improve-ctx">${esc(row.context)}</small>` : ''}${esc(row.content)}</span><small>${esc(improveTime(row.created_at))}</small></div>`).join('')}</div>`).join('');
+ return `<details class="panel fold full" data-improve-card><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>改进建议</h2><small>${rows.length ? `${rows.length} 条待处理` : '暂无待处理'}</small></span></summary><div class="settings-body">${rows.length ? `<div class="improve-list">${list}</div><div class="improve-foot"><p class="subtle">复制后移出待处理，不会重复出现。</p><button class="btn primary small" data-action="note-copy">复制并清空</button></div>` : '<p>还没有记录。页面右下角的悬浮球可以把想法直接记到当前版块。</p>'}${offline ? '<p class="subtle">云端记录表未就绪，当前记录只保存在这台设备。</p>' : ''}</div></details>`;
+}
+// 剪贴板：优先异步 API，失败再退回隐藏 textarea（老浏览器 / 非安全上下文）。
+async function copyText(text){
+ try{ if(globalThis.navigator?.clipboard?.writeText){ await globalThis.navigator.clipboard.writeText(text); return true; } }catch{}
+ try{
+  const area = document.createElement('textarea');
+  area.value = text; area.setAttribute('readonly', ''); area.style.cssText = 'position:fixed;top:-1000px;left:0';
+  document.body.appendChild(area); area.select();
+  const ok = document.execCommand('copy'); area.remove(); return ok;
+ }catch{ return false; }
+}
+async function copyImprovements(){
+ const rows = data.improvements || [];
+ if(!rows.length) throw new Error('没有待处理的改进建议');
+ const text = improvementText(rows);
+ if(!await copyText(text)) throw new Error('复制失败，请手动选中文本复制');
+ data = await store.archiveImprovements(rows.map(row => row.id));
+ render();
+ const card = document.querySelector('[data-improve-card]');
+ if(card) card.open = true;
+ toast(`已复制 ${rows.length} 条改进建议，待处理列表已清空`);
+}
 // 常用主操作放在组首（BY-Skill 2.2）：录入在前，导出作为辅助操作在后。
 function pageActionButtons() {
  return `${canWrite()?`<button class="btn primary" data-action="add">${icon('plus',14)}录入报价</button>`:''}<button class="btn" data-action="export" aria-label="导出数据">${icon('down',14)}<span class="export-label">导出数据</span></button>`;
@@ -375,7 +425,7 @@ function settings() {
 }
 function settingsBody() {
  const recentCount=data.quotes.filter(q=>q.status==='approved'&&quoteVisible(q)&&isValidQuote(q)).length;
- return `<div class="filter-panel"><div class="filters"><label for="settings-category">核价品类</label><select id="settings-category" aria-label="核价品类" data-filter="leadCategory">${options(categories(),state.leadCategory,'全部品类')}</select>${admin()?'<button class="btn small" data-action="manage-categories">管理品类</button>':''}</div></div><div class="settings-grid"><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>产品库</h2><small>${visibleProducts().length} 个规格</small></span></summary><div class="settings-body">${admin()?`<div class="fold-actions"><button class="text-btn" data-action="add-product">+ 添加产品</button><button class="text-btn" data-action="seed-specs" title="按品类 × 部位补齐白条与各部位规格，已存在的不重复建">补齐标准规格</button></div>`:''}${visibleProducts().map(p=>`<div class="settings-row"><span><span class="category-dot">${esc(p.category)}</span>${esc(p.name)} <small>${esc(p.state)}</small></span><span class="row-right"><small>${esc(p.spec)}</small>${admin()?`<button class="text-btn danger" data-delete-product="${esc(p.id)}" aria-label="删除 ${esc(p.name)}">删除</button>`:''}</span></div>`).join('')}</div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('search',15)}</span><span class="fold-title"><h2>数据来源</h2><small>人工确认后入库</small></span></summary><div class="settings-body"><h3>人工询价</h3><p>电话、微信或线下询价，记录供应商、报价日、有效期及采购条件。编辑人员提交后由管理员确认。</p><h3>引擎采集</h3><p>当前接入四类冻品供货线索（清远鸡、白条鹅、清远麻鸡、鸽子），另有毛鸡毛鸭毛鹅行情表、白条鸡批发市场价、各省生猪出栏日均价与畜牧周报，在来源中心逐条核对后转成报价。行情价与供货价分开处理，不混算。</p><div class="settings-row"><span>公开网页适配器</span><strong>${(store.discovery?.runs||[]).length||7} 个</strong></div><p style="margin-top:12px">另支持 JSON / CSV 授权接口。市场行情、官方监测与供货价分别处理；付费或登录内容仍待单独接入。</p><a href="#settings">前往数据中心 →</a><h3>采集配置</h3><p>在仓库 <code>collector/sources.json</code> 配置接口及字段映射，通过 GitHub Actions 运行。</p></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>统计口径</h2><small>样本 · 周期 · 去重规则</small></span></summary><div class="settings-body"><ul><li>按产品规格、鲜冻状态、含税及运输口径独立统计，统一换算为元 / kg。</li><li>周期内，同供应商、同省、同规格、同口径取最新有效报价，按供应商等权算术平均，同时显示中位价与最低价。</li><li>只纳入已确认、未过期的报价。低于 5 个样本或覆盖少于 3 省，标记“样本较少”。</li><li>全国地区表示采样范围，不代表全国全部市场。品类卡片显示一个明确的代表规格，不把不同产品混成一个均价。</li><li>走势按历史当日有效样本回算；后续补录或更改审核状态可能改变历史曲线。</li><li>参考含运价为报价加填写的每公斤运费；未税报价仍需另核税费。最低供货价仍需核实品质、起订量和到货条件。</li></ul></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>团队与访问</h2><small>成员角色与访问权限</small></span></summary><div class="settings-body"><div class="settings-row"><span>当前模式</span><strong>${store.cloud?'共享数据库':'正式版'}</strong></div><div class="settings-row"><span>当前角色</span><strong>${({admin:'管理员',editor:'编辑人员',viewer:'只读成员'})[store.role]}</strong></div><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud?'共享数据库':'此设备（未上传）'}</strong></div>${!store.cloud?'<p style="margin-top:12px">换设备或手机查看时，先在这台设备「导出完整备份」，再到另一台「导入备份」；自动同步需连接共享数据库。</p>':''}<div class="heading-actions"><button class="btn" data-action="backup">${icon('down',14)}导出完整备份</button><button class="btn" data-action="import-backup">导入备份</button><input type="file" id="import-backup-file" accept="application/json,.json" hidden>${store.cloud?`${admin()?'<button class="btn" data-action="members">管理成员</button>':''}<button class="btn" data-action="logout">退出登录</button>`:''}</div></div></details><details class="panel fold full"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('check',15)}</span><span class="fold-title"><h2>最近入库</h2><small>点开查看，共 ${recentCount} 条有效报价</small></span></summary><div class="settings-body recent-fold">${recentRows(8)}<p style="margin:14px 0 0"><a href="#overview">去行情总览看全部 →</a></p></div></details></div>`;
+ return `<div class="filter-panel"><div class="filters"><label for="settings-category">核价品类</label><select id="settings-category" aria-label="核价品类" data-filter="leadCategory">${options(categories(),state.leadCategory,'全部品类')}</select>${admin()?'<button class="btn small" data-action="manage-categories">管理品类</button>':''}</div></div><div class="settings-grid"><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>产品库</h2><small>${visibleProducts().length} 个规格</small></span></summary><div class="settings-body">${admin()?`<div class="fold-actions"><button class="text-btn" data-action="add-product">+ 添加产品</button><button class="text-btn" data-action="seed-specs" title="按品类 × 部位补齐白条与各部位规格，已存在的不重复建">补齐标准规格</button></div>`:''}${visibleProducts().map(p=>`<div class="settings-row"><span><span class="category-dot">${esc(p.category)}</span>${esc(p.name)} <small>${esc(p.state)}</small></span><span class="row-right"><small>${esc(p.spec)}</small>${admin()?`<button class="text-btn danger" data-delete-product="${esc(p.id)}" aria-label="删除 ${esc(p.name)}">删除</button>`:''}</span></div>`).join('')}</div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('search',15)}</span><span class="fold-title"><h2>数据来源</h2><small>人工确认后入库</small></span></summary><div class="settings-body"><h3>人工询价</h3><p>电话、微信或线下询价，记录供应商、报价日、有效期及采购条件。编辑人员提交后由管理员确认。</p><h3>引擎采集</h3><p>当前接入四类冻品供货线索（清远鸡、白条鹅、清远麻鸡、鸽子），另有毛鸡毛鸭毛鹅行情表、白条鸡批发市场价、各省生猪出栏日均价与畜牧周报，在来源中心逐条核对后转成报价。行情价与供货价分开处理，不混算。</p><div class="settings-row"><span>公开网页适配器</span><strong>${(store.discovery?.runs||[]).length||7} 个</strong></div><p style="margin-top:12px">另支持 JSON / CSV 授权接口。市场行情、官方监测与供货价分别处理；付费或登录内容仍待单独接入。</p><a href="#settings">前往数据中心 →</a><h3>采集配置</h3><p>在仓库 <code>collector/sources.json</code> 配置接口及字段映射，通过 GitHub Actions 运行。</p></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>统计口径</h2><small>样本 · 周期 · 去重规则</small></span></summary><div class="settings-body"><ul><li>按产品规格、鲜冻状态、含税及运输口径独立统计，统一换算为元 / kg。</li><li>周期内，同供应商、同省、同规格、同口径取最新有效报价，按供应商等权算术平均，同时显示中位价与最低价。</li><li>只纳入已确认、未过期的报价。低于 5 个样本或覆盖少于 3 省，标记“样本较少”。</li><li>全国地区表示采样范围，不代表全国全部市场。品类卡片显示一个明确的代表规格，不把不同产品混成一个均价。</li><li>走势按历史当日有效样本回算；后续补录或更改审核状态可能改变历史曲线。</li><li>参考含运价为报价加填写的每公斤运费；未税报价仍需另核税费。最低供货价仍需核实品质、起订量和到货条件。</li></ul></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>团队与访问</h2><small>成员角色与访问权限</small></span></summary><div class="settings-body"><div class="settings-row"><span>当前模式</span><strong>${store.cloud?'共享数据库':'正式版'}</strong></div><div class="settings-row"><span>当前角色</span><strong>${({admin:'管理员',editor:'编辑人员',viewer:'只读成员'})[store.role]}</strong></div><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud?'共享数据库':'此设备（未上传）'}</strong></div>${!store.cloud?'<p style="margin-top:12px">换设备或手机查看时，先在这台设备「导出完整备份」，再到另一台「导入备份」；自动同步需连接共享数据库。</p>':''}<div class="heading-actions"><button class="btn" data-action="backup">${icon('down',14)}导出完整备份</button><button class="btn" data-action="import-backup">导入备份</button><input type="file" id="import-backup-file" accept="application/json,.json" hidden>${store.cloud?`${admin()?'<button class="btn" data-action="members">管理成员</button>':''}<button class="btn" data-action="logout">退出登录</button>`:''}</div></div></details>${admin()?improveCard():''}<details class="panel fold full"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('check',15)}</span><span class="fold-title"><h2>最近入库</h2><small>点开查看，共 ${recentCount} 条有效报价</small></span></summary><div class="settings-body recent-fold">${recentRows(8)}<p style="margin:14px 0 0"><a href="#overview">去行情总览看全部 →</a></p></div></details></div>`;
 }
 let dialogReturnFocus=null;
 function showDialog(html) {
@@ -591,9 +641,12 @@ let toastTimer;
 function toast(message) {const el=document.querySelector('#toast');el.textContent=message;el.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('visible'),4500);}
 async function execute(fn,button) {
  if(busy)return; busy=true;if(button)button.disabled=true;
- try{await fn();}catch(error){const err=dialog.open?dialog.querySelector('.form-error'):document.querySelector('#access-form .form-error, #login-form .form-error, #settings-unlock-form .form-error');if(err)err.textContent=error.message;else toast(error.message);}finally{busy=false;if(button)button.disabled=false;}
+ try{await fn();}catch(error){const err=dialog.open?dialog.querySelector('.form-error'):document.querySelector('#access-form .form-error, #login-form .form-error, #settings-unlock-form .form-error, #improve-form .form-error');if(err)err.textContent=error.message;else toast(error.message);}finally{busy=false;if(button)button.disabled=false;}
 }
 document.addEventListener('click',event=>{
+ // 改进建议面板打开时，点页面空白处收起；点在面板或悬浮球内部不处理。
+ const notePanel=document.querySelector('[data-note-panel]');
+ if(notePanel&&!notePanel.hidden&&!event.target.closest?.('[data-note-root]'))toggleNotePanel(false);
  const el=event.target.closest('button,a'); if(!el)return;
  if(el.dataset.page) {location.hash=el.dataset.page;return;}
  if(el.dataset.settingsView) {state.pageNumber=1;location.hash=`settings/${el.dataset.settingsView}`;return;}
@@ -662,6 +715,9 @@ document.addEventListener('click',event=>{
  if(el.dataset.review){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.review(el.dataset.id,el.dataset.review);dialog.close();render();toast(el.dataset.review==='approved'?'已确认入库；有效报价将参与均价':el.dataset.review==='pending'?'已退回待确认':'已忽略，报价不参与均价');},el);return;}
  const action=el.dataset.action;
  if(action==='close')dialog.close();
+ if(action==='note-toggle'){toggleNotePanel();return;}
+ if(action==='note-close'){toggleNotePanel(false);return;}
+ if(action==='note-copy'){copyImprovements().catch(error=>toast(error.message));return;}
  if(action==='add')quoteForm();
  if(action==='add-product')productForm();
  // 一键补齐「品类 × 部位」的标准产品线。只新建缺的，已存在同名规格跳过，不覆盖、不删除。
@@ -707,6 +763,13 @@ document.addEventListener('change',event=>{
 });
 let searchTimer;
 document.addEventListener('input',event=>{if(event.target.id==='search'){const value=event.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.search=value;state.pageNumber=1;render();const input=document.querySelector('#search');input.focus();input.setSelectionRange(value.length,value.length);},250);}});
+// 改进建议面板：Ctrl / ⌘ + Enter 直接提交，Esc 收起，省得鼠标在右下角来回跑。
+document.addEventListener('keydown',event=>{
+ const panel=document.querySelector('[data-note-panel]');
+ if(!panel||panel.hidden)return;
+ if(event.key==='Escape'){toggleNotePanel(false);return;}
+ if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();event.target?.closest?.('form')?.requestSubmit?.();}
+});
 document.addEventListener('submit',event=>{
  const form=event.target;event.preventDefault(); const fields=Object.fromEntries(new FormData(form));
  execute(async()=>{
@@ -723,6 +786,17 @@ document.addEventListener('submit',event=>{
    form.reset();
    if(!await settingsAccess.unlock(password)) {form.querySelector('input').focus();throw new Error('密码不正确，请重新输入');}
    render();
+  }
+  if(form.id==='improve-form') {
+   if(!admin())throw new Error('只有管理员可以记录改进建议');
+   const content=String(fields.content||'').trim();
+   if(!content)throw new Error('请先写下要改的内容');
+   const spot=improveTarget();
+   data=await store.addImprovement({...spot,content});
+   form.reset();
+   toggleNotePanel(false);
+   render();
+   toast(`已记入「${spot.module}」，可在数据设置 → 基础设置里复制汇总`);
   }
   if(form.id==='export-form')exportSelected(fields);
   if(form.id==='quote-form') {

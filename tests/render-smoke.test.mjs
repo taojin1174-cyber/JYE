@@ -49,12 +49,12 @@ function stubDom(hash, { unlocked = true, data = snapshot, storage = {}, discove
 const cases = [
   // 2026-11-28 采购比价并入总览：一页里既有筛选行、品类卡片、走势，也有原来的报价表。
   // 参数区默认收起，首屏只有顶栏一行入口；下拉里的「全部品类」要点筛选才出现。
-  ['overview', ['均价走势', '供货报价', '导出数据', '录入报价', '筛选']],
+  ['overview', ['均价走势', '供货报价', '导出数据', '录入报价', '筛选', '记录改进方案']],
   ['compare', ['供货报价', '导出数据']],
   ['review', ['待确认', '刷新记录']],
   ['settings/review', ['待确认', '刷新记录', '数据中心', '基础设置']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
-  ['settings/general', ['管理品类', '导入备份', '此设备（未上传）', '产品库', '最近入库']],
+  ['settings/general', ['管理品类', '导入备份', '此设备（未上传）', '产品库', '改进建议', '最近入库']],
 ];
 
 for (const [hash, markers] of cases) {
@@ -70,21 +70,53 @@ for (const [hash, markers] of cases) {
   });
 }
 
-test('基础设置页：五个面板是可折叠卡片，产品库带删除入口', async () => {
+test('基础设置页：六个面板是可折叠卡片，产品库带删除入口', async () => {
   const app = stubDom('#settings/general');
   await import('../src/app.js?route=settings-fold');
   const html = app.innerHTML;
   const folds = html.match(/<details class="panel fold[ "]/g) || [];
-  assert.equal(folds.length, 5, '产品库/数据来源/统计口径/团队与访问/最近入库都应是折叠卡片');
+  assert.equal(folds.length, 6, '产品库/数据来源/统计口径/团队与访问/改进建议/最近入库都应是折叠卡片');
   assert.ok(!/<section class="panel">/.test(html), '基础设置不应再有不可折叠的面板');
   assert.match(html, /data-delete-product="/, '产品库应提供删除按钮');
   assert.match(html, /data-action="add-product"/, '产品库应保留添加按钮');
   // 收起态是紧凑入口卡：图标块 + 标题 + 一行副标题，副标题不能放在 h2 里（会被窄屏样式隐藏）。
-  assert.equal((html.match(/class="fold-icon"/g) || []).length, 5, '五张卡都应有图标块');
-  assert.equal((html.match(/class="fold-title"/g) || []).length, 5, '五张卡都应有标题容器');
+  assert.equal((html.match(/class="fold-icon"/g) || []).length, 6, '六张卡都应有图标块');
+  assert.equal((html.match(/class="fold-title"/g) || []).length, 6, '六张卡都应有标题容器');
   assert.match(html, /<small>[\d]+ 个规格<\/small>/, '产品库应显示规格数量');
   assert.match(html, /<small>人工确认后入库<\/small>/);
   assert.match(html, /<h2>最近入库<\/h2>/, '最近入库应作为折叠卡收在这里，不再占用总览页');
+});
+
+test('改进建议：管理员两页都有右下角悬浮球，面板写明自动归入的版块', async () => {
+  const app = stubDom('#overview');
+  await import('../src/app.js?route=note-orb');
+  const html = app.innerHTML;
+  assert.match(html, /class="note-orb"/, '管理员应看到右下角悬浮球');
+  assert.match(html, /data-action="note-toggle"[^>]*aria-expanded="false"/, '默认收起，且有展开状态');
+  assert.match(html, /id="improve-form"/, '点开只留一个输入框和提交');
+  // 版块自动识别：总览页记的就归到行情总览，不需要使用者自己选。
+  assert.match(html, /class="note-spot"[^>]*>行情总览/);
+  assert.match(html, /class="shell has-note"/, '页脚要给悬浮球让出位置');
+  assert.doesNotMatch(html, /<select[^>]*improve-form|name="module"/, '不再让使用者手选版块');
+});
+
+test('基础设置：改进建议按版块分组，复制并清空按钮在同一条底部', async () => {
+  const storage = {
+    'hqt-improve-v1': JSON.stringify([
+      { id: 'n1', module: '行情总览', context: '鸡 · 白条鸡', content: '品类卡片字太小', status: 'open', created_at: '2026-11-30T05:18:00.000Z' },
+      { id: 'n2', module: '数据设置 · 基础设置', context: '', content: '产品库删除按钮太靠右', status: 'open', created_at: '2026-11-30T05:20:00.000Z' },
+    ]),
+  };
+  const app = stubDom('#settings/general', { storage });
+  await import('../src/app.js?route=improve-card');
+  const html = app.innerHTML;
+  assert.match(html, /data-improve-card/, '改进建议应是基础设置里的一张折叠卡');
+  assert.match(html, /2 条待处理/);
+  assert.match(html, /<h3>行情总览<small>1 条<\/small><\/h3>/, '按版块分组，抬头就是版块名');
+  assert.match(html, /品类卡片字太小/, '原文照录');
+  assert.match(html, /class="improve-ctx">鸡 · 白条鸡</, '总览记录带上当时的品类与规格');
+  assert.match(html, /11-30 13:18/, '按北京时间显示记录时间');
+  assert.match(html, /data-action="note-copy"/, '复制入口只有一个');
 });
 
 test('数据设置页的导出与录入按钮并入栏目行，不再单独占一行', async () => {

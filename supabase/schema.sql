@@ -178,3 +178,24 @@ insert into public.products(id,category,name,state,spec) values
 -- insert into public.members(id,email,display_name,role)
 -- select id,email,'管理员','admin' from auth.users where email='你的邮箱';
 -- 邀请同事后同样插入 members，role 填 editor 或 viewer。
+
+-- 改进建议（2026-11-30）：管理员随手记的改动点，汇总在「数据设置 · 基础设置」。
+-- 已有项目用 supabase/migrations/20261130_improvements.sql 单独补这一张表即可。
+create table if not exists public.improvements (
+  id text primary key default gen_random_uuid()::text,
+  module text not null check (length(btrim(module)) between 1 and 40),
+  context text not null default '' check (length(context) <= 60),
+  content text not null check (length(btrim(content)) between 1 and 1200),
+  status text not null default 'open' check (status in ('open','archived')),
+  created_by uuid default auth.uid() references auth.users(id),
+  created_at timestamptz not null default now(),
+  archived_at timestamptz
+);
+create index if not exists improvements_open on public.improvements(status, created_at desc);
+alter table public.improvements enable row level security;
+revoke all on public.improvements from anon, authenticated;
+grant select, insert on public.improvements to authenticated;
+grant update(status, archived_at) on public.improvements to authenticated;
+create policy improvements_admin_read on public.improvements for select to authenticated using (public.member_role() = 'admin');
+create policy improvements_admin_add on public.improvements for insert to authenticated with check (public.member_role() = 'admin' and created_by = auth.uid());
+create policy improvements_admin_update on public.improvements for update to authenticated using (public.member_role() = 'admin') with check (public.member_role() = 'admin');

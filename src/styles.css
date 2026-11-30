@@ -287,3 +287,47 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .market-filters .btn,.market-filters .text-btn,.market-filters .search{height:44px;min-height:44px}
   .topbar .account{max-width:96px}
 }
+
+/* 9. 改进建议（仅管理员）：右下角 30px 悬浮球 + 一句话小窗 + 基础设置汇总卡
+   浮在版面上但不参与布局；颜色沿用站点绿，只加一圈缓慢自转的光环，克制不抢眼。 */
+.note-orb{position:fixed;right:18px;bottom:18px;z-index:12;display:flex;align-items:flex-end}
+.note-btn{position:relative;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50%;border:1px solid #2f6b53;background:radial-gradient(circle at 32% 28%,#2d6f56,#0f3226 78%);color:#9fe0c2;box-shadow:0 4px 12px rgba(24,60,42,.22),0 0 10px rgba(47,139,102,.18),inset 0 1px 1px rgba(255,255,255,.22);transition:transform .16s ease,box-shadow .16s ease}
+.note-btn:hover{transform:translateY(-1px)}
+.note-btn:hover,.note-btn:focus-visible{box-shadow:0 6px 16px rgba(24,60,42,.28),0 0 14px rgba(72,209,155,.42),inset 0 1px 1px rgba(255,255,255,.24)}
+.note-btn svg{filter:drop-shadow(0 0 4px rgba(63,207,152,.65))}
+.note-ring{position:absolute;inset:-3px;border-radius:50%;border:1px solid transparent;border-top-color:#48d19b;opacity:.7;animation:noteSpin 7s linear infinite;pointer-events:none}
+.note-btn::after{position:absolute;inset:0;border-radius:50%;content:"";animation:notePulse 3.6s ease-out infinite;pointer-events:none}
+@keyframes noteSpin{to{transform:rotate(360deg)}}
+@keyframes notePulse{0%{box-shadow:0 0 0 0 rgba(72,209,155,.3)}70%{box-shadow:0 0 0 8px rgba(72,209,155,0)}100%{box-shadow:0 0 0 0 rgba(72,209,155,0)}}
+.note-panel{position:absolute;right:0;bottom:40px;width:300px;background:#fff;border:1px solid #d7e4dc;border-radius:10px;padding:12px 13px;box-shadow:0 18px 46px rgba(24,60,42,.18)}
+.note-panel[hidden]{display:none}
+.note-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+.note-spot{max-width:232px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#3c6b54;background:#eef6f1;border:1px solid #dfece5;border-radius:999px;padding:3px 9px}
+.note-close{display:grid;place-items:center;padding:3px;color:#93a29a;border-radius:5px}
+.note-close:hover{color:#3c5148;background:#f2f6f3}
+#improve-form textarea{width:100%;min-height:76px;resize:vertical;font-size:12px;line-height:1.65;padding:8px 10px;border-radius:7px}
+#improve-form .form-error{margin:6px 0 0;font-size:11px}
+#improve-form .form-error:empty{display:none}
+.note-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px}
+.note-hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#93a29a}
+.shell.has-note .footer{padding-right:40px}
+
+/* 汇总卡：按版块分组，组内一条一行，右侧时间次要放置 */
+.improve-group{margin-bottom:14px}
+.improve-group:last-child{margin-bottom:0}
+.improve-group h3{margin:0 0 4px;font-size:12px;font-weight:600;color:#3c6b54}
+.improve-group h3 small{margin-left:6px;font-weight:400;font-size:10px;color:var(--muted)}
+.improve-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:1.7}
+.improve-row:last-child{border-bottom:0}
+.improve-row>span{min-width:0;overflow-wrap:anywhere}
+.improve-row>small{flex-shrink:0;white-space:nowrap;font-size:10px;color:var(--muted)}
+.improve-ctx{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:4px;background:#f2f6f3;color:#7b8b82;font-size:10px}
+.improve-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.improve-foot .subtle{margin:0}
+@media(max-width:760px){
+  .note-orb{right:14px;bottom:14px}
+  .note-btn{width:32px;height:32px}
+  .note-panel{width:min(300px,calc(100vw - 28px));bottom:42px}
+  .shell.has-note .footer{padding-right:0}
+}
+@media(prefers-reduced-motion:reduce){.note-ring{animation:none;opacity:.45}.note-btn::after{animation:none}}

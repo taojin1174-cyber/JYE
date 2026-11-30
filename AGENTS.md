@@ -18,7 +18,7 @@
 | 采集 | GitHub Actions 定时跑 `scripts/discovery.mjs`，写回 Supabase |
 | 运行时 | Node **≥ 22**（`package.json` 已声明 `engines`） |
 | 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`，8 张表 |
-| 测试基线 | **162 项**，`npm test` 必须 `# pass 162 / # fail 0` |
+| 测试基线 | **171 项**，`npm test` 必须 `# pass 171 / # fail 0` |
 | 站点密码 | 明文不存在任何文件里，只有 PBKDF2 校验值在 `src/access-lock.js`、`src/settings-lock.js` |
 
 ⚠️ **本仓库是公开仓库**。任何密钥、客户信息、供应商联系方式都不得写进任何被 git 跟踪的文件。
@@ -32,7 +32,7 @@ cd <仓库目录>
 npm run check                 # 自检：Node 版本 / 依赖 / .env / 落后远程 / 未提交改动
 git pull --rebase origin main # 先拉，确保和线上一致
 npm ci                        # 首次或依赖变动时
-npm test                      # 基线：162 项全过
+npm test                      # 基线：171 项全过
 ```
 
 `npm run check` 换电脑时尤其重要：它会直接告出「落后远程几个提交」「有未提交文件」「缺 .env 哪个键」，比人工 `git status` 更不容易漏。网络差时用 `npm run check -- --no-fetch`。
@@ -50,6 +50,7 @@ npm test                      # 基线：162 项全过
 | 数据读写、登录、Supabase 交互 | `src/store.js` |
 | **价格折算、均价口径、有效期判断** | `src/core.js`（改动前务必读第 4 节） |
 | 线索一键入库的字段组装 | `src/lead-quick.js` |
+| 改进建议（右下角悬浮球 / 基础设置汇总卡） | `src/improve-note.js`（版块识别与汇总文字）+ `src/app.js` |
 | 全站访问门 / 数据设置门 | `src/access-lock.js`、`src/settings-lock.js` |
 | 采集哪些站、怎么解析 | `collector/web-sources.json` + `scripts/discovery.mjs` |
 | 数据库地址与**公开**密钥 | `config.js` |
@@ -57,6 +58,9 @@ npm test                      # 基线：162 项全过
 | 定时采集 | `.github/workflows/discover.yml` |
 | 构建与发布自检 | `scripts/build.mjs` |
 | 测试 | `tests/*.test.mjs` |
+
+> **改进建议（2026-11-30）**：管理员在页面右下角随手记，汇总在「数据设置 · 基础设置」一张折叠卡里，复制后归档（`status='archived'`，不真删）。
+> 需要 Supabase 表 `public.improvements`，见 `supabase/migrations/20261130_improvements.sql`；**没建表也不会报错**，前端自动落到本机 `hqt-improve-v1` 并在卡片上注明「只保存在这台设备」。
 
 ---
 
@@ -102,7 +106,7 @@ npm test                      # 基线：162 项全过
 ## 6. 改完必须做的四步
 
 ```bash
-npm test          # 必须 162 项全过
+npm test          # 必须 171 项全过
 npm run build     # 全量重建 dist/，自带 scanLeak 自检（查有没有把来源名/网址漏进前端）
 git add -A
 git commit -m "一句话说清改了什么"

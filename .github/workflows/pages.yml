@@ -31,7 +31,13 @@ jobs:
           path: dist
       # 实测两次出现「产物已上传成功，但 Publish 立刻查不到 github-pages」，
       # 补一个短暂等待，避开产物列表的最终一致性延迟。
-      - run: sleep 5
+      # 2026-11-30：5 秒仍不够，Publish 再次失败；等待放宽到 15 秒，失败时重试一次。
+      - run: sleep 15
       - name: Publish
         id: deploy
         uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Publish 重试
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: false

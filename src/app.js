@@ -103,12 +103,14 @@ function header() {
  // 因此三个操作按钮上移到顶栏，与页签并排；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
  return `<header class="topbar"><a href="#overview" class="brand" aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','数据设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav>${state.page==='overview'?overviewActions():''}</div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><button class="account" data-action="account" aria-label="账户信息：${esc(who)}">${esc(who)}</button></div></header>`;
 }
-// 总览页的三个操作。放在顶栏、紧跟两个页签，凑成用户要的「一行五个」。
+// 总览页只留「筛选」。
+// 2026-11-30 需求：录入报价 / 导出数据 属于维护动作，挪进「数据设置」页（那里已有同款按钮），
+// 总览顶栏回到「两个页签 + 筛选」，看行情时不被录入类按钮分散注意力。
 // 筛选按钮收起时把当前条件写进 title，否则收起后完全看不到自己筛了什么。
 function overviewActions() {
  const open = state.filtersOpen;
  const count = activeFilterCount();
- return `<div class="top-actions-main">${pageActionButtons()}<button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${open}" aria-controls="market-filters" title="${open ? '收起参数' : `当前条件：${filterSummary()} · 点击展开参数`}">${icon('filter',14)}<span class="filter-label">筛选</span>${count?`<span class="filter-count" title="已选 ${count} 项条件">${count}</span>`:''}<span class="filter-caret">${icon('chevron',12)}</span></button></div>`;
+ return `<div class="top-actions-main"><button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${open}" aria-controls="market-filters" title="${open ? '收起参数' : `当前条件：${filterSummary()} · 点击展开参数`}">${icon('filter',14)}<span class="filter-label">筛选</span>${count?`<span class="filter-count" title="已选 ${count} 项条件">${count}</span>`:''}<span class="filter-caret">${icon('chevron',12)}</span></button></div>`;
 }
 function render() {
  if(!['overview','settings'].includes(state.page)) state.page='overview';
@@ -196,12 +198,6 @@ async function downloadImprovements(){
  const card = document.querySelector('[data-improve-card]');
  if(card) card.open = true;
  toast(`已下载 ${rows.length} 条，待处理已清空（可在「已处理」里回看）`);
-}
-// 常用主操作放在组首（BY-Skill 2.2）：录入在前，导出作为辅助操作在后。
-// 文字各包一层 span（add-label / export-label）：手机底栏把这两个入口都搬到底部后，宽度不够时按断点收成图标，
-// 图标仍有 aria-label，功能不丢（2026-11-30 需求 07）。
-function pageActionButtons() {
- return `${canWrite()?`<button class="btn primary" data-action="add" aria-label="录入报价">${icon('plus',14)}<span class="add-label">录入报价</span></button>`:''}<button class="btn" data-action="export" aria-label="导出数据">${icon('down',14)}<span class="export-label">导出数据</span></button>`;
 }
 function deltaFor(id) {
  const now=stats(id).average; const before=summarize(latestQuotes(data.quotes,queryOptions(id,{day:shiftDay(dayString(),-1)}))).average;

@@ -49,8 +49,9 @@ function stubDom(hash, { unlocked = true, data = snapshot, storage = {}, discove
 const cases = [
   // 2026-11-28 采购比价并入总览：一页里既有筛选行、品类卡片、走势，也有原来的报价表。
   // 参数区默认收起，首屏只有顶栏一行入口；下拉里的「全部品类」要点筛选才出现。
-  ['overview', ['均价走势', '供货报价', '导出数据', '录入报价', '筛选', '记录改进方案']],
-  ['compare', ['供货报价', '导出数据']],
+  // 2026-11-30 需求：录入报价 / 导出数据挪进「数据设置」，总览顶栏只留两个页签 + 筛选。
+  ['overview', ['均价走势', '供货报价', '筛选', '记录改进方案']],
+  ['compare', ['供货报价']],
   ['review', ['待确认', '刷新记录']],
   ['settings/review', ['待确认', '刷新记录', '数据中心', '基础设置']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
@@ -414,22 +415,20 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
   assert.ok(chartAt > cardsAt, '走势排在卡片之后');
   assert.ok(tableAt > chartAt, '报价表排在走势之后');
 
-  // 2026-11-29 定版二：五个入口（行情总览 / 数据设置 / 录入报价 / 导出数据 / 筛选）必须同处一条顶栏。
-  // 之前页签在顶栏、三个按钮在下方白卡里，视觉上分成两行，用户两次提到这一点。
+  // 2026-11-30 需求：总览顶栏只留「行情总览 / 数据设置 + 筛选」，录入与导出搬进数据设置，
+  // 避免看行情时被维护动作分散注意力（原来一行五个入口，手机上尤其挤）。
   assert.match(html, /aria-controls="market-filters"/, '筛选按钮应声明它控制的参数区');
   assert.match(html, /data-action="toggle-filters"[^>]*aria-expanded="false"/, '首屏参数收起');
   assert.doesNotMatch(html, /class="market-toolbar open"/, '收起时不应留一块空的参数区');
   const header = html.slice(0, html.indexOf('</header>'));
-  assert.match(header, /<div class="topbar-center">/, '页签与操作按钮应在同一条顶栏带子里');
+  assert.match(header, /<div class="topbar-center">/, '页签与筛选按钮应在同一条顶栏带子里');
   const navAt = header.indexOf('data-page="overview"');
   const settingsAt = header.indexOf('data-page="settings"');
-  const exportAt = header.indexOf('data-action="export"');
   const toggleAt = header.indexOf('data-action="toggle-filters"');
   assert.ok(navAt >= 0 && settingsAt > navAt, '两个页签依次排列');
-  assert.ok(exportAt > settingsAt, '导出数据紧跟页签之后，同一条带子');
-  assert.ok(toggleAt > exportAt, '筛选按钮排在最右');
-  assert.ok(header.indexOf('data-action="add"') < 0 || header.indexOf('data-action="add"') > settingsAt,
-    '录入报价排在上海页签之后，不与页签混排');
+  assert.ok(toggleAt > settingsAt, '筛选按钮排页签右侧');
+  assert.doesNotMatch(header, /data-action="add"/, '录入报价不再留在总览顶栏');
+  assert.doesNotMatch(header, /data-action="export"/, '导出数据不再留在总览顶栏');
   assert.doesNotMatch(html.slice(html.indexOf('</header>'), cardsAt), /data-action="toggle-filters"/,
     '筛选按钮不应再出现在下方卡片里');
 

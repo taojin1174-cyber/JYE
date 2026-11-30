@@ -47,9 +47,9 @@ test('汇总文字：抬头就是版块 / 位置，逐条带上下文与时间',
     { module: '数据设置 · 基础设置', context: '', content: '产品库删除按钮太靠右', created_at: '2026-11-30T05:20:00.000Z' },
   ];
   const text = improvementText(rows, new Date('2026-11-30T05:20:00.000Z'));
-  assert.match(text, /^肉价通 · 改进清单 \| 11-30 13:20\n站点：行情跳动（bbroot01\.bbroot\.com）/);
-  assert.match(text, /01 位置：行情总览 › 鸡 · 白条鸡\n内容：品类卡片价格字号偏小\n时间：11-30 13:18/);
-  assert.match(text, /02 位置：数据设置 · 基础设置\n内容：产品库删除按钮太靠右\n时间：11-30 13:20/);
+  assert.match(text, /^肉价通 · 改进清单 \| 11-30 13:20 · 共 2 条\n站点：行情跳动（bbroot01\.bbroot\.com）/);
+  assert.match(text, /1130-01 位置：行情总览 › 鸡 · 白条鸡\n内容：品类卡片价格字号偏小\n时间：11-30 13:18/);
+  assert.match(text, /1130-02 位置：数据设置 · 基础设置\n内容：产品库删除按钮太靠右\n时间：11-30 13:20/);
   // 没有记录时不产出半截文字，避免把空清单粘出去。
   assert.equal(improvementText([]), '');
 });
@@ -61,6 +61,18 @@ test('汇总文字：同版块多条按 1/2/3 编号，不重复抬头', () => {
   ];
   const text = improvementText(rows, new Date('2026-11-30T00:20:00.000Z'));
   assert.equal((text.match(/位置：行情总览/g) || []).length, 2);
-  assert.match(text, /01 位置：行情总览\n内容：A\n时间：11-30 08:00/);
-  assert.match(text, /02 位置：行情总览\n内容：B\n时间：11-30 08:10/);
+  assert.match(text, /1130-01 位置：行情总览\n内容：A\n时间：11-30 08:00/);
+  assert.match(text, /1130-02 位置：行情总览\n内容：B\n时间：11-30 08:10/);
+});
+
+test('编号带记录日期：跨天的条目不会都从 01 重排', () => {
+  // 用户按编号说「改第几条」，编号重复就会指错条；跨天必须能区分开。
+  const rows = [
+    { module: '行情总览', content: '前天记的', created_at: '2026-11-28T02:00:00.000Z' },
+    { module: '行情总览', content: '今天记的', created_at: '2026-11-30T02:00:00.000Z' },
+  ];
+  const text = improvementText(rows, new Date('2026-11-30T02:30:00.000Z'));
+  assert.match(text, /1128-01 位置：行情总览/);
+  assert.match(text, /1130-02 位置：行情总览/);
+  assert.match(text, /共 2 条/);
 });

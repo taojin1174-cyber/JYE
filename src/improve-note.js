@@ -39,19 +39,25 @@ export function groupImprovements(rows = []) {
  }));
 }
 
-// 复制出来的文字给 AI 直接读：每条三行——编号 / 位置 / 内容 + 时间。
-// 编号便于用户说「改第 2 条」；「位置：」让 AI 一眼定位到版块与当前卡片；
-// 内容独占一行，不会被括号里的上下文挤断。抬头带站点，避免和别的项目混。
+// 复制出来的文字给 AI 直接读：抬头一行汇总，每条三行——编号 / 位置 / 内容 + 时间。
+// 编号带记录日期（MMDD-NN）：之前只写 01/02，每次复制都从 01 重排，隔天或隔批就对不上号
+// （2026-11-30 用户说「接着 06」，清单里根本没有 06，就是重排造成的歧义）。
+// 抬头带条数，一眼知道这次给出去几条；带站点，避免和别的项目混。
 export function improvementText(rows = [], now = new Date()) {
  const groups = groupImprovements(rows);
  if (!groups.length) return '';
- const head = `肉价通 · 改进清单 | ${improveTime(now)}\n站点：行情跳动（bbroot01.bbroot.com）`;
+ const copyAt = improveTime(now);
+ const copyDay = copyAt ? copyAt.slice(0, 2) + copyAt.slice(3, 5) : '';
  let n = 0;
  const body = groups.map(group => group.items.map(row => {
   n += 1;
   const where = [group.module, String(row.context || '').trim()].filter(Boolean).join(' › ');
   const time = improveTime(row.created_at);
-  return `${String(n).padStart(2, '0')} 位置：${where}\n内容：${String(row.content || '').trim()}${time ? `\n时间：${time}` : ''}`;
+  // 记录时间坏掉时退回复制当天，宁可日期不准也不能丢掉编号。
+  const day = time ? time.slice(0, 2) + time.slice(3, 5) : copyDay;
+  const no = day ? `${day}-${String(n).padStart(2, '0')}` : String(n).padStart(2, '0');
+  return `${no} 位置：${where}\n内容：${String(row.content || '').trim()}${time ? `\n时间：${time}` : ''}`;
  }).join('\n\n')).join('\n\n');
+ const head = `肉价通 · 改进清单 | ${copyAt} · 共 ${n} 条\n站点：行情跳动（bbroot01.bbroot.com）`;
  return `${head}\n\n${body}`;
 }

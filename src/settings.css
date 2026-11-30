@@ -24,8 +24,10 @@
 @media (max-width: 760px) {
   .settings-unlock { margin: 28px auto 50px; padding: 23px; }
   .settings-tabs { margin-bottom: 14px; gap: 8px; }
-  .tabs-actions { flex: 1; justify-content: flex-end; }
-  .settings-tabs .export-label { display: none; }
+  /* 2026-11-30 需求：录入/导出搬进数据设置后，窄屏这排会折成两行（页签一行、按钮一行）。
+     折行后右侧宽度足够，导出按钮不再退成纯图标——只有一个小箭头认不出是导出。 */
+  .tabs-actions { flex: 1 0 100%; justify-content: flex-end; }
+  .settings-tabs .export-label { display: inline; }
 }
 
 /* settings 栏目行压缩：tabs-actions 与分段标签同排 */

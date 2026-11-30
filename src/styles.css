@@ -288,28 +288,45 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .topbar .account{max-width:96px}
 }
 
-/* 9. 改进建议（仅管理员）：右下角 30px 悬浮球 + 一句话小窗 + 基础设置汇总卡
-   浮在版面上但不参与布局；颜色沿用站点绿，只加一圈缓慢自转的光环，克制不抢眼。 */
-.note-orb{position:fixed;right:18px;bottom:18px;z-index:12;display:flex;align-items:flex-end}
-.note-btn{position:relative;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50%;border:1px solid #2f6b53;background:radial-gradient(circle at 32% 28%,#2d6f56,#0f3226 78%);color:#9fe0c2;box-shadow:0 4px 12px rgba(24,60,42,.22),0 0 10px rgba(47,139,102,.18),inset 0 1px 1px rgba(255,255,255,.22);transition:transform .16s ease,box-shadow .16s ease}
-.note-btn:hover{transform:translateY(-1px)}
-.note-btn:hover,.note-btn:focus-visible{box-shadow:0 6px 16px rgba(24,60,42,.28),0 0 14px rgba(72,209,155,.42),inset 0 1px 1px rgba(255,255,255,.24)}
-.note-btn svg{filter:drop-shadow(0 0 4px rgba(63,207,152,.65))}
-.note-ring{position:absolute;inset:-3px;border-radius:50%;border:1px solid transparent;border-top-color:#48d19b;opacity:.7;animation:noteSpin 7s linear infinite;pointer-events:none}
-.note-btn::after{position:absolute;inset:0;border-radius:50%;content:"";animation:notePulse 3.6s ease-out infinite;pointer-events:none}
+/* 9. 改进建议（仅管理员）：右下角悬浮球，参照「28px 极简微光版」设计稿
+   深色半透明毛玻璃面板 + 青绿霓虹微光；浮动不参与布局，克制不抢眼。 */
+:root{
+  --note-bg:rgba(14,30,26,.94);
+  --note-border:rgba(52,211,153,.42);
+  --note-glow:rgba(45,212,191,.28);
+  --note-accent:#34d399;
+  --note-text:#ecfdf5;
+  --note-muted:#94a3b8;
+}
+.note-orb{position:fixed;right:18px;bottom:18px;z-index:9999;display:flex;align-items:flex-end;font-family:"Inter","PingFang SC","Noto Sans SC",system-ui,sans-serif}
+.note-btn{position:relative;display:grid;place-items:center;width:28px;height:28px;padding:0;border-radius:50%;border:1px solid var(--note-border);background:radial-gradient(circle at 30% 30%,#1c4238,#091512 78%);color:var(--note-accent);box-shadow:0 3px 10px rgba(0,0,0,.22),0 0 8px var(--note-glow),inset 0 1px 1px rgba(255,255,255,.18);transition:transform .18s ease,box-shadow .18s ease;outline:none;cursor:pointer}
+.note-btn:hover,.note-btn:focus-visible{transform:translateY(-1px) scale(1.08);box-shadow:0 6px 14px rgba(0,0,0,.28),0 0 14px rgba(52,211,153,.48)}
+.note-btn svg{filter:drop-shadow(0 0 3px rgba(52,211,153,.7));animation:notePulse 2.8s ease-in-out infinite}
+.note-ring{position:absolute;inset:-3px;border-radius:50%;border:1px solid transparent;border-top-color:var(--note-accent);animation:noteSpin 5s linear infinite;pointer-events:none}
+/* hover 提示贴在球左侧，纯 CSS 不占 DOM */
+.note-btn::before{content:attr(title);position:absolute;right:36px;top:50%;transform:translateY(-50%) translateX(4px);background:var(--note-bg);color:var(--note-text);border:1px solid var(--note-border);padding:3px 8px;border-radius:999px;font-size:11px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease}
+.note-btn:hover::before,.note-btn:focus-visible::before{opacity:1;transform:translateY(-50%) translateX(0)}
 @keyframes noteSpin{to{transform:rotate(360deg)}}
-@keyframes notePulse{0%{box-shadow:0 0 0 0 rgba(72,209,155,.3)}70%{box-shadow:0 0 0 8px rgba(72,209,155,0)}100%{box-shadow:0 0 0 0 rgba(72,209,155,0)}}
-.note-panel{position:absolute;right:0;bottom:40px;width:300px;background:#fff;border:1px solid #d7e4dc;border-radius:10px;padding:12px 13px;box-shadow:0 18px 46px rgba(24,60,42,.18)}
-.note-panel[hidden]{display:none}
-.note-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
-.note-spot{max-width:232px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#3c6b54;background:#eef6f1;border:1px solid #dfece5;border-radius:999px;padding:3px 9px}
-.note-close{display:grid;place-items:center;padding:3px;color:#93a29a;border-radius:5px}
-.note-close:hover{color:#3c5148;background:#f2f6f3}
-#improve-form textarea{width:100%;min-height:76px;resize:vertical;font-size:12px;line-height:1.65;padding:8px 10px;border-radius:7px}
-#improve-form .form-error{margin:6px 0 0;font-size:11px}
+@keyframes notePulse{0%,100%{opacity:.85;transform:scale(.95)}50%{opacity:1;transform:scale(1.06)}}
+.note-panel{position:absolute;right:0;bottom:38px;width:312px;background:var(--note-bg);border:1px solid var(--note-border);border-radius:12px;padding:14px;color:var(--note-text);box-shadow:0 16px 36px rgba(0,0,0,.35),0 0 18px rgba(45,212,191,.14);backdrop-filter:blur(12px);transform-origin:bottom right;transition:opacity .18s ease,transform .18s ease}
+.note-panel[hidden]{display:block;opacity:0;transform:scale(.92) translateY(6px);pointer-events:none}
+.note-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:13px;font-weight:600}
+.note-head::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--note-accent);box-shadow:0 0 6px var(--note-accent);margin-right:2px;flex-shrink:0}
+.note-head>span:first-of-type{flex:1}
+.note-spot{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:400;color:var(--note-muted);background:rgba(255,255,255,.05);border:1px solid rgba(52,211,153,.22);border-radius:8px;padding:5px 9px}
+.note-close{padding:2px 6px;color:var(--note-muted);border-radius:6px;font-size:14px}
+.note-close:hover{color:var(--note-text);background:rgba(255,255,255,.08)}
+#improve-form textarea{width:100%;box-sizing:border-box;min-height:84px;resize:vertical;font-size:13px;line-height:1.45;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(6,15,12,.65);color:var(--note-text);outline:none}
+#improve-form textarea:focus{border-color:var(--note-accent)}
+#improve-form textarea::placeholder{color:var(--note-muted)}
+#improve-form .form-error{margin:6px 0 0;font-size:11px;color:#fca5a5}
 #improve-form .form-error:empty{display:none}
-.note-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px}
-.note-hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#93a29a}
+.note-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.note-hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--note-muted)}
+.note-actions{display:flex;gap:6px;flex-shrink:0}
+.note-actions .btn{height:30px;padding:0 12px;border-radius:7px;font-size:12px;font-weight:700;border:none}
+.note-actions .btn:not(.primary){background:rgba(6,15,12,.65);color:var(--note-accent);border:1px solid rgba(52,211,153,.3)}
+.note-actions .btn.primary{background:linear-gradient(135deg,#2dd4bf,#10b981);color:#052018}
 .shell.has-note .footer{padding-right:40px}
 
 /* 汇总卡：按版块分组，组内一条一行，右侧时间次要放置 */
@@ -327,10 +344,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:760px){
   .note-orb{right:14px;bottom:14px}
   .note-btn{width:32px;height:32px}
-  .note-panel{width:min(300px,calc(100vw - 28px));bottom:42px}
+  .note-panel{width:min(312px,calc(100vw - 28px));bottom:42px}
   .shell.has-note .footer{padding-right:0}
 }
-@media(prefers-reduced-motion:reduce){.note-ring{animation:none;opacity:.45}.note-btn::after{animation:none}}
+@media(prefers-reduced-motion:reduce){.note-ring{animation:none;opacity:.45}.note-btn svg{animation:none}.note-btn::before{display:none}}
 
 /* 改进建议卡：待处理 / 已处理 两个视图；两个「取走」动作并排，窄屏可换行。 */
 .improve-tabs{display:flex;gap:3px;margin:0 0 10px;padding:3px;border-radius:8px;background:#f2f6f3;width:fit-content}

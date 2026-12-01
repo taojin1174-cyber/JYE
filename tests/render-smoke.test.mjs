@@ -57,8 +57,6 @@ const cases = [
   // 2026-11-30 需求：录入报价 / 导出数据挪进「系统设置」，总览顶栏只留两个页签 + 筛选。
   ['overview', ['均价走势', '供货报价', '筛选', '记录改进方案']],
   ['compare', ['供货报价']],
-  ['review', ['待确认', '刷新记录']],
-  ['settings/review', ['待确认', '刷新记录', '数据中心', '基础设置']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
   // 2026-12-01 风格调改：基础设置顶部一张卡，两个风格点哪个全站切哪个。
   ['settings/general', ['管理品类', '导入备份', '此设备（未上传）', '产品库', '改进建议', '最近入库', '风格调改', 'APPLE 风']],
@@ -212,11 +210,11 @@ test('系统设置页的导出与录入按钮并入栏目行，不再单独占�
   assert.doesNotMatch(html, /class="page-actions/, '不应再输出独立的操作行');
   const start = html.indexOf('<div class="settings-tabs">');
   assert.ok(start >= 0, '缺少栏目行');
-  // 栏目行现在有三个视图（数据中心 / 报价审核 / 基础设置），窗口相应放宽。
+  // 栏目行现在只有两个视图（数据中心 / 基础设置）：报价审核已由系统核价取代。
   const bar = html.slice(start, start + 1600);
   assert.match(bar, /data-settings-view="general"/, '栏目行应含基础设置');
   assert.match(bar, /data-settings-view="sources"/, '栏目行应含数据中心');
-  assert.match(bar, /data-settings-view="review"/, '栏目行应含报价审核');
+  assert.doesNotMatch(bar, /data-settings-view="review"/, '报价审核栏目已下线');
   assert.match(bar, /data-action="export"/, '导出按钮应在栏目行内');
   assert.match(bar, /data-action="add"/, '录入按钮应在栏目行内');
   assert.doesNotMatch(bar, /data-action="lock-settings"/, '锁定按钮已去掉，栏目行只留导出与录入');
@@ -357,7 +355,7 @@ test('行情总览不展示猪卡片，默认只放鹅鸡鸭三张卡', async ()
   const settings = stubDom('#settings');
   await import('../src/app.js?route=lead-use-filter');
   assert.match(settings.innerHTML, /data-filter="leadUse"/);
-  assert.match(settings.innerHTML, /可核实入库/);
+  assert.match(settings.innerHTML, /可自动入库/);
   assert.match(settings.innerHTML, /仅作参考/);
 });
 
@@ -792,12 +790,12 @@ test('线索可按来源筛选，肉交所的多个子源合并成一条', async
 });
 
 // 2026-11-28 用户要求：打开「自动采集线索」默认就看能核价的那批，不用每次先切一次筛选。
-test('数据中心默认只列「可核实入库」的线索，行情与资讯需手动切回', async () => {
+test('数据中心默认只列「可自动入库」的线索，行情与资讯需手动切回', async () => {
   const app = stubDom('#settings');
   await import('../src/app.js?route=lead-use-default');
   const rows = () => app.innerHTML.slice(app.innerHTML.indexOf('<tbody>') + 7, app.innerHTML.indexOf('</tbody>'));
 
-  assert.match(app.innerHTML, /<option value="convertible" selected>可核实入库/, '处理方式下拉应默认选中「可核实入库」');
+  assert.match(app.innerHTML, /<option value="convertible" selected>可自动入库/, '处理方式下拉应默认选中「可核实入库」');
   assert.match(rows(), /白条鹅（净膛）/, '供货线索应照常列出');
   assert.doesNotMatch(rows(), /全国肉鸡/, '默认不列行情均价');
   assert.doesNotMatch(rows(), /畜产品价格监测周报/, '默认不列行业资讯');
@@ -817,7 +815,7 @@ test('默认筛选下空表时给出改回「全部处理方式」的提示，�
   const discovery = { fetched_at: '2026-11-27T00:00:00Z', runs: [], items: [{ ...base, id: 'm1', source_id: 'roujiaosuo', source_name: '肉交所', title: '全国毛鸡参考价' }] };
   const app = stubDom('#settings', { discovery });
   await import('../src/app.js?route=lead-use-empty');
-  assert.match(app.innerHTML, /当前只看「可核实入库」/, '空表时应告诉用户可以改回全部处理方式');
+  assert.match(app.innerHTML, /当前只看「可自动入库」/, '空表时应告诉用户可以改回全部处理方式');
 });
 
 // 2026-11-28 用户给的样例：「白条鸭冻品 / 一级白条鸭 / 山东 · 聊城市 / 4.20 元/kg」就可以了。
@@ -869,9 +867,9 @@ test('报价详情报价里写明系统入库还是人工入库', async () => {
   await import('../src/app.js?route=quote-origin');
   const dlg = globalThis.document.querySelector('#dialog');
   app.__click({ detail: 'q-sys' });
-  assert.match(dlg.innerHTML, /系统自动入库（白条品类/, '系统写入的报价要标出来，并说明白条与默认有效期');
+  assert.match(dlg.innerHTML, /系统自动核价入库/, '系统写入的报价要标出来，并说明系统核价与默认有效期');
   app.__click({ detail: 'q-man' });
-  assert.match(dlg.innerHTML, /人工确认入库/, '人工核实过的报价不应被标成系统入库');
+  assert.match(dlg.innerHTML, /人工录入 · 系统核价通过/, '人工录入的报价应标明经系统核价通过');
 });
 
 test('产品规格下拉按部位分组，选定品类后默认落在白条', async () => {
@@ -937,7 +935,7 @@ test('1202-03/04 系统设置：顶栏带数据库更新时间，账户并入基
   const app = stubDom('#settings', { discovery: snapshot });
   await import('../src/app.js?route=1202-db-stamp');
   assert.match(app.innerHTML, /class="db-stamp"[^>]*>数据更新 2026-11-11 09:00</, '应显示年月日时分（北京时间）');
-  assert.equal((app.innerHTML.match(/data-settings-view="/g) || []).length, 3, '栏目应收回到三个');
+  assert.equal((app.innerHTML.match(/data-settings-view="/g) || []).length, 2, '栏目应收回到两个：数据中心 / 基础设置');
   assert.doesNotMatch(app.innerHTML, /data-settings-view="account"/, '账户不再单独占栏目');
 
   // 旧链接仍可用：落到基础设置，并把账户卡展开滚到视野内。
@@ -955,4 +953,80 @@ test('数据中心带价格口径体检卡，说明只改展示不改库', async
   assert.match(html, /<h2>价格口径体检<\/h2>/);
   assert.match(html, /数据库里的原始记录不动/, '必须写明不改库，避免误解为批量改价');
   assert.match(html, /class="panel fold unit-audit"/, '与其他折叠卡同一形态，默认收起');
+});
+
+// 2026-12-02（1202-07）：用户选「全部产品规格」后不能再被自动改回白条。
+// 过去 applyDefaultProduct 每次渲染都执行，选了「全部」下一次渲染就跳回白条，
+// 表现就是「选云南后，后面的全部没法选择」——看不到该地区全部规格的价格。
+test('1202-07 手动选「全部产品规格」后保持住，不再被强制改回白条', async () => {
+  const storage = { [DATA_KEY]: JSON.stringify({
+    products: [
+      { id: 'c-white', category: '鸡', name: '白条鸡', state: '冻品', spec: '白条整只' },
+      { id: 'c-leg', category: '鸡', name: '鸡腿', state: '冻品', spec: '腿' },
+    ],
+    quotes: [],
+  }) };
+  const app = stubDom('#overview', { storage });
+  await import('../src/app.js?route=1202-07-all-specs');
+  app.__click({ action: 'toggle-filters' });
+  app.__change({ filter: 'category' }, '鸡');
+  assert.match(app.innerHTML, /<option value="c-white" selected>/, '切品类时仍默认落在白条');
+
+  app.__change({ filter: 'product' }, '');
+  assert.match(app.innerHTML, /<option value="" selected>全部产品规格<\/option>/, '选「全部」后应保持，才能看该地区全部规格');
+});
+
+// 2026-12-02（1202-06）：报价详情给管理员一个删除入口，核对有问题可自己删。
+test('1202-06 报价详情提供删除入口，并说明到期自动下架', async () => {
+  const today = dayString();
+  const storage = { [DATA_KEY]: JSON.stringify({
+    products: [{ id: 'p-duck', category: '鸭', name: '白条鸭', state: '冻品', spec: '一级' }],
+    quotes: [{ id: 'q-del', product_id: 'p-duck', supplier: '王老板', province: '山东', city: '聊城', price: 4.2, basis: 'factory', source: 'manual', status: 'approved', quoted_on: today, valid_until: addMonths(today, 1), notes: '', created_at: new Date().toISOString() }],
+    leads: [],
+  }) };
+  const app = stubDom('#overview', { storage });
+  await import('../src/app.js?route=1202-06-delete');
+  app.__click({ detail: 'q-del' });
+  assert.match(globalThis.document.querySelector('#dialog').innerHTML, /data-delete-quote="q-del"/, '详情里应有删除按钮');
+
+  const expired = stubDom('#overview', { storage: { [DATA_KEY]: JSON.stringify({
+    products: [{ id: 'p-duck', category: '鸭', name: '白条鸭', state: '冻品', spec: '一级' }],
+    quotes: [{ id: 'q-old', product_id: 'p-duck', supplier: '王老板', province: '山东', city: '聊城', price: 4.2, basis: 'factory', source: 'manual', status: 'approved', quoted_on: shiftDay(today, -60), valid_until: shiftDay(today, -5), notes: '', created_at: new Date().toISOString() }],
+    leads: [],
+  }) } });
+  await import('../src/app.js?route=1202-06-expired');
+  expired.__click({ detail: 'q-old' });
+  assert.match(globalThis.document.querySelector('#dialog').innerHTML, /已过期，自动下架/, '到期报价应说明已自动下架');
+});
+
+// 2026-12-02（1202-01）：用户问过期数据会不会清理，给一张只读的占用卡，不静默删数据。
+test('1202-01 数据中心显示数据占用与保留，明确不自动删除历史报价', async () => {
+  const app = stubDom('#settings');
+  await import('../src/app.js?route=1202-01-health');
+  assert.match(app.innerHTML, /数据占用与保留/);
+  assert.match(app.innerHTML, /系统不会自动删除历史报价/);
+  assert.match(app.innerHTML, /500 MB/);
+  assert.match(app.innerHTML, /系统核价规则/, '把系统审核依据摊开给用户看');
+  assert.match(app.innerHTML, /review-rules\.js/, '说明阈值只有一份实现，便于以后核对');
+});
+
+// 2026-12-02（1202-05）：报价审核整块下线，旧链接落到数据中心；不再出现「待确认」。
+test('1202-05 旧「报价审核」链接落到数据中心，全站不再有待确认队列', async () => {
+  const app = stubDom('#review');
+  await import('../src/app.js?route=1202-05-retire-review');
+  assert.match(app.innerHTML, /自动采集线索/, '旧链接应落到数据中心');
+  assert.doesNotMatch(app.innerHTML, /待确认|报价审核/, '不再有报价审核栏目与待确认文案');
+  assert.doesNotMatch(app.innerHTML, /刷新记录/, '审核页的刷新按钮一并下线');
+});
+
+// 2026-12-02（1202-09）：员工与权限不再是独立面板，收进「账户与权限」折叠卡。
+test('1202-09 员工与权限并入账户与权限卡片', async () => {
+  const app = stubDom('#settings/account');
+  await import('../src/app.js?route=1202-09-staff-in-account');
+  const html = app.innerHTML;
+  assert.match(html, /<h2>账户与权限<\/h2>/);
+  assert.match(html, /员工与权限/, '员工与权限应出现在账户卡内');
+  assert.doesNotMatch(html, /<section class="panel full staff-panel">/, '不应再单独占一块面板');
+  const fold = html.slice(html.indexOf('data-account-fold'), html.indexOf('</details>', html.indexOf('data-account-fold')));
+  assert.match(fold, /员工与权限/, '员工与权限要真的在折叠卡内部，而不是卡片后面另起一块');
 });

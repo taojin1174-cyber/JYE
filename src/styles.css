@@ -792,3 +792,31 @@ html[data-skin="apple"] .login .btn{width:100%}
 html[data-skin="apple"] .unit-group-hint{background:rgba(255,149,0,.1);border:var(--ios-hairline) solid rgba(255,149,0,.28);border-radius:var(--ios-r-control);color:#8a5a00}
 html[data-skin="apple"] .unit-hint-row{border-top:var(--ios-hairline) solid rgba(255,149,0,.24)}
 @media(max-width:760px){.unit-hint-row{flex-direction:column;gap:3px}}
+
+/* 2026-12-02（1202-09）：员工与权限收进「账户与权限」同一张折叠卡，不再单独占一块。 */
+.acc-staff{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.acc-staff h3{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;font-weight:600}
+.acc-staff .staff-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.acc-staff .staff-head h3{margin:0}
+.acc-staff .table-wrap{border:1px solid var(--line);border-radius:6px}
+
+/* 2026-12-02（1202-08）：数据中心不再有「核实入库」按钮，改为系统判定结果。 */
+.lead-verdict{display:block;margin-top:5px;font-size:10px;line-height:1.6;color:#8d7951;max-width:210px;white-space:normal}
+
+/* 2026-12-02（1202-01）：数据占用与保留。 */
+.health-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.health-item{background:#f7faf8;border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.health-item span{font-size:10px;color:var(--muted)}
+.health-item strong{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.health-item small{font-size:10px;color:var(--muted);line-height:1.5}
+.health-bar{height:6px;border-radius:6px;background:#eef2ef;overflow:hidden}
+.health-bar i{display:block;height:100%;background:var(--green);border-radius:6px}
+html[data-skin="apple"] .health-item{background:var(--ios-group-2,#f2f2f7);border:var(--ios-hairline) solid var(--ios-sep,rgba(60,60,67,.12));border-radius:var(--ios-r-control,10px)}
+@media(max-width:760px){.health-grid{grid-template-columns:repeat(3,1fr);gap:8px}.health-item{padding:8px}.health-item strong{font-size:16px}.acc-staff .table-wrap{border:0}}
+
+/* 2026-12-02（1202-02）：系统核价规则说明，编号清楚、行距宽一点便于逐条看。 */
+.rule-list{margin:0;padding-left:20px;font-size:12px;line-height:1.9;color:#3d4e45}
+.rule-list li{margin-bottom:8px}
+.rule-list li:last-child{margin-bottom:0}
+.rule-list strong{font-weight:600;color:#22392d}
+.rule-list code{background:#f1f5f2;border-radius:4px;padding:1px 5px;font-size:11px}

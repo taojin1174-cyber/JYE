@@ -1,6 +1,8 @@
 import { dayString, shiftDay, addMonths, monthsBetween, provinces, bases, statuses, money, moneyJin, jin, UNIT_LABEL, normalizePrice, normalizeFreight, latestQuotes, summarize, trend, validateQuote, csvCell, isValidQuote, matchesLeadCategory, leadPriceKg, hasComparableSpec } from './core.js';
 import { leadPrefill } from './lead-prefill.js';
 import { buildQuickQuote, autoConvertible, dedupeAutoQuotes, guardOutliers, AUTO_VALID_MONTHS } from './lead-quick.js';
+// 系统核价规则（2026-12-02）：报价不再进「待确认」，入库前按同一套规则直接放行或拒收。
+import { auditQuote } from './review-rules.js';
 import { filterExport } from './export-filter.js';
 import { store, probeCloud } from './store.js';
 import { partOf, partsFor, groupByPart, defaultProductId, isWholeCarcass, DEFAULT_PART } from './parts.js';
@@ -32,7 +34,7 @@ const icon = (name,size=16) => `<svg width="${size}" height="${size}" viewBox="0
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
-const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',reviewStatus:'pending',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,
+const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,
 // 2026-11-29 定版二：参数区两端都默认收起。用户要求「行情总览 / 系统设置 / 录入报价 / 导出数据 / 筛选」
 // 五个排在一条带子上，而五个下拉 + 搜索需要约 1000px、五个按钮已占 686px（内容区仅 1280px），
 // 常显必然再折一行。收起后首屏只有一条顶栏，条件摘要写进筛选按钮的 title 与徽标。
@@ -48,10 +50,10 @@ const settingsAccess = createSettingsAccess(sessionStore, location.pathname);
 state.settingsView = 'sources';
 function readRoute() {
  const route = location.hash.slice(1) || 'overview';
- // 报价审核已并入系统设置（2026-11-18）；采购比价已并入行情总览（2026-11-28）。
- // 旧的 #review / #compare 链接自动落到新位置，不留在导航里。
- state.page = ['sources','settings','settings/sources','settings/general','settings/review','settings/account','review'].includes(route) ? 'settings' : route === 'compare' ? 'overview' : route;
- if(state.page === 'settings') state.settingsView = (route === 'settings/general' || route === 'settings/account') ? 'general' : (route === 'settings/review' || route === 'review') ? 'review' : 'sources';
+ // 2026-12-02（1202-05）：报价审核整块下线，系统直接核价，旧 #review / #settings/review 落到数据中心。
+ // 采购比价已并入行情总览（2026-11-28）；账户并入基础设置（2026-12-02）。
+ state.page = ['sources','settings','settings/sources','settings/general','settings/account','settings/review','review'].includes(route) ? 'settings' : route === 'compare' ? 'overview' : route;
+ if(state.page === 'settings') state.settingsView = (route === 'settings/general' || route === 'settings/account') ? 'general' : 'sources';
 }
 readRoute();
 const admin=()=>store.role==='admin';
@@ -98,7 +100,9 @@ const provinceSelect=()=>`<select aria-label="地区" data-filter="province">${o
 // 避免把蛋品、豆制品等低频品类平铺在默认视图里。
 function changeValue(values) {
   // 品类变了，原先选中的规格多半已不在候选里（下拉按品类过滤），继续留着会让走势和报价表指向别的品类。
-  if ('category' in values && values.category !== state.category) values = { ...values, product: '' };
+  // autoPickPart 只在本机标记「这次品类变化需要落到白条」，渲染一次就清掉；
+  // 用户随后手动选「全部产品规格」不会再被强制改回白条（2026-12-02 / 1202-07）。
+  if ('category' in values && values.category !== state.category) values = { ...values, product: '', autoPickPart: true };
   Object.assign(state, values, { pageNumber: 1 });
   render();
 }
@@ -129,11 +133,10 @@ function dbStamp(){
 
 // 主导航只留两页（2026-11-28）：采购比价并入行情总览，报价审核收进「系统设置」。
 function header() {
- const pending=data.quotes.filter(q=>q.status==='pending').length;
+ // 2026-12-02（1202-05）：报价不再人工审核，顶栏不再挂「待确认」角标。
  // 2026-12-01 需求 1201-01：筛选按钮放到右上角原身份文字的位置，顶栏不再显示「管理员」等身份文字。
- // 账户与权限仍在「系统设置 · 账户」，入口没有丢，只是不在顶栏占位置。
  // 页签留在顶栏中部；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
- return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav></div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span>${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
+ return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}</button>`).join('')}</nav></div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span>${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
 }
 // 总览页只留「筛选」，位置在顶栏右上角（原身份文字处）。
 // 录入报价 / 导出数据 属于维护动作，已在「系统设置」页；看行情时不被录入类按钮分散注意力。
@@ -157,7 +160,7 @@ function noteOrb(){
  if(!admin() || (state.page === 'settings' && !settingsAccess.isUnlocked())) return '';
  const spot = improveTarget();
  const count = (data.improvements || []).length;
- return `<div class="note-orb" data-note-root><div class="note-panel" data-note-panel hidden><div class="note-head"><span>改进方案记录</span><span class="note-spot" title="自动归入这个版块">${esc(spot.module)}${spot.context ? ` · ${esc(spot.context)}` : ''}</span><button class="note-close" data-action="note-close" aria-label="关闭">✕</button></div><button class="note-history-link" type="button" data-action="note-history" title="打开历史记录，按关键词、版块或月份查询">查历史记录 →</button><form id="improve-form"><textarea name="content" rows="3" maxlength="1200" placeholder="写下当前页面的改进方案，自动归入对应主版块汇总..." required aria-label="改进内容"></textarea><p class="form-error" role="alert"></p><div class="note-foot"><span class="note-hint">Ctrl + Enter 提交${count ? ` · 已有 ${count} 条` : ''}</span><span class="note-actions">${count?`<button class="btn small" type="button" data-action="note-copy" title="复制全部待处理建议；复制成功后待处理即清空，留底在「已处理」">复制清单</button>`:''}<button class="btn primary small" type="submit">记录</button></span></div></form></div><button class="note-btn" data-action="note-toggle" aria-expanded="false" aria-controls="improve-form" aria-label="记录改进方案" title="改进方案"><span class="note-ring"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7 12 2"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg></button></div>`;
+ return `<div class="note-orb" data-note-root><div class="note-panel" data-note-panel hidden><div class="note-head"><span>改进方案记录</span><span class="note-spot" title="自动归入这个版块">${esc(spot.module)}${spot.context ? ` · ${esc(spot.context)}` : ''}</span><button class="note-close" data-action="note-close" aria-label="关闭">✕</button></div><button class="note-history-link" type="button" data-action="note-history" title="打开历史记录，按关键词、版块或月份查询">查历史记录 →</button><form id="improve-form"><textarea name="content" rows="3" maxlength="1200" placeholder="写下当前页面的改进方案，自动归入对应主版块汇总..." required aria-label="改进内容"></textarea><p class="form-error" role="alert"></p><div class="note-foot"><span class="note-hint">${count ? `已有 ${count} 条` : ''}</span><span class="note-actions">${count?`<button class="btn small" type="button" data-action="note-copy" title="复制全部待处理建议；复制成功后待处理即清空，留底在「已处理」">复制清单</button>`:''}<button class="btn primary small" type="submit">记录</button></span></div></form></div><button class="note-btn" data-action="note-toggle" aria-expanded="false" aria-controls="improve-form" aria-label="记录改进方案" title="改进方案"><span class="note-ring"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7 12 2"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg></button></div>`;
 }
 function toggleNotePanel(force){
  const panel = document.querySelector('[data-note-panel]');
@@ -289,8 +292,9 @@ function productOptionsHtml(list, selected = state.product) {
    `<option value="${esc(p.id)}" ${selected === p.id ? 'selected' : ''}>${esc(productLabel(p))}</option>`).join('')}</optgroup>`).join('');
 }
 // 没选具体规格时落到「白条」：白条是整只胴体，是同品类里最基础的一条线。
-// 只在「已选品类」时生效——品类为「全部」时不预选，否则明细会被缩到某一个品类的白条，
-// 别品类的报价全看不见（用户原话是「全部产品规格默认打开是白条」，指的是选定品类后的默认）。
+// 只在「刚切换品类」时生效——过去每次渲染都执行，用户手动选「全部产品规格」后
+// 会被立刻改回白条，表现就是「后面的全部没法选择」（2026-12-02 / 1202-07）。
+// 品类为「全部」时也不预选，否则明细会被缩到某一个品类的白条。
 function applyDefaultProduct() {
  if (state.product || !state.category) return;
  const list = visibleProducts().filter(p => p.category === state.category);
@@ -328,10 +332,10 @@ function quotePanel(rows, p, s) {
  const pageSize = 20; const total = Math.max(1, Math.ceil(rows.length / pageSize));
  state.pageNumber = Math.min(state.pageNumber, total);
  const pageRows = rows.slice((state.pageNumber - 1) * pageSize, state.pageNumber * pageSize);
- return `<section class="panel market-results"><div class="panel-head"><h2>供货报价 <span class="compare-count">${rows.length} 条${s?.sparse?' · 样本较少':''}</span></h2><select aria-label="排序方式" data-filter="sort">${options([['price','供货价：'+(state.sortDir==='desc'?'从高到低':'从低到高')],['date','报价日：从新到旧']],state.sort)}</select></div><div class="table-wrap"><table><thead><tr><th>产品 / 规格</th><th>供应商 / 地区</th><th aria-sort="${state.sort!=='price'?'none':state.sortDir==='asc'?'ascending':'descending'}"><button class="th-sort" type="button" data-sort-price title="按供货价${state.sort==='price'&&state.sortDir==='asc'?'从低到高排序，点击改为从高到低':'从高到低排序，点击改为从低到高'}">供货价 · 元/市斤${icon(state.sort==='price'&&state.sortDir==='desc'?'sortNew':'sortOld',12)}</button></th><th aria-label="操作"></th></tr></thead><tbody>${pageRows.map(q=>`<tr><td>${quoteProductCell(product(q.product_id))}</td><td><div>${esc(q.supplier)}</div><div class="product-spec">${esc(q.province)} · ${esc(q.city||'未填城市')}</div></td><td class="number ${p&&q.price===s?.min?'green':''}">${moneyJin(q.price)}<small class="compare-mobile-unit"> 元/市斤</small>${p&&q.price===s?.min?'<span class="tag fresh">最低</span>':''}</td><td><button class="row-action" data-detail="${esc(q.id)}">详情 ${icon('chevron',12)}</button></td></tr>`).join('')||'<tr><td colspan="4" class="empty">没有符合条件的有效报价，试试调整筛选或录入报价。</td></tr>'}</tbody></table></div><div class="pagination"><span>北京时间 ${dayString().replaceAll('-','.')} · ${esc(bases[state.basis])} · 已去重，过期与未确认报价不参与${rows.some(q=>!hasComparableSpec(product(q.product_id)||{}))?'；规格待核实的仅列出、不计入均价':''}</span><div><button class="btn small" data-pagination="-1" ${state.pageNumber<=1?'disabled':''}>上一页</button><span>${state.pageNumber} / ${total}</span><button class="btn small" data-pagination="1" ${state.pageNumber>=total?'disabled':''}>下一页</button></div></div></section>`;
+ return `<section class="panel market-results"><div class="panel-head"><h2>供货报价 <span class="compare-count">${rows.length} 条${s?.sparse?' · 样本较少':''}</span></h2><select aria-label="排序方式" data-filter="sort">${options([['price','供货价：'+(state.sortDir==='desc'?'从高到低':'从低到高')],['date','报价日：从新到旧']],state.sort)}</select></div><div class="table-wrap"><table><thead><tr><th>产品 / 规格</th><th>供应商 / 地区</th><th aria-sort="${state.sort!=='price'?'none':state.sortDir==='asc'?'ascending':'descending'}"><button class="th-sort" type="button" data-sort-price title="按供货价${state.sort==='price'&&state.sortDir==='asc'?'从低到高排序，点击改为从高到低':'从高到低排序，点击改为从低到高'}">供货价 · 元/市斤${icon(state.sort==='price'&&state.sortDir==='desc'?'sortNew':'sortOld',12)}</button></th><th aria-label="操作"></th></tr></thead><tbody>${pageRows.map(q=>`<tr><td>${quoteProductCell(product(q.product_id))}</td><td><div>${esc(q.supplier)}</div><div class="product-spec">${esc(q.province)} · ${esc(q.city||'未填城市')}</div></td><td class="number ${p&&q.price===s?.min?'green':''}">${moneyJin(q.price)}<small class="compare-mobile-unit"> 元/市斤</small>${p&&q.price===s?.min?'<span class="tag fresh">最低</span>':''}</td><td><button class="row-action" data-detail="${esc(q.id)}">详情 ${icon('chevron',12)}</button></td></tr>`).join('')||'<tr><td colspan="4" class="empty">没有符合条件的有效报价，试试调整筛选或录入报价。</td></tr>'}</tbody></table></div><div class="pagination"><span>北京时间 ${dayString().replaceAll('-','.')} · ${esc(bases[state.basis])} · 已去重，过期报价自动下架、不参与${rows.some(q=>!hasComparableSpec(product(q.product_id)||{}))?'；规格待核实的仅列出、不计入均价':''}</span><div><button class="btn small" data-pagination="-1" ${state.pageNumber<=1?'disabled':''}>上一页</button><span>${state.pageNumber} / ${total}</span><button class="btn small" data-pagination="1" ${state.pageNumber>=total?'disabled':''}>下一页</button></div></div></div>`;
 }
 function overview() {
- applyDefaultProduct();
+ if (state.autoPickPart) { state.autoPickPart = false; applyDefaultProduct(); }
  const rows = comparisonRows();
  const p = product(state.product);
  const s = p && hasComparableSpec(p) ? summarize(rows) : null;
@@ -365,7 +369,7 @@ function chartEmpty(p, visible) {
  } else {
   why = '还没有任何已入库报价';
  }
- return `<div class="chart-empty"><p><strong>${esc(p ? productLabel(p) : '当前产品')}</strong> 最近 7 天没有可用样本</p><p class="subtle">走势只统计「已核实入库、在有效期内、且规格可比」的报价；${esc(why)}。</p>${others.length ? `<div class="chart-pick"><span class="subtle">这 7 天有样本：</span>${others.map(x => `<button data-pick="${esc(x.id)}">${esc(x.name)} · ${x.count} 条</button>`).join('')}</div>` : ''}</div>`;
+ return `<div class="chart-empty"><p><strong>${esc(p ? productLabel(p) : '当前产品')}</strong> 最近 7 天没有可用样本</p><p class="subtle">走势只统计「系统核价入库、在有效期内、且规格可比」的报价；${esc(why)}。</p>${others.length ? `<div class="chart-pick"><span class="subtle">这 7 天有样本：</span>${others.map(x => `<button data-pick="${esc(x.id)}">${esc(x.name)} · ${x.count} 条</button>`).join('')}</div>` : ''}</div>`;
 }
 function chartPanel(wide) {
  // wide：没有品类卡片、走势图独占整行时用更宽的坐标系，避免图形缩在中间、两侧留白。
@@ -428,11 +432,6 @@ function quoteContact(q) {
  const phone=quoteMobile(q.notes);
  return phone?'<a class="quote-phone" href="tel:'+phone+'">'+phone+'</a>':'<span class="subtle">未填写</span>';
 }
-function review() {
- const rows=data.quotes.filter(q=>q.status===state.reviewStatus).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
- const limited=rows.slice(0,100);
- return `${admin()?'':`<div class="review-intro">${icon('shield',15)} 你可以查看报价记录。编辑人员提交的报价，由管理员审核后入库。</div>`}<div class="filters"><div class="segmented">${Object.entries(statuses).map(([id,label])=>`<button data-review-status="${id}" class="${state.reviewStatus===id?'active':''}">${label} ${data.quotes.filter(q=>q.status===id).length}</button>`).join('')}</div><div class="page-bar-actions"><button class="btn small" data-action="refresh">${icon('refresh',14)}刷新记录</button></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>产品 / 规格</th><th>供应商 / 地区</th><th>供货价 · 元/市斤</th><th>报价口径</th><th>报价日 / 有效期</th><th>处理</th></tr></thead><tbody>${limited.map(q=>`<tr><td>${productCell(product(q.product_id))}</td><td>${esc(q.supplier)}<div class="product-spec">${esc(q.province)} ${esc(q.city)}</div></td><td class="number">${moneyJin(q.price)}</td><td class="subtle">${esc(bases[q.basis])}</td><td>${esc(q.quoted_on)}<div class="product-spec">有效至 ${esc(q.valid_until)}${q.valid_until<dayString()?' · 已过期':''}</div></td><td><div class="review-actions"><button class="btn small" data-detail="${esc(q.id)}">核对</button>${admin()&&state.reviewStatus==='pending'?`<button class="btn primary small" data-review="approved" data-id="${esc(q.id)}">确认</button><button class="btn small danger" data-review="rejected" data-id="${esc(q.id)}">忽略</button>`:admin()&&state.reviewStatus!=='pending'?`<button class="text-btn" data-review="pending" data-id="${esc(q.id)}">退回待审</button>`:''}</div></td></tr>`).join('')||'<tr><td colspan="6" class="empty">这个列表里暂时没有报价</td></tr>'}</tbody></table></div><div class="table-foot"><span>显示最近 ${limited.length} / ${rows.length} 条 · 已忽略、未确认、过期报价均不参与当前均价。</span></div></section>`;
-}
 // 价格口径体检（2026-12-02）：历史报价里「元/斤的数当元/kg 录」会让均价整体低一半，
 // 单看一条永远看不出来，必须横向对照。判定在 store 读数据时完成（unit-guard.js），
 // 这里只把结果摊开给管理员核对，并提供「按原值保留」的后悔药。
@@ -457,6 +456,34 @@ function unitAuditCard() {
   ? `<div class="unit-fix-foot"><span class="subtle">${exemptCount?`已保留原值 ${exemptCount} 条；`:''}纠正只作用于页面显示与统计，数据库里的原始记录没有被改写。</span>${exemptCount?`<button class="text-btn" data-unit-reset="all">恢复全部纠正</button>`:''}</div>`
   : '';
  return `<details class="panel fold unit-audit" style="margin-top:20px"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('check',15)}</span><span class="fold-title"><h2>价格口径体检</h2><small>${rows.length?`已自动还原 ${rows.length} 条 · 展开逐条核对`:'未发现单位混填'}</small></span></summary><div class="settings-body"><p class="subtle unit-audit-intro">历史录入里如果有「元/斤」的数字当成「元/kg」填进来，页面价格和均价会只剩一半。这里逐条比对备注标价原文与同规格中位价，读数据时自动还原成正确口径；<strong>数据库里的原始记录不动</strong>，点「按原值」就不再纠正这一条。共体检 ${stat.total} 条，还原 ${stat.fixed} 条（原文判定 ${stat.declared} 条、中位价判定 ${stat.median} 条）。</p>${hintBlock}${list}${foot}</div></details>`;
+}
+
+// 数据占用与保留（2026-12-02 / 1202-01）：用户问「旧数据会不会定期清理、释放空间」。
+// 事实是：过期报价按口径必须留着（回算历史走势要用），系统也不做自动删除。
+// 这里把「现有多少条、大概占多少、哪些可以清」摊开给管理员看，避免靠猜；
+// 真要清理时先在「导出数据」留一份备份，再由管理员决定，不在后台静默删业务数据。
+// 系统核价规则说明（2026-12-02 / 1202-02）：用户要求「判断依据你来整理一下」。
+// 规则实现只有 src/review-rules.js 一份，这里只做展示，不另写一套阈值。
+function reviewRulesCard() {
+ if (!admin()) return '';
+ return `<details class="panel fold review-rules" style="margin-top:20px"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>系统核价规则</h2><small>入库前自动执行 · 不再人工确认 · 展开查看</small></span></summary><div class="settings-body"><ol class="rule-list"><li><strong>先过硬条件</strong>：产品规格存在且可比、价格大于 0、省份能识别、报价日不晚于今天、有效期不早于报价日、供应商不为空。任一条不满足，不入库。</li><li><strong>再去重</strong>：同产品、同地区、同供应商、同价格只保留一条；采集重复抓到不会把样本数拉高（实测最多一条重复 26 次）。</li><li><strong>对照同产品参考价</strong>：低于中位价 45% 判为「元/斤当元/kg」或品类错配；高于 3 倍判为「元/吨当元/kg」。两条都不入库。</li><li><strong>品类常识区间兜底</strong>：一批数据整体偏低时中位价也会跟着错，另按品类硬边界兜底（如白条鸡 5–25 元/kg，取一半到两倍作硬边界）。真实的广东 30 元与山东 14 元相差约 2.3 倍，不会被拦。</li><li><strong>通过即入库</strong>：直接进入均价与走势，状态为「已入库」；不通过的记录不写入报价表，原文仍保留在采购线索里，可随时重新核对。</li><li><strong>到期自动下架</strong>：有效期满当天起退出均价、走势与报价列表；记录保留，需要时可在导出数据里找到。</li></ol><p class="subtle" style="margin:10px 0 0">阈值的唯一实现位置是 <code>src/review-rules.js</code>；页面提示、采集脚本、历史遗留报价清理都引用这一份，避免两套标准。</p></div></details>`;
+}
+
+function dataHealthCard() {
+ if (!admin()) return '';
+ const today = dayString();
+ const quotes = data.quotes || [];
+ const leads = data.leads || [];
+ const live = quotes.filter(q => !q.deleted_at && q.valid_until >= today).length;
+ const expired = quotes.filter(q => !q.deleted_at && q.valid_until < today).length;
+ const deleted = quotes.filter(q => q.deleted_at).length;
+ const yearAgo = shiftDay(today, -365);
+ const pruneQuotes = quotes.filter(q => q.deleted_at || (q.valid_until < yearAgo)).length;
+ const oldLeads = leads.filter(l => l.published_on && l.published_on < yearAgo).length;
+ const notes = (data.improvements || []).length + (data.improveHistory || []).length;
+ const mb = (quotes.length * 700 + leads.length * 1500 + notes * 600) / 1048576;
+ const pct = Math.min(100, mb / 500 * 100);
+ return `<details class="panel fold data-health" style="margin-top:20px"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>数据占用与保留</h2><small>约 ${mb < 0.1 ? '不足 0.1' : mb.toFixed(1)} MB · 免费额度 500 MB · 展开查看</small></span></summary><div class="settings-body"><div class="health-grid"><div class="health-item"><span>报价</span><strong>${quotes.length}</strong><small>有效 ${live} · 过期 ${expired} · 已删 ${deleted}</small></div><div class="health-item"><span>采集线索</span><strong>${leads.length}</strong><small>一年前 ${oldLeads}</small></div><div class="health-item"><span>改进记录</span><strong>${notes}</strong><small>待处理 + 已处理留底</small></div></div><div class="health-bar" title="已用约 ${pct.toFixed(1)}%"><i style="width:${Math.max(1, pct).toFixed(1)}%"></i></div><p class="subtle" style="margin:10px 0 0">数据库免费额度 500 MB，当前估算占用约 ${mb < 0.1 ? '不足 0.1' : mb.toFixed(1)} MB（${pct.toFixed(1)}%）。<strong>系统不会自动删除历史报价</strong>：过期报价不再参与均价，但回算 30 / 90 天走势还要用到，按口径保留。可清理的是「已删除」或「过期超过一年」的报价，共 ${pruneQuotes} 条；确需清理时先「导出数据」留备份，再告知我来跑一次维护任务，不在页面里静默删业务数据。</p></div></details>`;
 }
 
 function sourcesPage() {
@@ -508,7 +535,7 @@ function sourcesPage() {
  const latest=(data.leads||[]).map(l=>l.fetched_at).sort().at(-1);
  const failedSources=(store.discovery?.runs||[]).filter(r=>!r.ok).map(r=>sourceCatalog.find(s=>s.id===r.source_id)?.name||r.source_id);
  const collectionNotice=failedSources.length?`<div class="notice">${esc(failedSources.join('、'))}本次采集未成功，保留上次线索；其余来源正常更新。</div>`:'';
- return `${store.discovery?.error?`<div class="notice">采集快照加载失败：${esc(store.discovery.error)}</div>`:''}${collectionNotice}${unitAuditCard()}<section class="panel"><div class="panel-head lead-head"><div class="lead-filters"><select aria-label="线索来源" data-filter="leadSource" title="按采集网站筛选">${options(srcOptions,state.leadSource,`全部来源${activeLeads.length?'（'+activeLeads.length+'）':''}`)}</select><select aria-label="线索品类" data-filter="leadCategory">${options(leadCategories(),state.leadCategory,'全部品类')}</select><select aria-label="处理方式" data-filter="leadUse" title="按能否核实入库筛选">${options([['convertible','可核实入库'],['reference','仅作参考']],state.leadUse,'全部处理方式')}</select><select aria-label="发布时间" data-filter="leadRange" title="按原文发布日期筛选">${options([[7,'近 7 天'],[30,'近 30 天'],[90,'近 90 天'],[365,'近一年'],[0,'全部时间']],leadRange)}</select>${admin()?`<button class="btn small" data-action="managed-leads">已处理 ${handledCount}</button>`:''}</div><h2>自动采集线索 <small>${latest?'最近采集 '+esc(new Date(latest).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})):'尚未采集'}</small></h2><div class="segmented">${Object.entries({'':'全部类型',...sourceKinds}).map(([kind,name])=>`<button data-lead-kind="${kind}" class="${state.leadKind===kind?'active':''}">${name} ${activeLeads.filter(l=>inRange(l)&&(!kind||l.kind===kind)&&leadUseOk(l,kind)&&matchesLeadCategory(l,state.leadCategory)).length}</button>`).join('')}</div></div><div class="table-wrap"><table><thead><tr><th${leadField==='title'?` aria-sort="${leadAsc?'ascending':'descending'}"`:''}><button class="th-sort" type="button" data-lead-sort="title" title="按标题拼音排序${leadField==='title'?(leadAsc?'，当前从 A 到 Z，点击改为倒序':'，当前倒序，点击改为从 A 到 Z'):''}">原文产品 / 标题${icon(leadField==='title'&&!leadAsc?'sortNew':'sortOld',12)}</button></th><th${leadField==='price'?` aria-sort="${leadAsc?'ascending':'descending'}"`:''}><button class="th-sort" type="button" data-lead-sort="price" title="按标价排序，按斤 / 吨已折算为元/市斤，按只计价的排在最后${leadField==='price'?(leadAsc?'，当前从低到高，点击改为从高到低':'，当前从高到低，点击改为从低到高'):''}">标价原文${icon(leadField==='price'&&!leadAsc?'sortNew':'sortOld',12)}</button></th><th${leadField==='date'||leadField==='region'?` aria-sort="${leadAsc?'ascending':'descending'}"`:''}><button class="th-sort" type="button" data-lead-sort="date" title="按发布日期从新到旧；再点改为从旧到新；第三次按地区拼音排序">地区 / 发布日期${icon((leadField==='date'||leadField==='region')&&!leadAsc?'sortNew':'sortOld',12)}</button></th><th>来源</th><th>核对与处理</th></tr></thead><tbody>${rows.map(l=>`<tr class="${l.status==='converted'?'lead-done':''}"><td class="lead-title"><details class="lead-title-fold"><summary><span class="lead-title-clamp">${esc(l.title)}</span><span class="fold-hint">展开</span></summary><div class="lead-title-full"><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.title)} ↗</a></div>${l.details?`<details class="lead-more"><summary>详情</summary><div class="lead-note">${esc(l.details)}</div></details>`:''}</details></td><td>${esc(l.price_text||'见原文')}</td><td>${esc(l.region_text||'原文范围')}<div class="product-spec">${esc(l.published_on||'日期待核实')}</div></td><td>${esc(l.source_name)}<div class="product-spec">${esc(sourceKinds[l.kind])}</div></td><td><div class="review-actions lead-actions"><a class="btn small" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" aria-label="查看原文：${esc(l.title)}">查看原文 ↗</a>${l.status==='converted'?`<span class="pill">${autoLeadIds.has(l.id)?'系统已入库':'已入库'}</span>`:l.kind==='supply'&&canWrite()?`<div class="review-actions"><button class="btn small primary" data-lead="${esc(l.id)}">核实入库</button>${admin()?`<button class="text-btn" data-dismiss-lead="${esc(l.id)}">忽略</button>`:''}</div>`:'<span class="subtle">仅作外部参考</span>'}</div></td></tr>`).join('')||'<tr><td colspan="5" class="empty">当前筛选下暂无线索'+[cutoff?'这段时间没有新线索，可以把发布时间改成「全部时间」':'',state.leadUse==='convertible'&&!state.leadKind?'当前只看「可核实入库」，想看行情与资讯请把处理方式改成「全部处理方式」':''].filter(Boolean).join('；')+'。</td></tr>'}</tbody></table></div><div class="pagination"><span>${pendingLeads.length} 条待核实${doneLeads.length?` · 已入库 ${doneLeads.length} 条排在最后`:''}${olderCount?` · 折叠 ${olderCount} 条旧线索`:''}</span><div><button class="btn small" data-pagination="-1" ${state.pageNumber<=1?'disabled':''}>上一页</button><span>${state.pageNumber} / ${total}</span><button class="btn small" data-pagination="1" ${state.pageNumber>=total?'disabled':''}>下一页</button></div></div></section><details class="panel fold source-catalog" style="margin-top:20px"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>来源目录</h2><small>${sourceCatalog.length} 个候选来源 · 展开查看</small></span></summary><div class="settings-body"><div class="filters"><label for="source-kind">来源分类</label><select id="source-kind" aria-label="来源分类" data-filter="sourceKind">${options(Object.entries(sourceKinds),state.sourceKind,'全部来源类型')}</select></div><div class="table-wrap"><table><thead><tr><th>来源</th><th>用途 / 覆盖</th><th>接入进度</th><th>口径与说明</th></tr></thead><tbody>${catalog.map(s=>`<tr><td><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)} ↗</a></td><td>${esc(sourceKinds[s.kind])}<div class="product-spec">${esc(s.scope)}</div></td><td class="subtle">${esc(s.status)}</td><td class="source-notes">${esc(s.note)}</td></tr>`).join('')}</tbody></table></div><div class="table-foot"><span>公开列表每天定时核对三次；付费、登录、验证码及不可访问来源需要单独接入。已核验表示页面可见，不表示报价已认证。</span></div></div></details>`;
+ return `${store.discovery?.error?`<div class="notice">采集快照加载失败：${esc(store.discovery.error)}</div>`:''}${collectionNotice}${unitAuditCard()}${reviewRulesCard()}${dataHealthCard()}<section class="panel"><div class="panel-head lead-head"><div class="lead-filters"><select aria-label="线索来源" data-filter="leadSource" title="按采集网站筛选">${options(srcOptions,state.leadSource,`全部来源${activeLeads.length?'（'+activeLeads.length+'）':''}`)}</select><select aria-label="线索品类" data-filter="leadCategory">${options(leadCategories(),state.leadCategory,'全部品类')}</select><select aria-label="处理方式" data-filter="leadUse" title="按能否自动入库筛选">${options([['convertible','可自动入库'],['reference','仅作参考']],state.leadUse,'全部处理方式')}</select><select aria-label="发布时间" data-filter="leadRange" title="按原文发布日期筛选">${options([[7,'近 7 天'],[30,'近 30 天'],[90,'近 90 天'],[365,'近一年'],[0,'全部时间']],leadRange)}</select>${admin()?`<button class="btn small" data-action="managed-leads">已处理 ${handledCount}</button>`:''}</div><h2>自动采集线索 <small>${latest?'最近采集 '+esc(new Date(latest).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})):'尚未采集'}</small></h2><div class="segmented">${Object.entries({'':'全部类型',...sourceKinds}).map(([kind,name])=>`<button data-lead-kind="${kind}" class="${state.leadKind===kind?'active':''}">${name} ${activeLeads.filter(l=>inRange(l)&&(!kind||l.kind===kind)&&leadUseOk(l,kind)&&matchesLeadCategory(l,state.leadCategory)).length}</button>`).join('')}</div></div><div class="table-wrap"><table><thead><tr><th${leadField==='title'?` aria-sort="${leadAsc?'ascending':'descending'}"`:''}><button class="th-sort" type="button" data-lead-sort="title" title="按标题拼音排序${leadField==='title'?(leadAsc?'，当前从 A 到 Z，点击改为倒序':'，当前倒序，点击改为从 A 到 Z'):''}">原文产品 / 标题${icon(leadField==='title'&&!leadAsc?'sortNew':'sortOld',12)}</button></th><th${leadField==='price'?` aria-sort="${leadAsc?'ascending':'descending'}"`:''}><button class="th-sort" type="button" data-lead-sort="price" title="按标价排序，按斤 / 吨已折算为元/市斤，按只计价的排在最后${leadField==='price'?(leadAsc?'，当前从低到高，点击改为从高到低':'，当前从高到低，点击改为从低到高'):''}">标价原文${icon(leadField==='price'&&!leadAsc?'sortNew':'sortOld',12)}</button></th><th${leadField==='date'||leadField==='region'?` aria-sort="${leadAsc?'ascending':'descending'}"`:''}><button class="th-sort" type="button" data-lead-sort="date" title="按发布日期从新到旧；再点改为从旧到新；第三次按地区拼音排序">地区 / 发布日期${icon((leadField==='date'||leadField==='region')&&!leadAsc?'sortNew':'sortOld',12)}</button></th><th>来源</th><th>入库状态</th></tr></thead><tbody>${rows.map(l=>`<tr class="${l.status==='converted'?'lead-done':''}"><td class="lead-title"><details class="lead-title-fold"><summary><span class="lead-title-clamp">${esc(l.title)}</span><span class="fold-hint">展开</span></summary><div class="lead-title-full"><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.title)} ↗</a></div>${l.details?`<details class="lead-more"><summary>详情</summary><div class="lead-note">${esc(l.details)}</div></details>`:''}</details></td><td>${esc(l.price_text||'见原文')}${leadPriceKg(l.price_text)?`<div class="product-spec">折合 ${moneyJin(leadPriceKg(l.price_text))} 元/市斤</div>`:''}</td><td>${esc(l.region_text||'原文范围')}<div class="product-spec">${esc(l.published_on||'日期待核实')}</div></td><td>${esc(l.source_name)}<div class="product-spec">${esc(sourceKinds[l.kind])}</div></td><td><div class="review-actions lead-actions"><a class="btn small" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" aria-label="查看原文：${esc(l.title)}">查看原文 ↗</a>${l.status==='converted'?`<span class="pill">${autoLeadIds.has(l.id)?'系统已入库':'已入库'}</span>`:l.kind==='supply'?`<span class="subtle lead-verdict">${autoConvertible(l).ok?'系统将自动入库':`系统未入库：${esc(autoConvertible(l).reason)}`}</span>${admin()?`<button class="text-btn" data-dismiss-lead="${esc(l.id)}">忽略</button>`:''}`:'<span class="subtle">仅作外部参考</span>'}</div></td></tr>`).join('')||'<tr><td colspan="5" class="empty">当前筛选下暂无线索'+[cutoff?'这段时间没有新线索，可以把发布时间改成「全部时间」':'',state.leadUse==='convertible'&&!state.leadKind?'当前只看「可自动入库」，想看行情与资讯请把处理方式改成「全部处理方式」':''].filter(Boolean).join('；')+'。</td></tr>'}</tbody></table></div><div class="pagination"><span>${pendingLeads.length} 条线索${doneLeads.length?` · 已入库 ${doneLeads.length} 条排在最后`:''}${olderCount?` · 折叠 ${olderCount} 条旧线索`:''} · 入库由系统按规则自动判定</span><div><button class="btn small" data-pagination="-1" ${state.pageNumber<=1?'disabled':''}>上一页</button><span>${state.pageNumber} / ${total}</span><button class="btn small" data-pagination="1" ${state.pageNumber>=total?'disabled':''}>下一页</button></div></div></section><details class="panel fold source-catalog" style="margin-top:20px"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>来源目录</h2><small>${sourceCatalog.length} 个候选来源 · 展开查看</small></span></summary><div class="settings-body"><div class="filters"><label for="source-kind">来源分类</label><select id="source-kind" aria-label="来源分类" data-filter="sourceKind">${options(Object.entries(sourceKinds),state.sourceKind,'全部来源类型')}</select></div><div class="table-wrap"><table><thead><tr><th>来源</th><th>用途 / 覆盖</th><th>接入进度</th><th>口径与说明</th></tr></thead><tbody>${catalog.map(s=>`<tr><td><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)} ↗</a></td><td>${esc(sourceKinds[s.kind])}<div class="product-spec">${esc(s.scope)}</div></td><td class="subtle">${esc(s.status)}</td><td class="source-notes">${esc(s.note)}</td></tr>`).join('')}</tbody></table></div><div class="table-foot"><span>公开列表每天定时核对三次；付费、登录、验证码及不可访问来源需要单独接入。已核验表示页面可见，不表示报价已认证。</span></div></div></details>`;
 }
 // 已处理线索管理：修改报价 / 撤销入库 / 删除 / 恢复，操作后整页重新渲染。
 function managedLeadsDialog() {
@@ -518,20 +545,20 @@ function managedLeadsDialog() {
   const quote=data.quotes.find(q=>q.collection_item_id===l.id);
   const label=l.status==='converted'?(autoImported(quote)?'系统已入库':'已入库'):l.status==='deleted'?'已删除':'已忽略';
   const pill=l.status==='deleted'?'off':l.status==='converted'?'':'warn';
-  return `<div class="manager-row"><span><strong>${esc(l.title)}</strong><div class="product-spec">${label}<span class="pill ${pill}">${esc(l.published_on||'日期待核实')}</span>${quote?` · ¥ ${moneyJin(quote.price)} / 斤`:''}${l.url?` · <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">原文 ↗</a>`:''}</div></span><div class="manager-actions">${quote?`<button class="btn small" data-edit="${esc(quote.id)}">修改报价</button><button class="text-btn" data-undo-lead="${esc(l.id)}">撤销入库</button>`:''}${l.status==='converted'?'':`<button class="btn small" data-restore-lead="${esc(l.id)}">恢复待审</button>`}${l.status==='deleted'?'':`<button class="text-btn" data-delete-lead="${esc(l.id)}">删除</button>`}</div></div>`;
+  return `<div class="manager-row"><span><strong>${esc(l.title)}</strong><div class="product-spec">${label}<span class="pill ${pill}">${esc(l.published_on||'日期待核实')}</span>${quote?` · ¥ ${moneyJin(quote.price)} / 斤`:''}${l.url?` · <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">原文 ↗</a>`:''}</div></span><div class="manager-actions">${quote?`<button class="btn small" data-edit="${esc(quote.id)}">修改报价</button><button class="text-btn" data-undo-lead="${esc(l.id)}">撤销入库</button>`:''}${l.status==='converted'?'':`<button class="btn small" data-restore-lead="${esc(l.id)}">重新交给系统</button>`}${l.status==='deleted'?'':`<button class="text-btn" data-delete-lead="${esc(l.id)}">删除</button>`}</div></div>`;
  }).join('')||'<div class="empty" style="padding:34px 10px">还没有已处理的线索</div>';
- showDialog(dialogHead('已处理线索',`${handled.length} 条 · 已入库后自动从待审列表隐藏`)+`<div class="form-body"><p class="form-error" role="alert"></p><div class="manager-list">${rows}</div><p class="subtle" style="margin:14px 0 0">「删除」只把线索移出队列、报价保留，可随时恢复；「撤销入库」会删除该线索生成的报价并放回待审。</p></div><div class="dialog-foot"><button class="btn" data-action="close">关闭</button></div>`);
+ showDialog(dialogHead('已处理线索',`${handled.length} 条 · 已入库后自动从待处理列表隐藏`)+`<div class="form-body"><p class="form-error" role="alert"></p><div class="manager-list">${rows}</div><p class="subtle" style="margin:14px 0 0">「删除」只把线索移出队列、报价保留，可随时恢复；「撤销入库」会删除该线索生成的报价并放回待处理。</p></div><div class="dialog-foot"><button class="btn" data-action="close">关闭</button></div>`);
 }
 function settings() {
  if(!settingsAccess.isUnlocked()) {
   return `<section class="settings-unlock panel"><div class="settings-unlock-icon">${icon('shield',22)}</div><h2>输入设置密码</h2><p>解锁后可查看数据中心和基础设置。</p><form id="settings-unlock-form"><p class="form-error" role="alert"></p><div class="field"><label for="settings-password">入口密码</label><input id="settings-password" name="password" type="password" autocomplete="off" required maxlength="256" placeholder="请输入密码"></div><button class="btn primary" type="submit">解锁系统设置</button></form><small>仅在当前标签页保持解锁，可随时手动锁定。</small></section>`;
  }
- const pending=data.quotes.filter(q=>q.status==='pending').length;
- // 2026-12-02（1202-04）：账户与权限并入「基础设置」，栏目从四个收回到三个。
- // 旧链接 #settings/account 照旧可用，只是落到基础设置并滚到那组卡片（readRoute 负责映射）。
+ // 2026-12-02（1202-05）：报价由系统直接核定，栏目收回到两个——数据中心 / 基础设置。
+ // 旧链接 #settings/review / #review 照旧可用，落到数据中心（readRoute 负责映射）。
+ if(state.settingsView==='review') state.settingsView='sources';
  if(state.settingsView==='account') state.settingsView='general';
- const tab=(id,label,extra='')=>`<button data-settings-view="${id}" class="${state.settingsView===id?'active':''}" aria-pressed="${state.settingsView===id}">${label}${extra}</button>`;
- return `<div class="settings-tabs"><div class="segmented" aria-label="系统设置栏目">${tab('sources','数据中心')}${tab('review','报价审核',pending?`<span class="count">${pending}</span>`:'')}${tab('general','基础设置')}</div><div class="tabs-actions">${canWrite()?`<button class="btn primary small" data-action="add">${icon('plus',13)}录入报价</button>`:''}<button class="btn small" data-action="export" aria-label="导出数据">${icon('down',13)}<span class="export-label">导出数据</span></button></div></div>` + (state.settingsView==='review' ? review() : state.settingsView==='sources' ? sourcesPage() : settingsBody());
+ const tab=(id,label)=>`<button data-settings-view="${id}" class="${state.settingsView===id?'active':''}" aria-pressed="${state.settingsView===id}">${label}</button>`;
+ return `<div class="settings-tabs"><div class="segmented" aria-label="系统设置栏目">${tab('sources','数据中心')}${tab('general','基础设置')}</div><div class="tabs-actions">${canWrite()?`<button class="btn primary small" data-action="add">${icon('plus',13)}录入报价</button>`:''}<button class="btn small" data-action="export" aria-label="导出数据">${icon('down',13)}<span class="export-label">导出数据</span></button></div></div>` + (state.settingsView==='sources' ? sourcesPage() : settingsBody());
 }
 // 2026-11-30 需求：右上角账户入口并入系统设置。
 // 2026-12-02（1202-04）：不再单独占一个栏目，收进「基础设置」做成一组折叠卡——
@@ -541,7 +568,7 @@ function accountSection() {
  const email = store.member?.email || store.user?.email || '';
  const roleName = roleNames[store.role] || '';
  const staff = staffPanel();
- return `<details class="panel fold acc-panel" data-account-fold><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>账户与权限</h2><small>${esc(who || '本机用户')}${roleName ? ` · ${esc(roleName)}` : ''}</small></span></summary><div class="settings-body"><div class="settings-row"><span>当前账号</span><strong>${esc(who || '本机用户')}</strong></div>${email ? `<div class="settings-row"><span>登录账号</span><span>${esc(email)}</span></div>` : ''}<div class="settings-row"><span>角色</span><strong>${esc(roleName)}</strong></div><div class="settings-row"><span>操作权限</span><span class="acc-perm">${esc(permissionText(store.member))}</span></div><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud ? '共享数据库' : '此设备（未上传）'}</strong></div><div class="settings-row"><span>访问保护</span><strong>已启用访问密码</strong></div><p class="subtle" style="margin:14px 0 0">退出访问后，本设备需重新输入密码才能看到内容；已录入的报价不受影响。</p><div class="heading-actions acc-actions">${store.cloud ? '<button class="btn" data-action="staff-password">修改我的密码</button><button class="btn" data-action="logout">退出登录</button>' : ''}<button class="btn danger" data-action="lock-access">退出访问</button></div></div></details>${staff}`;
+ return `<details class="panel fold acc-panel" data-account-fold><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>账户与权限</h2><small>${esc(who || '本机用户')}${roleName ? ` · ${esc(roleName)}` : ''}</small></span></summary><div class="settings-body"><div class="settings-row"><span>当前账号</span><strong>${esc(who || '本机用户')}</strong></div>${email ? `<div class="settings-row"><span>登录账号</span><span>${esc(email)}</span></div>` : ''}<div class="settings-row"><span>角色</span><strong>${esc(roleName)}</strong></div><div class="settings-row"><span>操作权限</span><span class="acc-perm">${esc(permissionText(store.member))}</span></div><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud ? '共享数据库' : '此设备（未上传）'}</strong></div><div class="settings-row"><span>访问保护</span><strong>已启用访问密码</strong></div><p class="subtle" style="margin:14px 0 0">退出访问后，本设备需重新输入密码才能看到内容；已录入的报价不受影响。</p><div class="heading-actions acc-actions">${store.cloud ? '<button class="btn" data-action="staff-password">修改我的密码</button><button class="btn" data-action="logout">退出登录</button>' : ''}<button class="btn danger" data-action="lock-access">退出访问</button></div>${staff}</div></details>`;
 }
 
 // 权限摘要：管理员写「全部权限」，员工列出勾选的四项，只读写「只读」。
@@ -557,7 +584,7 @@ function permissionText(member) {
 // 员工与权限只有管理员在共享数据库下才能管理：本机模式没有真实账号，
 // 但入口要留着并说清为什么不能建号，否则用户会以为功能没做。
 function staffPanel() {
- if (!store.cloud) return `<section class="panel full staff-panel"><div class="panel-head"><h2>${icon('shield',15)}员工与权限</h2></div><div class="settings-body"><p style="margin:0">本机模式没有可管理的登录账号。连接团队数据库后，这里可以新增员工、设置角色与操作权限、重置密码和停用账号。</p></div></section>`;
+ if (!store.cloud) return `<div class="staff-panel acc-staff"><h3>${icon('shield',15)}员工与权限</h3><p class="subtle" style="margin:0">本机模式没有可管理的登录账号。连接团队数据库后，这里可以新增员工、设置角色与操作权限、重置密码和停用账号。</p></div>`;
  if (!admin()) return '';
  const members = data.members || [];
  // 管理员排前面，其余按姓名拼音，找人不至于每次都要扫全表。
@@ -566,7 +593,7 @@ function staffPanel() {
   const self = m.id === store.member?.id;
   return `<tr><td><span class="staff-name">${esc(m.display_name || '未填姓名')}</span>${self ? '<span class="tag fresh">你</span>' : ''}<div class="product-spec">${esc(m.email || '')}</div></td><td>${esc(roleNames[m.role] || m.role || '未知')}</td><td class="staff-perm">${esc(permissionText(m))}</td><td>${m.active === false ? '<span class="staff-off">已停用</span>' : '正常'}${m.must_change_password ? '<div class="product-spec">待改初始密码</div>' : ''}</td><td><div class="review-actions staff-actions"><button class="btn small" data-action="staff-edit" data-id="${esc(m.id)}">授权</button>${self ? '' : `<button class="btn small" data-action="staff-reset" data-id="${esc(m.id)}">重置密码</button><button class="btn small ${m.active === false ? '' : 'danger'}" data-action="staff-toggle" data-id="${esc(m.id)}">${m.active === false ? '启用' : '停用'}</button>`}</div></td></tr>`;
  }).join('') || '<tr><td colspan="5" class="empty">还没有员工账号，点右上角「新增员工」创建第一个登录账号。</td></tr>';
- return `<section class="panel full staff-panel"><div class="panel-head"><h2>${icon('shield',15)}员工与权限 <small>${members.length} 个账号</small></h2><button class="btn primary small" data-action="staff-new">${icon('plus',13)}新增员工</button></div><div class="table-wrap"><table class="staff-table"><thead><tr><th>姓名 / 登录账号</th><th>角色</th><th>操作权限</th><th>状态</th><th aria-label="账号管理"></th></tr></thead><tbody>${body}</tbody></table></div><div class="table-foot"><span>密码不显示原文：新增与重置时设定临时密码，员工首次登录必须自行修改；停用后业务权限立即失效，数据不受影响。</span></div></section>`;
+ return `<div class="staff-panel acc-staff"><div class="staff-head"><h3>${icon('shield',15)}员工与权限 <small>${members.length} 个账号</small></h3><button class="btn primary small" data-action="staff-new">${icon('plus',13)}新增员工</button></div><div class="table-wrap"><table class="staff-table"><thead><tr><th>姓名 / 登录账号</th><th>角色</th><th>操作权限</th><th>状态</th><th aria-label="账号管理"></th></tr></thead><tbody>${body}</tbody></table></div><div class="table-foot"><span>密码不显示原文：新增与重置时设定临时密码，员工首次登录必须自行修改；停用后业务权限立即失效，数据不受影响。</span></div></div>`;
 }
 
 // 新增员工 / 编辑授权共用一个表单：新增多一个邮箱和初始密码，编辑的邮箱只读。
@@ -619,7 +646,7 @@ const field=(label,html,full=false)=>`<div class="field ${full?'full':''}"><labe
 const autoImported = q => String(q?.collector_key || '').startsWith('auto:');
 let autoImportTask = null;
 async function autoImportLeads() {
-  // 只由管理员触发：编辑人员写库会被服务端降为待审，自动入库就退化成一堆待确认，反而添乱。
+  // 只由管理员触发：编辑人员写库会被服务端降为待核价，自动入库就退化成一堆待核记录，反而添乱。
   if (autoImportTask || !store.cloud || !admin()) return;
   const done = new Set((data.quotes || []).map(q => q.collection_item_id).filter(Boolean));
   // 一次最多 120 条：首次上线时库里积压了上百条白条线索，20 条要开六次页面才补完。
@@ -642,13 +669,22 @@ async function autoImportLeads() {
   for (const b of rows) {
     if (!pool.some(p => p.id === b.product.id) && !newProducts.some(p => p.id === b.product.id)) newProducts.push(b.product);
   }
-  // 价格明显偏离同产品参考价的（写错的单价）不直接确认，转待确认，避免一条脏数据压垮走势。
+  // 价格明显偏离同产品参考价的（写错的单价）先由护栏标出来，再交给系统核价规则定性：
+  // 通过的直接入库，明显有误的不再写成「待确认」堆进队列，而是本次就不入库（2026-12-02 / 1202-03）。
   const accepted = guardOutliers(rows.map(b => b.quote), data.quotes || [], today);
-  const pending = accepted.filter(q => q.status !== 'approved').length;
-  autoImportTask = store.autoImport(accepted, newProducts);
+  const productPool = [...data.products, ...newProducts];
+  const passed = [];
+  let rejected = 0;
+  for (const q of accepted) {
+    const verdict = auditQuote(q, { products: productPool, reference: data.quotes || [], today });
+    if (verdict.status === 'approved') passed.push({ ...q, status: 'approved' });
+    else rejected += 1;
+  }
+  if (!passed.length) { autoImportTask = null; if (rejected) toast(`本次 ${rejected} 条线索未通过系统核价，暂不入库`); return; }
+  autoImportTask = store.autoImport(passed, newProducts);
   try {
     const result = await autoImportTask;
-    if (result.imported) { data = result.data; render(); toast(`已自动入库 ${result.imported} 条白条报价（有效期 ${AUTO_VALID_MONTHS} 个月）${pending ? `，其中 ${pending} 条价格偏离较大已转待确认` : ''}`); }
+    if (result.imported) { data = result.data; render(); toast(`已自动入库 ${result.imported} 条白条报价（有效期 ${AUTO_VALID_MONTHS} 个月）${rejected ? `，另有 ${rejected} 条未通过系统核价` : ''}`); }
   } catch { /* 自动入库失败不打断使用；下次打开页面会重试，已入库的靠唯一约束跳过 */ }
   finally { autoImportTask = null; }
 }
@@ -677,7 +713,7 @@ function quoteForm(existing,lead) {
  const validOptions=[[1,'1 个月'],[2,'2 个月'],[3,'3 个月']];
  const validCurrent=validMonths?String(validMonths):(q.valid_until?'keep':'1');
  if(q.valid_until&&!validMonths)validOptions.push(['keep',`保持原到期日 ${q.valid_until}`]);
- showDialog(dialogHead(existing?'编辑报价':'录入报价','按元 / 市斤录入，其它单位自动折算；鲜冻、规格和价格口径分别比较。')+`${lead?`<div class="lead-origin"><span>已带入待核实信息，可修改；请核对并补齐规格、状态及供货条件。</span>${unlocked()?`<a class="btn small" href="${esc(lead.url)}" target="_blank" rel="noopener noreferrer">查看详情 ↗</a>`:''}</div>`:''}<form id="quote-form" data-id="${esc(existing?.id||'')}" data-lead-id="${esc(lead?.id||'')}"><div class="form-body"><p class="form-error" role="alert"></p><div class="form-grid">${field('产品 / 规格 <span>*</span>',`<select name="product_id" aria-label="产品规格" required>${productOptionsHtml(productOptions(q.product_id), q.product_id)}${admin()?'<option value="__new__">手工填写新产品 / 规格</option>':''}</select>${admin()?'<button class="text-btn" type="button" id="custom-product-button">+ 手工新增产品 / 规格</button>':''}`,true)}${admin()?`<div class="full custom-product-fields" id="custom-product-fields" hidden>${field('品类 <span>*</span>',`<input name="custom_category" aria-label="自定义品类" list="custom-categories" maxlength="20" placeholder="例如：鹅" disabled><datalist id="custom-categories">${categories().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`)}${field('产品名称 <span>*</span>','<input name="custom_name" aria-label="自定义产品名称" maxlength="60" placeholder="例如：狮头鹅、鹅掌" disabled>')}${field('鲜冻 / 状态 <span>*</span>',`<select name="custom_state" aria-label="自定义产品状态" disabled>${options(['鲜品','冻品','活体','冷鲜'],'','请选择鲜冻状态')}</select>`)}${field('规格 <span>*</span>','<input name="custom_spec" aria-label="自定义规格" maxlength="160" placeholder="部位、产地、等级、重量、包装等" disabled>')}</div>`:''}${field('供货价格 <span>*</span>',`<div class="price-input"><input inputmode="decimal" name="price" aria-label="供货价格" type="number" step="0.0001" min="0.0001" value="${esc(q.price==null?'':jin(q.price))}" required placeholder="请输入价格"><select name="unit" aria-label="计价单位">${options([['jin','元/市斤'],['kg','元/kg'],['ton','元/吨']],'jin')}</select></div>${q.priceFix?`<small class="fix-note">这条按口径还原过：原录入 ${moneyJin(q.priceFix.raw)} 元/市斤，${esc(q.priceFix.reason)}。保存后会以还原后的价格入库。</small>`:''}`)}${field('价格口径 <span>*</span>',`<select name="basis" aria-label="价格口径" required>${options(Object.entries(bases),q.basis,'核实后选择价格口径')}</select>`)}${field('供应商 / 市场 <span>*</span>',`<input name="supplier" aria-label="供应商" value="${esc(q.supplier)}" required maxlength="120" placeholder="尽量统一供应商名称">`)}${field('联系手机',`<input type="tel" inputmode="tel" name="contact_mobile" aria-label="联系手机" maxlength="24" value="${esc(quoteMobile(q.notes))}" placeholder="手机号码（选填）">`)}${field('报价省份 <span>*</span>',`<select name="province" aria-label="报价省份" required>${options(provinces,q.province,'请选择省份')}</select>`)}${field('城市',`<input name="city" aria-label="城市" maxlength="60" value="${esc(q.city)}" placeholder="例如：潍坊">`)}${field('起订量',`<input name="min_order" aria-label="起订量" maxlength="100" value="${esc(q.min_order)}" placeholder="例如：500 kg">`)}${field('报价日期 <span>*</span>',`<input name="quoted_on" aria-label="报价日期" type="date" value="${q.quoted_on}" max="${dayString()}" required>`)}${field('有效期 <span>*</span>',`<select name="valid_months" aria-label="有效期" required>${options(validOptions,validCurrent)}</select><small>按报价日自动推算到期日；到期后自动退出均价与比价，不再显示为有效报价。</small>`)}${field('运费',`<div class="price-input"><input inputmode="decimal" name="freight" aria-label="运费" type="number" step="0.01" min="0" value="${esc(q.freight==null?'':jin(q.freight))}" placeholder="未知留空"><select name="freight_unit" aria-label="运费计价单位">${options([['jin','元/市斤'],['kg','元/kg'],['ton','元/吨']],'jin')}</select></div><small>按斤、吨报价会自动折算成元/市斤；到货价已含运时留空。</small>`)}${unlocked()?`${field('来源方式',`<select name="source" aria-label="来源方式">${options([['manual','人工询价'],['engine','引擎采集 / 手动补录']],q.source)}</select>`)}${field('来源名称',`<input name="source_name" aria-label="来源名称" maxlength="120" value="${esc(q.source_name)}" placeholder="电话、微信或行情网站名称">`)}${field('原始链接',`<input name="source_url" aria-label="原始链接" type="url" value="${esc(q.source_url)}" placeholder="链接（可选）">`)}`:`<input type="hidden" name="source" value="${esc(q.source)}"><input type="hidden" name="source_name" value="${esc(q.source_name)}"><input type="hidden" name="source_url" value="${esc(q.source_url)}">`}${field('备注 / 询价联系人',`<textarea name="notes" aria-label="备注" maxlength="2000" placeholder="品质、账期、联系人、特殊条件等">${esc(withoutQuoteMobile(q.notes))}</textarea>`,true)}${admin()?field('入库方式',`<select name="status" aria-label="入库方式">${options([['approved','确认无误，直接入库'],['pending','先存入待确认']],existing?.status==='rejected'?'pending':q.status||'approved')}</select><small>引擎来源的新报价默认待确认；审核后再入库。</small>`,true):'<div class="subtle full">提交后进入待确认列表，管理员确认后参与统计。</div>'}</div></div><div class="dialog-foot"><button type="button" class="btn" data-action="close">取消</button><button type="submit" class="btn primary">${existing?'保存修改':admin()?'保存报价':'提交审核'}</button></div></form>`);
+ showDialog(dialogHead(existing?'编辑报价':'录入报价','按元 / 市斤录入，其它单位自动折算；鲜冻、规格和价格口径分别比较。')+`${lead?`<div class="lead-origin"><span>已带入待核实信息，可修改；请核对并补齐规格、状态及供货条件。</span>${unlocked()?`<a class="btn small" href="${esc(lead.url)}" target="_blank" rel="noopener noreferrer">查看详情 ↗</a>`:''}</div>`:''}<form id="quote-form" data-id="${esc(existing?.id||'')}" data-lead-id="${esc(lead?.id||'')}"><div class="form-body"><p class="form-error" role="alert"></p><div class="form-grid">${field('产品 / 规格 <span>*</span>',`<select name="product_id" aria-label="产品规格" required>${productOptionsHtml(productOptions(q.product_id), q.product_id)}${admin()?'<option value="__new__">手工填写新产品 / 规格</option>':''}</select>${admin()?'<button class="text-btn" type="button" id="custom-product-button">+ 手工新增产品 / 规格</button>':''}`,true)}${admin()?`<div class="full custom-product-fields" id="custom-product-fields" hidden>${field('品类 <span>*</span>',`<input name="custom_category" aria-label="自定义品类" list="custom-categories" maxlength="20" placeholder="例如：鹅" disabled><datalist id="custom-categories">${categories().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`)}${field('产品名称 <span>*</span>','<input name="custom_name" aria-label="自定义产品名称" maxlength="60" placeholder="例如：狮头鹅、鹅掌" disabled>')}${field('鲜冻 / 状态 <span>*</span>',`<select name="custom_state" aria-label="自定义产品状态" disabled>${options(['鲜品','冻品','活体','冷鲜'],'','请选择鲜冻状态')}</select>`)}${field('规格 <span>*</span>','<input name="custom_spec" aria-label="自定义规格" maxlength="160" placeholder="部位、产地、等级、重量、包装等" disabled>')}</div>`:''}${field('供货价格 <span>*</span>',`<div class="price-input"><input inputmode="decimal" name="price" aria-label="供货价格" type="number" step="0.0001" min="0.0001" value="${esc(q.price==null?'':jin(q.price))}" required placeholder="请输入价格"><select name="unit" aria-label="计价单位">${options([['jin','元/市斤'],['kg','元/kg'],['ton','元/吨']],'jin')}</select></div>${q.priceFix?`<small class="fix-note">这条按口径还原过：原录入 ${moneyJin(q.priceFix.raw)} 元/市斤，${esc(q.priceFix.reason)}。保存后会以还原后的价格入库。</small>`:''}`)}${field('价格口径 <span>*</span>',`<select name="basis" aria-label="价格口径" required>${options(Object.entries(bases),q.basis,'核实后选择价格口径')}</select>`)}${field('供应商 / 市场 <span>*</span>',`<input name="supplier" aria-label="供应商" value="${esc(q.supplier)}" required maxlength="120" placeholder="尽量统一供应商名称">`)}${field('联系手机',`<input type="tel" inputmode="tel" name="contact_mobile" aria-label="联系手机" maxlength="24" value="${esc(quoteMobile(q.notes))}" placeholder="手机号码（选填）">`)}${field('报价省份 <span>*</span>',`<select name="province" aria-label="报价省份" required>${options(provinces,q.province,'请选择省份')}</select>`)}${field('城市',`<input name="city" aria-label="城市" maxlength="60" value="${esc(q.city)}" placeholder="例如：潍坊">`)}${field('起订量',`<input name="min_order" aria-label="起订量" maxlength="100" value="${esc(q.min_order)}" placeholder="例如：500 kg">`)}${field('报价日期 <span>*</span>',`<input name="quoted_on" aria-label="报价日期" type="date" value="${q.quoted_on}" max="${dayString()}" required>`)}${field('有效期 <span>*</span>',`<select name="valid_months" aria-label="有效期" required>${options(validOptions,validCurrent)}</select><small>按报价日自动推算到期日；到期后自动退出均价与比价，不再显示为有效报价。</small>`)}${field('运费',`<div class="price-input"><input inputmode="decimal" name="freight" aria-label="运费" type="number" step="0.01" min="0" value="${esc(q.freight==null?'':jin(q.freight))}" placeholder="未知留空"><select name="freight_unit" aria-label="运费计价单位">${options([['jin','元/市斤'],['kg','元/kg'],['ton','元/吨']],'jin')}</select></div><small>按斤、吨报价会自动折算成元/市斤；到货价已含运时留空。</small>`)}${unlocked()?`${field('来源方式',`<select name="source" aria-label="来源方式">${options([['manual','人工询价'],['engine','引擎采集 / 手动补录']],q.source)}</select>`)}${field('来源名称',`<input name="source_name" aria-label="来源名称" maxlength="120" value="${esc(q.source_name)}" placeholder="电话、微信或行情网站名称">`)}${field('原始链接',`<input name="source_url" aria-label="原始链接" type="url" value="${esc(q.source_url)}" placeholder="链接（可选）">`)}`:`<input type="hidden" name="source" value="${esc(q.source)}"><input type="hidden" name="source_name" value="${esc(q.source_name)}"><input type="hidden" name="source_url" value="${esc(q.source_url)}">`}${field('备注 / 询价联系人',`<textarea name="notes" aria-label="备注" maxlength="2000" placeholder="品质、账期、联系人、特殊条件等">${esc(withoutQuoteMobile(q.notes))}</textarea>`,true)}<div class="subtle full">${admin()?'保存后由系统即时核价：符合口径直接入库，明显有误的记录不予采用并写明原因。':'提交后由系统自动核价，通过即入库，不需要管理员逐条确认。'}</div></div></div><div class="dialog-foot"><button type="button" class="btn" data-action="close">取消</button><button type="submit" class="btn primary">${existing?'保存修改':admin()?'保存报价':'提交审核'}</button></div></form>`);
  const productSelect=dialog.querySelector('[name=product_id]');
  const customFields=dialog.querySelector('#custom-product-fields');
  if(customFields){
@@ -689,12 +725,17 @@ function quoteForm(existing,lead) {
   }
   dialog.querySelector('#custom-product-button').addEventListener('click',()=>{productSelect.value='__new__';productSelect.dispatchEvent(new Event('change'));customFields.querySelector('input').focus();});
  }
- dialog.querySelector('[name=source]').addEventListener('change',e=>{const status=dialog.querySelector('[name=status]');if(status&&e.target.value==='engine')status.value='pending';});
+
 }
 function quoteDetail(id) {
  const q=data.quotes.find(q=>q.id===id); if(!q)return;
  const p=product(q.product_id);
- showDialog(dialogHead('报价详情',productLabel(p))+`<div class="form-body"><div class="form-grid">${[['供应商',q.supplier],['联系方式',quoteMobile(q.notes)||'未填写'],['地区',`${q.province} ${q.city}`],['供货价格',`¥ ${moneyJin(q.price)} / 市斤${q.priceFix?`<div class="fix-note">已按口径还原：原录入 ${moneyJin(q.priceFix.raw)} 元/市斤 · ${esc(q.priceFix.reason)}</div>`:''}`],['价格口径',bases[q.basis]],['报价日期',q.quoted_on],['有效期',q.valid_until],['起订量',q.min_order||'未填写'],['运费（元/市斤）',q.freight!=null?`¥ ${moneyJin(q.freight)}`:'待询'],['状态',`${statuses[q.status]}${q.valid_until<dayString()?' · 已过期':''}`],['入库方式',autoImported(q)?`系统自动入库（白条品类，有效期默认 ${AUTO_VALID_MONTHS} 个月）`:'人工确认入库']].map(([l,v])=>field(l,`<div>${esc(v)}</div>`)).join('')}${admin()?field('出处',`<div>${esc(q.source==='engine'?'引擎采集':'人工询价')} · ${esc(q.source_name||'未填写')}</div>${q.source_url&&/^https?:\/\//i.test(q.source_url)?`<div class="source-url"><a target="_blank" rel="noopener noreferrer" href="${esc(q.source_url)}">${esc(q.source_url)}</a></div>`:'<div class="source-url subtle">未提供源网址</div>'}`,true):''}${field('备注',`<div style="white-space:pre-wrap;line-height:1.8">${esc(safeNotes(q.notes))}</div>`,true)}${q.reviewed_at?field('最近审核时间',`<span class="subtle">${esc(new Date(q.reviewed_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}))}</span>`,true):''}</div></div><div class="dialog-foot">${admin()?`<button class="btn" data-edit="${esc(q.id)}">编辑报价</button>${q.status==='pending'?`<button class="btn danger" data-review="rejected" data-id="${esc(q.id)}">忽略</button><button class="btn primary" data-review="approved" data-id="${esc(q.id)}">确认入库</button>`:q.status==='approved'?`<button class="btn danger" data-review="rejected" data-id="${esc(q.id)}" title="标记后这条报价不再计入均价，数据保留，随时可在这里恢复">不参与均价</button>`:q.status==='rejected'?`<button class="btn primary" data-review="approved" data-id="${esc(q.id)}">恢复参与均价</button>`:''}`:''}<button class="btn" data-action="close">关闭</button></div>`);
+ const today=dayString();
+ const expired=q.valid_until<today;
+ const statusText=q.deleted_at?'已删除（不再出现在行情里）':`${statuses[q.status]||q.status}${expired?' · 已过期，自动下架':''}`;
+ // 2026-12-02（1202-06）：管理员核对出问题可以直接删。删除是软删除（deleted_at），
+ // 记录仍在库里、可恢复，不会把别人的统计改得无迹可查；到期报价自动下架，不占行情列表。
+ showDialog(dialogHead('报价详情',productLabel(p))+`<div class="form-body"><div class="form-grid">${[['供应商',q.supplier],['联系方式',quoteMobile(q.notes)||'未填写'],['地区',`${q.province} ${q.city}`],['供货价格',`¥ ${moneyJin(q.price)} / 市斤${q.priceFix?`<div class="fix-note">已按口径还原：原录入 ${moneyJin(q.priceFix.raw)} 元/市斤 · ${esc(q.priceFix.reason)}</div>`:''}`],['价格口径',bases[q.basis]],['报价日期',q.quoted_on],['有效期',`${q.valid_until}${expired?'（已到期，自动退出均价）':''}`],['起订量',q.min_order||'未填写'],['运费（元/市斤）',q.freight!=null?`¥ ${moneyJin(q.freight)}`:'待询'],['状态',statusText],['入库方式',autoImported(q)?`系统自动核价入库（有效期默认 ${AUTO_VALID_MONTHS} 个月）`:q.status==='approved'?'人工录入 · 系统核价通过':'人工录入 · 系统核价中']].map(([l,v])=>field(l,`<div>${esc(v)}</div>`)).join('')}${admin()?field('出处',`<div>${esc(q.source==='engine'?'引擎采集':'人工询价')} · ${esc(q.source_name||'未填写')}</div>${q.source_url&&/^https?:\/\//i.test(q.source_url)?`<div class="source-url"><a target="_blank" rel="noopener noreferrer" href="${esc(q.source_url)}">${esc(q.source_url)}</a></div>`:'<div class="source-url subtle">未提供源网址</div>'}`,true):''}${field('备注',`<div style="white-space:pre-wrap;line-height:1.8">${esc(safeNotes(q.notes))}</div>`,true)}${q.reviewed_at?field('最近核价时间',`<span class="subtle">${esc(new Date(q.reviewed_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}))}</span>`,true):''}</div></div><div class="dialog-foot">${admin()&&!q.deleted_at?`<button class="btn" data-edit="${esc(q.id)}">编辑报价</button>${q.status==='approved'?`<button class="btn" data-review="rejected" data-id="${esc(q.id)}" title="保留记录，但不计入均价">不参与均价</button>`:q.status==='rejected'?`<button class="btn" data-review="approved" data-id="${esc(q.id)}">恢复参与均价</button>`:''}<button class="btn danger" data-delete-quote="${esc(q.id)}">删除这条</button>`:''}<button class="btn" data-action="close">关闭</button></div>`);
 }
 // 核价品类管理：改名 / 停用 / 删除（可恢复），停用后全站核价入口一并移除。
 function categoryDialog() {
@@ -804,7 +845,8 @@ function exportData() {
   const showOrigin=admin();
   const base=['品类','产品','状态','规格','供应商','省份','城市','供货价（元/市斤）','报价口径','运费（元/市斤）','起订量','报价日期','有效至'];
   header=showOrigin?[...base,'来源','原始链接','审核状态','备注']:[...base,'审核状态','备注'];
-  const quotes=state.page==='settings'?(state.settingsView==='review'?data.quotes.filter(q=>q.status===state.reviewStatus):data.quotes):comparisonRows();
+  // 设置页导出全部报价（含历史），总览页只导出当前筛选结果。报价审核下线后不再按状态分表。
+  const quotes=state.page==='settings'?data.quotes:comparisonRows();
   rows=quotes.map(q=>{const p=product(q.product_id);const core=[p?.category,p?.name,p?.state,p?.spec,q.supplier,q.province,q.city,jin(q.price),bases[q.basis],jin(q.freight),q.min_order,q.quoted_on,q.valid_until];return showOrigin?[...core,q.source_name,q.source_url,statuses[q.status],q.notes]:[...core,statuses[q.status],safeNotes(q.notes)];});
  }
  download('\uFEFF'+[header,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n'),`肉价通-${state.page==='overview'?'供货报价':state.page}-${dayString()}.csv`);
@@ -850,10 +892,10 @@ document.addEventListener('click',event=>{
    data=await store.addProduct(q.product);
   }
   data=await store.saveQuote(quote);dialog.close();render();
-  toast(quote.status==='approved'?'已确认入库；参考均价已更新':'已保存到待确认列表');
+  toast(quote.status==='approved'?'已入库；参考均价已更新':'已提交，系统核价中');
  },el);return;}
  if(el.dataset.dismissLead){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.dismissLead(el.dataset.dismissLead);render();toast('已忽略该线索');},el);return;}
- if(el.dataset.undoLead){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.undoLeadQuote(el.dataset.undoLead);render();managedLeadsDialog();toast('已撤销入库，线索回到待审列表');},el);return;}
+ if(el.dataset.undoLead){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.undoLeadQuote(el.dataset.undoLead);render();managedLeadsDialog();toast('已撤销入库，线索回到待处理');},el);return;}
  if(el.dataset.deleteLead){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.deleteLead(el.dataset.deleteLead);render();managedLeadsDialog();toast('线索已移出队列，可在「已处理」恢复');},el);return;}
  if(el.dataset.deleteProduct){
   const pid=el.dataset.deleteProduct;
@@ -864,7 +906,7 @@ document.addEventListener('click',event=>{
   execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.deleteProduct(pid);render();toast('产品已删除');},el);
   return;
  }
- if(el.dataset.restoreLead){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.setLeadStatus(el.dataset.restoreLead,'pending');render();managedLeadsDialog();toast('已恢复为待审线索');},el);return;}
+ if(el.dataset.restoreLead){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.setLeadStatus(el.dataset.restoreLead,'pending');render();managedLeadsDialog();toast('已重新交给系统，下次采集时会再判定');},el);return;}
  if(el.dataset.catRename){categoryRenameDialog(el.dataset.catRename);return;}
  if(el.dataset.catDelete){categoryDeleteDialog(el.dataset.catDelete);return;}
  if(el.dataset.catDisable){execute(async()=>{if(!admin())throw new Error('需要管理员权限');data=await store.toggleCategory(el.dataset.catDisable,true);render();categoryDialog();toast('品类已停用，可在管理里恢复');},el);return;}
@@ -887,8 +929,16 @@ document.addEventListener('click',event=>{
   return;
  }
  if(el.dataset.detail){quoteDetail(el.dataset.detail);return;}
+ // 1202-06：核对后直接删除（管理员）。先确认一句，避免误点；删除后可恢复，不是物理删除。
+ if(el.dataset.deleteQuote){
+  const q=data.quotes.find(x=>x.id===el.dataset.deleteQuote);
+  if(!q)return;
+  const tip=`删除这条报价？\n${productLabel(product(q.product_id))} · ${q.province} · ¥${moneyJin(q.price)}/市斤\n删除后不再出现在行情与均价里；记录仍保留，必要时可恢复。`;
+  if(globalThis.confirm&&!globalThis.confirm(tip))return;
+  execute(async()=>{data=await store.deleteQuote(el.dataset.deleteQuote,'人工核对后删除');dialog.close();render();toast('报价已删除，不再参与均价');},el);
+  return;
+ }
  if(el.dataset.edit){quoteForm(data.quotes.find(q=>q.id===el.dataset.edit));return;}
- if(el.dataset.reviewStatus){changeValue({reviewStatus:el.dataset.reviewStatus});return;}
  // 价格口径体检：按原值保留 / 恢复全部。只记本机豁免，不改数据库里的报价。
  if(el.dataset.unitKeep){addUnitExempt(el.dataset.unitKeep);store.refreshUnits();render();toast('这一条按原值保留，不再自动还原');return;}
  if(el.dataset.unitReset){clearUnitExempt();store.refreshUnits();render();toast('已恢复全部自动还原');return;}
@@ -1067,14 +1117,15 @@ document.addEventListener('submit',event=>{
    if(phone&&!/^(?:\+86)?1[3-9]\d{9}$/.test(phone))throw new Error('请填写有效的手机号码');
    delete fields.contact_mobile;
    fields.notes=[withoutQuoteMobile(fields.notes),phone?'联系手机：'+phone:''].filter(Boolean).join('\n');
-   const quote={...old,...fields,valid_until:validUntil,id:old?.id||crypto.randomUUID(),price:normalizePrice(fields.price,fields.unit),freight,supplier:fields.supplier.trim(),status:admin()?fields.status:'pending',created_at:old?.created_at||new Date().toISOString()};
+   const quote={...old,...fields,valid_until:validUntil,id:old?.id||crypto.randomUUID(),price:normalizePrice(fields.price,fields.unit),freight,supplier:fields.supplier.trim(),// 2026-12-02（1202-03）：管理员保存即入库；其他人提交后由系统核价（pending 只是过场状态）。
+    status:admin()?'approved':'pending',created_at:old?.created_at||new Date().toISOString()};
    delete quote.unit;
    delete quote.freight_unit;
    delete quote.valid_months;
    if(form.dataset.leadId)quote.collection_item_id=form.dataset.leadId;
    validateQuote(quote,customProduct?[...data.products,customProduct]:data.products);
    if(customProduct&&!data.products.some(p=>p.id===customProduct.id))data=await store.addProduct(customProduct);
-   data=await store.saveQuote(quote);dialog.close();render();toast(quote.status==='approved'?'报价已入库，参考均价已更新':'已保存到待确认列表');
+   data=await store.saveQuote(quote);dialog.close();render();toast(quote.status==='approved'?'报价已入库，参考均价已更新':'已提交，系统核价中');
   }
   if(form.id==='category-rename-form') {
    if(!admin())throw new Error('需要管理员权限');

@@ -1,6 +1,7 @@
 export const provinces = ['北京','天津','河北','山西','内蒙古','辽宁','吉林','黑龙江','上海','江苏','浙江','安徽','福建','江西','山东','河南','湖北','湖南','广东','广西','海南','重庆','四川','贵州','云南','西藏','陕西','甘肃','青海','宁夏','新疆','台湾','香港','澳门'];
 export const bases = { factory: '出厂 · 含税 · 不含运', delivered: '到货 · 含税', untaxed: '出厂 · 未税 · 不含运' };
-export const statuses = { approved: '已入库', pending: '待确认', rejected: '已忽略' };
+// 2026-12-02（1202-03）：不再有「待确认」这个人工队列；pending 只作为系统核价的瞬时状态。
+export const statuses = { approved: '已入库', pending: '系统核价中', rejected: '未采用' };
 export function dayString(date = new Date()) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit' }).format(date);
 }

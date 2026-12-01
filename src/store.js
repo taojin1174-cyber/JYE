@@ -249,6 +249,30 @@ export const store={
     if(cloud){await request(`/rest/v1/quotes?id=eq.${encodeURIComponent(id)}`,{method:'PATCH',body:{status}});return this.reload();}
     const next=structuredClone(data);Object.assign(next.quotes.find(q=>q.id===id),{status,reviewed_at:new Date().toISOString(),reviewed_by:this.member.id});localAudit(next,'quote_reviewed',id,{status});persist(next);return viewData();
   },
+  // 2026-12-02（1202-06）：管理员核对后直接删除报价。
+  // 云端要经过两次 RPC：guard_quote 不允许直接改 deleted_at，「删除」必须是一条申请 + 审批；
+  // 这里由管理员本人一次完成两步，效果是「点删除即删除」，但留痕与管理审计仍在。
+  // 删除是软删除：deleted_at 打标记，记录留在库里，需要时可由 restore_quote 恢复。
+  async deleteQuote(id, reason = '核对后删除'){
+    requireAdmin();
+    const quote=data.quotes.find(q=>q.id===id);
+    if(!quote)throw new Error('报价不存在，请刷新后重试');
+    if(quote.deleted_at)throw new Error('这条报价已经删除');
+    const why=String(reason||'').trim()||'核对后删除';
+    if(why.length<4)throw new Error('请填写至少 4 个字的删除原因');
+    if(cloud){
+      const requestId=await request('/rest/v1/rpc/request_quote_deletion',{method:'POST',body:{p_quote_id:id,p_reason:why}});
+      if(!requestId)throw new Error('删除申请没有返回编号，请刷新后重试');
+      await request('/rest/v1/rpc/review_quote_deletion',{method:'POST',body:{p_request_id:requestId,p_decision:'approved',p_note:why}});
+      return this.reload();
+    }
+    const next=structuredClone(data);
+    const target=next.quotes.find(q=>q.id===id);
+    Object.assign(target,{deleted_at:new Date().toISOString(),deleted_by:this.member?.id||null,deletion_request_id:null});
+    localAudit(next,'quote_deleted',id,{reason:why});
+    persist(next);
+    return viewData();
+  },
   async requestDeletion(id,reason){
     const quote=data.quotes.find(q=>q.id===id);if(!canRequestDeletion(this.member,quote))throw new Error('仅可按授权申请删除本人报价');checkReason(reason);
     if(cloud){await request('/rest/v1/rpc/request_quote_deletion',{method:'POST',body:{p_quote_id:id,p_reason:reason.trim()}});return this.reload();}

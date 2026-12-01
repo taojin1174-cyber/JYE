@@ -14,6 +14,8 @@
 //   ... --dry-run          只算不写，打印将要入库的条数
 //   ... --limit 1          只处理一条，用于验证写库链路
 import { autoConvertible, buildQuickQuote, dedupeAutoQuotes, guardOutliers, guardPriceBand, AUTO_VALID_MONTHS } from '../src/lead-quick.js';
+// 系统核价规则：与页面、历史待确认清理共用一套，避免「云端放行、页面拒收」两套标准。
+import { auditQuote } from '../src/review-rules.js';
 import { dayString } from '../src/core.js';
 import { pathToFileURL } from 'node:url';
 
@@ -72,7 +74,7 @@ async function main() {
 
   const [leads, quotes, products] = await Promise.all([
     readAll(`/rest/v1/collection_items?select=${LEAD_FIELDS}&status=eq.pending&kind=eq.supply&order=fetched_at.desc`),
-    readAll('/rest/v1/quotes?select=id,product_id,province,city,price,supplier,status,valid_until,collector_key,collection_item_id,notes'),
+    readAll('/rest/v1/quotes?select=id,product_id,province,city,price,supplier,status,quoted_on,valid_until,collector_key,collection_item_id,notes'),
     readAll('/rest/v1/products?select=id,category,name,state,spec'),
   ]);
 
@@ -85,15 +87,22 @@ async function main() {
 
   const fresh = [];
   const promote = [];            // 上次插入成功但确认没走到，这次补确认
+  const retire = [];             // 历史 pending 判为不合规，改为 rejected，不再留在待确认队列
   const skip = { done: 0, pending: 0 };
+  const referenceApproved = quotes.filter(q => q.status === 'approved');
   for (const lead of convertible) {
     const key = `auto:${lead.id}`;
     const existing = byKey.get(key) || byLead.get(lead.id);
     if (!existing) { fresh.push(lead); continue; }
-    if (existing.status === 'approved') skip.done += 1;
-    // 带护栏标记的是系统主动压下来的异常价，任何时候都不自动确认，否则护栏等于被自己绕过。
-    else if (shouldPromote(existing)) promote.push(existing.id);
-    else skip.pending += 1;      // 被护栏压住，或已被人工忽略 / 剔除，不复活
+    if (existing.status === 'approved') { skip.done += 1; continue; }
+    // 历史 pending 一律交给系统核价，不再等人工：合规的补确认，不合规的直接 retired。
+    if (existing.status === 'pending') {
+      const verdict = auditQuote(existing, { products, reference: referenceApproved, today });
+      if (verdict.status === 'approved') promote.push(existing.id);
+      else retire.push(existing.id);
+      continue;
+    }
+    skip.pending += 1;           // 已忽略 / 已剔除的记录不复活
   }
 
   // 已有记录不占位去重：approve 的占位，pending 的不占（它自己要被 promote，不是重复）
@@ -113,14 +122,23 @@ async function main() {
   // 相对护栏之后再按品类常识区间兜一次：一批全是脏数据时，相对护栏的中位价也会被带偏。
   guardPriceBand(unique.map(b => b.quote), new Map(unique.map(b => [b.quote.id, b.product.name])));
 
-  const limited = LIMIT ? unique.slice(0, LIMIT) : unique;
-  const approved = limited.filter(b => b.quote.status === 'approved');
-  const toReview = limited.filter(b => b.quote.status !== 'approved');
+  // 最后一道是系统核价：护栏标出来的、以及规则本身认为不可能的，都不再写成 pending 入库。
+  // 通过的直接 approved，未通过的本次不入库（原文仍在线索表里，随时可重新核对）。
+  const verdictOf = new Map(unique.map(b => [b.quote.id, auditQuote(b.quote, { products: pool, reference: existingForDedupe, today })]));
+  const audited = unique.filter(b => verdictOf.get(b.quote.id).status === 'approved');
+  const declined = unique.length - audited.length;
+  for (const b of unique) {
+    const v = verdictOf.get(b.quote.id);
+    if (v.status !== 'approved') console.log(`  未采用 ${b.quote.product_id}｜${b.quote.province}${b.quote.city || ''}｜${b.quote.price} 元/kg｜${v.reason}`);
+  }
+
+  const limited = LIMIT ? audited.slice(0, LIMIT) : audited;
+  const approved = limited;
   const merged = built.length - unique.length;
 
   console.log(`待审供货线索 ${leads.length} 条｜含白条且可判 ${convertible.length} 条`);
   console.log(`已入库跳过 ${skip.done} 条｜待确认 ${skip.pending} 条｜本次新增 ${limited.length} 条（重复合并 ${merged} 条）`);
-  console.log(`其中直接确认 ${approved.length} 条、价格异常转待确认 ${toReview.length} 条｜待补确认 ${promote.length} 条`);
+  console.log(`其中系统核价通过 ${approved.length} 条、未采用 ${declined} 条｜待补确认 ${promote.length} 条｜历史待确认转未采用 ${retire.length} 条`);
 
   if (DRY) {
     for (const b of limited.slice(0, 10)) {
@@ -146,7 +164,7 @@ async function main() {
   }
   if (fixedSpec) console.log(`修正存量产品规格 ${fixedSpec} 个，使其进入均价统计`);
 
-  if (!limited.length && !promote.length) {
+  if (!limited.length && !promote.length && !retire.length) {
     console.log('没有需要入库的白条报价');
     return;
   }
@@ -202,6 +220,18 @@ async function main() {
     }
   }
 
+  // 历史待确认里被判为不合规的，统一转 rejected：不再出现在「待确认」，也不进均价。
+  let retired = 0;
+  for (const batch of chunk(retire, 60)) {
+    try {
+      await request(`/rest/v1/quotes?id=in.(${batch.join(',')})&status=eq.pending`, { method: 'PATCH', body: { status: 'rejected' } });
+      retired += batch.length;
+    } catch (error) {
+      console.warn(`历史待确认转未采用失败（${batch.length} 条）：${error.message}`);
+    }
+  }
+  if (retire.length) console.log(`历史待确认转未采用 ${retired} / ${retire.length} 条`);
+
   // 线索置为已入库：入库过的线索不应继续留在待审队列。失败不影响报价本身，
   // 下次运行会因 collector_key 唯一约束跳过报价、只补这一步。
   const leadIds = limited.map(b => b.lead.id);
@@ -221,7 +251,7 @@ async function main() {
   }, {});
   console.log(`写入报价 ${inserted} 条｜确认 ${confirmed} 条｜有效期默认 ${AUTO_VALID_MONTHS} 个月`);
   console.log(`按产品：${Object.entries(byProduct).map(([k, v]) => `${k} ${v}`).join('｜') || '—'}`);
-  if (toReview.length) console.log(`转待确认（价格异常）：${toReview.map(b => `${b.quote.price} 元/kg ${b.quote.province}${b.quote.city}`).join('、')}`);
+  if (declined) console.log(`未采用（系统核价）：${declined} 条，未写入数据库`);
   // 插入成功却一条也确认不了，等于自动入库失效、只是往队列里塞待审。这种情况必须让工作流红，
   // 不能因为「脚本没抛异常」就当成跑通了。
   if (approved.length && !confirmed) throw new Error('报价已写入但无法确认，请检查数据库触发器 guard_quote 与写库权限');

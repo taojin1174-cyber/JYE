@@ -11,6 +11,8 @@ on:
       - 'scripts/consume-pending.mjs'
       - 'scripts/queue-leads.mjs'
       - 'scripts/auto-import-white-strip.mjs'
+      - 'scripts/auto-review-quotes.mjs'
+      - 'src/review-rules.js'
       - 'scripts/roujiaosuo-*.mjs'
       - 'src/lead-quick.js'
       - 'src/core.js'
@@ -114,6 +116,16 @@ jobs:
       - name: Auto import white-strip quotes
         continue-on-error: true
         run: node scripts/auto-import-white-strip.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+      # 系统核价（2026-12-02 用户要求）：报价不再人工逐条确认。
+      # 页面与入库脚本都已改为「入库即核价」，这一步把历史积压的 pending 一次性判完：
+      # 合规的转 approved，不合规的转 rejected，跑完后待确认队列归零，也不会再增长。
+      - name: System review pending quotes
+        continue-on-error: true
+        run: node scripts/auto-review-quotes.mjs
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

@@ -83,8 +83,15 @@ jobs:
 
       # 肉交所四品类（清远鸡 / 白条鹅 / 清远麻鸡 / 鸽子）过去只在本机抓，
       # 本机不开机就断更。这里改为云端直接抓公开页面，抓完写库，快照不落仓库。
+      # 2026-12-01：扩到 67 个品类/部位词后，逐条抓详情让这一步卡了 40+ 分钟仍未入库。
+      # 入库必需字段（标题/单价/仓库地区/发布日期/原文链接）列表页已全部给出，
+      # 详情只补联系人与规格，不参与自动入库判定。云端只抓列表，几分钟跑完。
+      # timeout 兜底：即使站点变慢也不会无限占用 runner，保证当天线索当天进库。
       - name: Scrape frozen-poultry marketplace
         continue-on-error: true
+        timeout-minutes: 20
+        env:
+          RJ_SKIP_DETAIL: '1'
         run: |
           mkdir -p data
           node scripts/roujiaosuo-scrape.mjs

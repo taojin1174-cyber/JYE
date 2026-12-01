@@ -26,6 +26,13 @@ const ONLY = String(process.env.RJ_ONLY || '').split(',').map(s => s.trim()).fil
 const HARD_CAP = Number(process.env.RJ_MAX_PAGES) > 0 ? Number(process.env.RJ_MAX_PAGES) : 0;
 const pageCap = kw => (HARD_CAP ? Math.min(HARD_CAP, PAGE_CAP[kw] || MAX_PAGES) : PAGE_CAP[kw] || MAX_PAGES);
 const KEYWORDS = ONLY.length ? ALL_KEYWORDS.filter(k => ONLY.includes(k)) : ALL_KEYWORDS;
+// 2026-12-01：云端定时任务用「只抓列表」模式。
+// 入库真正需要的字段——标题、单价、仓库地区、发布日期、原文链接——列表页已全部给出，
+// 详情只补联系人/电话/规格/认证等展示信息，不参与 autoConvertible 判定。
+// 逐条抓详情曾把云端采集拖到 40+ 分钟仍未进库（67 词 × 每页 20 条 ≈ 5400 条详情），
+// 跳过详情后只剩 270 次列表请求，几分钟跑完，当天线索能当天进库。
+// 本机想补展示信息时不设这个变量，仍按原样抓详情。
+const SKIP_DETAIL = String(process.env.RJ_SKIP_DETAIL || '') === '1';
 const dayString = (d = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const TODAY = dayString();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -177,18 +184,29 @@ async function main() {
   console.log(`[汇总] 去重后 ${rows.length} 条，开始抓详情…`);
 
   let done = 0, failed = 0;
-  for (let i = 0; i < rows.length; i += 3) {
-    const batch = rows.slice(i, i + 3);
-    await Promise.all(batch.map(async row => {
-      try {
-        const html = await get(row.url);
-        Object.assign(row, parseDetail(html));
-        row.detail_ok = true;
-      } catch (e) { row.detail_ok = false; row.detail_error = e.message; failed++; }
-      done++;
-      if (done % 20 === 0) console.log(`[详情] ${done}/${rows.length}（失败 ${failed}）`);
-    }));
-    await sleep(220);
+  if (SKIP_DETAIL) {
+    // 列表字段已足够入库：import-roujiaosuo-leads.mjs 读 title / price_text / warehouse /
+    // updated_text / url / category，详情里的 contact、spec_weight 只是展示补充，缺了写「未公开」。
+    // 这里显式把详情字段置空并保持 detail_ok=true，让导入端按列表值走 fallback。
+    console.log('[详情] 跳过（RJ_SKIP_DETAIL=1），仅用列表字段入库');
+    for (const row of rows) {
+      row.detail_ok = true;
+      row.skip_detail = true;
+    }
+  } else {
+    for (let i = 0; i < rows.length; i += 3) {
+      const batch = rows.slice(i, i + 3);
+      await Promise.all(batch.map(async row => {
+        try {
+          const html = await get(row.url);
+          Object.assign(row, parseDetail(html));
+          row.detail_ok = true;
+        } catch (e) { row.detail_ok = false; row.detail_error = e.message; failed++; }
+        done++;
+        if (done % 20 === 0) console.log(`[详情] ${done}/${rows.length}（失败 ${failed}）`);
+      }));
+      await sleep(220);
+    }
   }
   for (const row of rows) {
     row.category = classify(row);

@@ -80,21 +80,25 @@ for (const [hash, markers] of cases) {
   });
 }
 
-test('基础设置页：六个面板是可折叠卡片，产品库带删除入口', async () => {
+test('基础设置页：七个面板是可折叠卡片，产品库带删除入口', async () => {
   const app = stubDom('#settings/general');
   await import('../src/app.js?route=settings-fold');
   const html = app.innerHTML;
   const folds = html.match(/<details class="panel fold[ "]/g) || [];
-  assert.equal(folds.length, 6, '产品库/数据来源/统计口径/团队与访问/改进建议/最近入库都应是折叠卡片');
+  assert.equal(folds.length, 7, '产品库/数据来源/统计口径/数据备份/账户与权限/改进建议/最近入库都应是折叠卡片');
   assert.ok(!/<section class="panel">/.test(html), '基础设置不应再有不可折叠的面板');
   assert.match(html, /data-delete-product="/, '产品库应提供删除按钮');
   assert.match(html, /data-action="add-product"/, '产品库应保留添加按钮');
   // 收起态是紧凑入口卡：图标块 + 标题 + 一行副标题，副标题不能放在 h2 里（会被窄屏样式隐藏）。
-  assert.equal((html.match(/class="fold-icon"/g) || []).length, 6, '六张卡都应有图标块');
-  assert.equal((html.match(/class="fold-title"/g) || []).length, 6, '六张卡都应有标题容器');
+  assert.equal((html.match(/class="fold-icon"/g) || []).length, 7, '七张卡都应有图标块');
+  assert.equal((html.match(/class="fold-title"/g) || []).length, 7, '七张卡都应有标题容器');
   assert.match(html, /<small>[\d]+ 个规格<\/small>/, '产品库应显示规格数量');
   assert.match(html, /<small>人工确认后入库<\/small>/);
   assert.match(html, /<h2>最近入库<\/h2>/, '最近入库应作为折叠卡收在这里，不再占用总览页');
+  // 2026-12-02（1202-04）：账户功能收进基础设置，不再单独占一个栏目。
+  assert.match(html, /data-account-fold/, '账户与权限应是基础设置里的折叠卡');
+  assert.match(html, /<h2>账户与权限<\/h2>/);
+  assert.match(html, /data-action="lock-access"/, '账户卡里保留退出访问');
 });
 
 test('1201-02/03 数据中心：来源目录与线索标题默认折叠', async () => {
@@ -916,4 +920,29 @@ test('切换风格：点 APPLE 风立即全站生效并记在本机', async () =
   app.__click({ skinChoice: 'classic' });
   assert.equal(globalThis.document.documentElement.dataset.skin, 'classic');
   assert.equal(globalThis.localStorage.getItem('rjt-skin'), 'classic');
+});
+
+// 2026-12-02（1202-02）：选了品类就进入这条产品线，筛选参数下面不该再挂一张
+// 「该品类记录最多的规格」卡（用户在白羽鸡页面看到鸡爪卡，认为多余）。
+test('1202-02 选定品类后不再渲染品类概览卡', async () => {
+  const app = stubDom('#overview');
+  await import('../src/app.js?route=1202-cat-card');
+  assert.match(app.innerHTML, /class="cards"/, '全部品类时应保留品类概览');
+  app.__change({ filter: 'category' }, '鸡');
+  assert.doesNotMatch(app.innerHTML, /class="cards"/, '选定品类后不再显示代表规格卡');
+});
+
+// 2026-12-02（1202-03/04）：系统设置顶栏显示数据库更新时间；「账户」不再单列一栏。
+test('1202-03/04 系统设置：顶栏带数据库更新时间，账户并入基础设置', async () => {
+  const app = stubDom('#settings', { discovery: snapshot });
+  await import('../src/app.js?route=1202-db-stamp');
+  assert.match(app.innerHTML, /class="db-stamp"[^>]*>数据更新 2026-11-11 09:00</, '应显示年月日时分（北京时间）');
+  assert.equal((app.innerHTML.match(/data-settings-view="/g) || []).length, 3, '栏目应收回到三个');
+  assert.doesNotMatch(app.innerHTML, /data-settings-view="account"/, '账户不再单独占栏目');
+
+  // 旧链接仍可用：落到基础设置，并把账户卡展开滚到视野内。
+  const old = stubDom('#settings/account');
+  await import('../src/app.js?route=1202-old-account');
+  assert.match(old.innerHTML, /<h2>账户与权限<\/h2>/);
+  assert.doesNotMatch(old.innerHTML, /data-settings-view="account"/);
 });

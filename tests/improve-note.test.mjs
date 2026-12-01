@@ -9,11 +9,13 @@ test('版块自动识别：总览只记版块，系统设置细分到四个视�
   assert.deepEqual(improveSpot('settings', 'sources', {}), { module: '系统设置 · 数据中心', context: '' });
   assert.deepEqual(improveSpot('settings', 'review', {}), { module: '系统设置 · 报价审核', context: '' });
   assert.deepEqual(improveSpot('settings', 'general', {}), { module: '系统设置 · 基础设置', context: '' });
-  // 2026-11-30 新增「账户」栏目（右上角账户入口迁入），从这页记的建议要归对版块。
-  assert.deepEqual(improveSpot('settings', 'account', {}), { module: '系统设置 · 账户', context: '' });
+  // 2026-12-02（1202-04）：账户并入基础设置，从这里记的建议归到基础设置，不再单开栏目。
+  assert.deepEqual(improveSpot('settings', 'account', {}), { module: '系统设置 · 基础设置', context: '' });
   // 未知视图不能让记录丢版块，落回数据中心。
   assert.equal(improveSpot('settings', 'unknown', {}).module, '系统设置 · 数据中心');
+  // 「系统设置 · 账户」仍留在清单里，只为让 12-02 之前的历史记录还能按版块筛出来。
   assert.equal(IMPROVE_MODULES.length, 5);
+  assert.ok(IMPROVE_MODULES.includes('系统设置 · 账户'));
 });
 
 test('版块自动识别：总览带上当前品类与规格，作为这条记录的位置', () => {
@@ -49,7 +51,7 @@ test('汇总文字：抬头就是版块 / 位置，逐条带上下文与时间',
     { module: '系统设置 · 基础设置', context: '', content: '产品库删除按钮太靠右', created_at: '2026-11-30T05:20:00.000Z' },
   ];
   const text = improvementText(rows, new Date('2026-11-30T05:20:00.000Z'));
-  assert.match(text, /^肉价通 · 改进清单 \| 11-30 13:20 · 共 2 条\n站点：肉价通（bbroot01\.bbroot\.com）/);
+  assert.match(text, /^肉价通 · 改进清单 \| 2026-11-30 13:20 · 共 2 条\n站点：肉价通（bbroot01\.bbroot\.com）/);
   assert.match(text, /1130-01 位置：行情总览 › 鸡 · 白条鸡\n内容：品类卡片价格字号偏小\n时间：11-30 13:18/);
   assert.match(text, /1130-02 位置：系统设置 · 基础设置\n内容：产品库删除按钮太靠右\n时间：11-30 13:20/);
   // 没有记录时不产出半截文字，避免把空清单粘出去。
@@ -113,7 +115,7 @@ test('历史查询：月份按北京时间归属，选项从数据生成且新�
 test('单条再复制：抬头带站点与条数，编号沿用 MMDD-序号', () => {
   const row = { module: '系统设置 · 报价审核', context: '', content: '产品之间加分隔线', created_at: '2026-12-01T15:59:00.000Z' };
   const text = improvementItemText(row, 3, new Date('2026-12-02T00:05:00.000Z'));
-  assert.match(text, /^肉价通 · 改进清单 \| 12-02 08:05 · 共 1 条/);
+  assert.match(text, /^肉价通 · 改进清单 \| 2026-12-02 08:05 · 共 1 条/);
   assert.match(text, /站点：肉价通（bbroot01\.bbroot\.com）/);
   assert.match(text, /1201-03 位置：系统设置 · 报价审核\n内容：产品之间加分隔线\n时间：12-01 23:59/);
   // 位置里的 context 拼在版块后面，与整份清单的写法一致。

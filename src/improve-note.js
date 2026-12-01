@@ -4,13 +4,15 @@
 // 版块自动识别，不再让使用者选：从哪一页记的，就归到哪个版块；
 // 总览再补一句当前品类/规格，读汇总时才知道说的是哪张卡片、哪段走势。
 
+// 2026-12-02（1202-04）：账户并入基础设置，新记录统一归到「系统设置 · 基础设置」。
+// 「系统设置 · 账户」仍留在清单里，只为让 12-02 之前的历史记录还能按版块筛出来。
 export const IMPROVE_MODULES = ['行情总览', '系统设置 · 数据中心', '系统设置 · 报价审核', '系统设置 · 基础设置', '系统设置 · 账户'];
 
 // 2026-12-02 用户要求：已处理最多留 20 条，新的进来就覆盖最旧的，不做长期备份。
 // 20 条滚动够回溯最近几批改版，又不会把本机存储和云端表越堆越大。
 export const IMPROVE_ARCHIVE_LIMIT = 20;
 
-const SETTINGS_VIEWS = { sources: '数据中心', review: '报价审核', general: '基础设置', account: '账户' };
+const SETTINGS_VIEWS = { sources: '数据中心', review: '报价审核', general: '基础设置', account: '基础设置' };
 
 // page / view 取自 app.js 的 state；productName 是当前选中规格的产品名（没选就空）。
 export function improveSpot(page, view, { category = '', productName = '' } = {}) {
@@ -27,6 +29,15 @@ export function improveTime(iso) {
  if (Number.isNaN(date.getTime())) return '';
  const bj = new Date(date.getTime() + 8 * 3600 * 1000);
  return `${pad(bj.getUTCMonth() + 1)}-${pad(bj.getUTCDate())} ${pad(bj.getUTCHours())}:${pad(bj.getUTCMinutes())}`;
+}
+
+// 抬头用的完整时间（2026-12-02 用户要求核对抬头）：带上年份与月日时分。
+// 原来只写「12-02 00:17」，跨年翻旧清单时分不清是哪一年；抬头只有一个点，加年份不占多少宽度。
+export function improveStamp(when = new Date()) {
+ const date = when instanceof Date ? when : new Date(when);
+ if (Number.isNaN(date.getTime())) return '';
+ const bj = new Date(date.getTime() + 8 * 3600 * 1000);
+ return `${bj.getUTCFullYear()}-${pad(bj.getUTCMonth() + 1)}-${pad(bj.getUTCDate())} ${pad(bj.getUTCHours())}:${pad(bj.getUTCMinutes())}`;
 }
 
 // 按版块分组，组内按记录时间正序：先记的在上，跟当时的思考顺序一致。
@@ -86,8 +97,8 @@ export function improveMonths(rows = []) {
 export function improvementText(rows = [], now = new Date()) {
  const groups = groupImprovements(rows);
  if (!groups.length) return '';
- const copyAt = improveTime(now);
- const copyDay = copyAt ? copyAt.slice(0, 2) + copyAt.slice(3, 5) : '';
+ const copyAt = improveStamp(now);
+ const copyDay = copyAt ? copyAt.slice(5, 7) + copyAt.slice(8, 10) : '';
  let n = 0;
  const body = groups.map(group => group.items.map(row => {
   n += 1;
@@ -107,8 +118,8 @@ export function improvementText(rows = [], now = new Date()) {
 // 抬头仍带站点与条数，编号沿用清单规则（记录日的 MMDD + 该条在列表中的序号），
 // 复制出来的文本与整份清单里的那一条长得一样，发给 AI 不会认错。
 export function improvementItemText(row, seq = 1, now = new Date()) {
- const copyAt = improveTime(now);
- const copyDay = copyAt ? copyAt.slice(0, 2) + copyAt.slice(3, 5) : '';
+ const copyAt = improveStamp(now);
+ const copyDay = copyAt ? copyAt.slice(5, 7) + copyAt.slice(8, 10) : '';
  const time = improveTime(row?.created_at);
  const day = time ? time.slice(0, 2) + time.slice(3, 5) : copyDay;
  const no = day ? `${day}-${String(seq).padStart(2, '0')}` : String(seq).padStart(2, '0');

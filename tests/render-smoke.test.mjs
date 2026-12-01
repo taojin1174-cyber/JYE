@@ -946,3 +946,13 @@ test('1202-03/04 系统设置：顶栏带数据库更新时间，账户并入基
   assert.match(old.innerHTML, /<h2>账户与权限<\/h2>/);
   assert.doesNotMatch(old.innerHTML, /data-settings-view="account"/);
 });
+
+// 2026-12-02（价格口径自检）：数据中心顶部要有体检卡，能说明「库里原始记录不变」。
+test('数据中心带价格口径体检卡，说明只改展示不改库', async () => {
+  const app = stubDom('#settings');
+  await import('../src/app.js?route=1202-unit-audit');
+  const html = app.innerHTML;
+  assert.match(html, /<h2>价格口径体检<\/h2>/);
+  assert.match(html, /数据库里的原始记录不动/, '必须写明不改库，避免误解为批量改价');
+  assert.match(html, /class="panel fold unit-audit"/, '与其他折叠卡同一形态，默认收起');
+});

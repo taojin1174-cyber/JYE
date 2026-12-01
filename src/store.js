@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { createDemo,defaultProducts } from './demo.js';
 import { can,canEditQuote,canReviewQuote,canRequestDeletion,defaultPermissions } from './permissions.js';
 import { IMPROVE_ARCHIVE_LIMIT } from './improve-note.js';
+import { auditUnitMixups, applyUnitMixups } from './unit-guard.js';
 
 // v2：上线前清空旧的本机录入数据（含混入的苗价报价）。旧键 v1 仍留在浏览器里，需要时可用控制台恢复。
 const DATA_KEY=config.localTrial?'hqt-trial-data-v2':'hqt-data-v2', SESSION_KEY='hqt-session-v1', PREFS_KEY='hqt-prefs-v1';
@@ -25,6 +26,8 @@ let data,refreshTask,refreshTimer;
 const demoMembers=['admin','editor','viewer'].map(role=>({id:`demo-${role}`,email:`${role}@demo.invalid`,display_name:{admin:'演示管理员',editor:'演示录入员工',viewer:'演示只读成员'}[role],role,active:true,...defaultPermissions(role)}));
 export const store={
   cloud,trial:!cloud&&config.localTrial===true,role:cloud?null:'admin',user:null,member:cloud?null:demoMembers[0],discovery:null,requiresPasswordChange:false,improveOffline:false,
+  // 豁免名单（「按原值保留」）变了以后，重算口径自检，否则页面还是旧结果。
+  refreshUnits(){unitCache=null;},
   async init(){
     if(Boolean(config.supabaseUrl)!==Boolean(config.supabaseKey))throw new Error('共享数据库配置不完整，请同时填写 URL 和公钥');
     if(!cloud){
@@ -513,5 +516,19 @@ export async function probeCloud(){
 
 function viewData(){
  const base=cloud||store.role==='admin'?data:{...data,quotes:data.quotes.filter(q=>!q.deleted_at&&(q.status==='approved'||q.created_by===store.member.id||can(store.member,'can_review_quotes'))),deletionRequests:data.deletionRequests.filter(r=>r.requested_by===store.member.id),audit:[],members:[store.member]};
- return {...base,prefs:readPrefs()};
+ // 价格口径自检：历史里「元/斤当元/kg」「元/kg当元/斤」的误录，在读取时按倍数还原。
+ // 只改交给页面的副本，data.quotes 与云端一个字节都不动；原值留在 priceFix 里可回查。
+ const units=withUnitAudit(base.quotes,base.products||[]);
+ return {...base,quotes:units.quotes,unitAudit:units.audit,prefs:readPrefs()};
+}
+
+// 几千条报价逐条做一次判定约几毫秒，但页面每次重绘都会取一次数据，没必要重算。
+// 以数组引用为键缓存；豁免名单变化时由 refreshUnits() 主动失效。
+let unitCache=null;
+function withUnitAudit(quotes,products){
+ if(unitCache&&unitCache.quotes===quotes&&unitCache.products===products)return unitCache.value;
+ const audit=auditUnitMixups(quotes,products);
+ const value={quotes:applyUnitMixups(quotes,audit),audit};
+ unitCache={quotes,products,value};
+ return value;
 }

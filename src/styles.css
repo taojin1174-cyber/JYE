@@ -752,3 +752,43 @@ html[data-skin="apple"] .login .btn{width:100%}
 @media(prefers-reduced-motion:reduce){
   html[data-skin="apple"] *,html[data-skin="apple"] *::before,html[data-skin="apple"] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* ==========================================================================
+   价格口径体检（2026-12-02）
+   逐条摊开而不是塞表格：手机上一行放不下四列，改成「产品/数字」两行 + 理由另起。
+   颜色一律走变量，APPLE 风自动跟随，不另写覆盖。
+   ========================================================================== */
+.unit-audit-intro{line-height:1.85;margin:0 0 14px}
+.unit-audit-intro strong{color:var(--green);font-weight:600}
+.unit-fix-row{display:grid;grid-template-columns:1.1fr .95fr 1.4fr auto;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);font-size:12px}
+.unit-fix-row:last-of-type{border-bottom:0}
+.unit-fix-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.unit-fix-main strong{font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unit-fix-main small,.unit-fix-why small{color:var(--muted);font-size:10px;line-height:1.6}
+.unit-fix-num{display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.unit-fix-num .before{color:var(--muted);text-decoration:line-through}
+.unit-fix-num .arrow{color:var(--muted);font-size:11px}
+.unit-fix-num strong{font-size:15px;font-weight:650;color:var(--green)}
+.unit-fix-num small{color:var(--muted);font-size:10px}
+.unit-fix-why{display:flex;flex-direction:column;gap:3px;min-width:0}
+.unit-fix-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:12px;border-top:1px solid var(--line);font-size:10px;line-height:1.7}
+.fix-note{margin-top:5px;font-size:10px;color:var(--muted);line-height:1.6}
+@media(max-width:760px){
+  .unit-fix-row{grid-template-columns:1fr auto;row-gap:7px;gap:8px 12px}
+  .unit-fix-main{grid-column:1/-1}
+  .unit-fix-why{grid-column:1/-1;order:3}
+  .unit-fix-row>.text-btn{order:2;align-self:center}
+  .unit-fix-foot{flex-direction:column;align-items:flex-start;gap:8px}
+}
+
+/* 整组偏低提示：与逐条还原分开，视觉上更醒目，但不提供「一键翻倍」。 */
+.unit-group-hint{background:#fff8ec;border:1px solid #f2e3c8;border-radius:6px;padding:12px 14px;margin:0 0 14px;font-size:12px;line-height:1.75;color:#8a5a00}
+.unit-group-hint>strong{display:block;margin-bottom:6px;font-weight:600}
+.unit-hint-row{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-top:1px solid #f2e3c8}
+.unit-hint-row>span{font-weight:500;white-space:nowrap}
+.unit-hint-row small{color:#a07a3c;font-size:10px;line-height:1.7}
+.unit-hint-row small b{color:#8a5a00;font-weight:600}
+.unit-hint-row>span small{margin-left:6px;color:#b09263}
+html[data-skin="apple"] .unit-group-hint{background:rgba(255,149,0,.1);border:var(--ios-hairline) solid rgba(255,149,0,.28);border-radius:var(--ios-r-control);color:#8a5a00}
+html[data-skin="apple"] .unit-hint-row{border-top:var(--ios-hairline) solid rgba(255,149,0,.24)}
+@media(max-width:760px){.unit-hint-row{flex-direction:column;gap:3px}}

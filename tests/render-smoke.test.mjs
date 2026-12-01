@@ -1030,3 +1030,49 @@ test('1202-09 员工与权限并入账户与权限卡片', async () => {
   const fold = html.slice(html.indexOf('data-account-fold'), html.indexOf('</details>', html.indexOf('data-account-fold')));
   assert.match(fold, /员工与权限/, '员工与权限要真的在折叠卡内部，而不是卡片后面另起一块');
 });
+
+// 2026-12-02（1202-07 返工）：用户第二次反馈「还是没办法选择全部规格」。
+// 这次不再依赖「下次渲染再补默认白条」的标记，改为切品类时当场落白条；
+// 手动选过「全部」的品类会记住，刷新 / 切页回来仍是全部。
+test('1202-07 猪品类下选「全部产品规格」能选中，且摘要写明全部规格', async () => {
+  const storage = { [DATA_KEY]: JSON.stringify({
+    products: [
+      { id: 'pork-white', category: '猪', name: '白条猪', state: '冻品', spec: '白条整只' },
+      { id: 'pork-rib', category: '猪', name: '猪肋排', state: '冻品', spec: '肋排' },
+    ],
+    quotes: [],
+  }) };
+  const app = stubDom('#overview', { storage });
+  await import('../src/app.js?route=1202-07-pig-all');
+  app.__click({ action: 'toggle-filters' });
+  app.__change({ filter: 'category' }, '猪');
+  assert.match(app.innerHTML, /<option value="pork-white" selected>/, '切到猪默认落在白条猪');
+
+  app.__change({ filter: 'product' }, '');
+  assert.match(app.innerHTML, /<option value="" selected>全部产品规格<\/option>/, '必须能选中全部规格');
+  assert.match(app.innerHTML, /class="filter-summary">猪 · 全部规格/, '摘要要显示「全部规格」，让用户看得出生效了');
+});
+
+test('1202-07 「全部规格」记住：切走再切回、刷新都还是全部', async () => {
+  const storage = { [DATA_KEY]: JSON.stringify({
+    products: [
+      { id: 'pork-white', category: '猪', name: '白条猪', state: '冻品', spec: '白条整只' },
+      { id: 'pig-rib', category: '猪', name: '猪肋排', state: '冻品', spec: '肋排' },
+    ],
+    quotes: [],
+  }) };
+  const app = stubDom('#overview', { storage });
+  await import('../src/app.js?route=1202-07-pig-memory');
+  app.__click({ action: 'toggle-filters' });
+  app.__change({ filter: 'category' }, '猪');
+  app.__change({ filter: 'product' }, '');
+  // 换个周期触发一次重绘，相当于「数据回填 / 切页回来」。
+  app.__change({ filter: 'days' }, '30');
+  assert.match(app.innerHTML, /<option value="" selected>全部产品规格<\/option>/, '重绘后不能被改回白条');
+});
+
+test('基础设置底部标出前端版本，便于分辨缓存里的旧代码', async () => {
+  const app = stubDom('#settings/general');
+  await import('../src/app.js?route=build-stamp&v=abc123def456');
+  assert.match(app.innerHTML, /前端版本 abc123def456/);
+});

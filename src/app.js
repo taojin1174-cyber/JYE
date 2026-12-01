@@ -100,9 +100,17 @@ const provinceSelect=()=>`<select aria-label="地区" data-filter="province">${o
 // 避免把蛋品、豆制品等低频品类平铺在默认视图里。
 function changeValue(values) {
   // 品类变了，原先选中的规格多半已不在候选里（下拉按品类过滤），继续留着会让走势和报价表指向别的品类。
-  // autoPickPart 只在本机标记「这次品类变化需要落到白条」，渲染一次就清掉；
-  // 用户随后手动选「全部产品规格」不会再被强制改回白条（2026-12-02 / 1202-07）。
-  if ('category' in values && values.category !== state.category) values = { ...values, product: '', autoPickPart: true };
+  // 2026-12-02（1202-07 重做）：默认白条在「切品类」这一下当场算好，不再留一个「下次渲染再补」的标记。
+  // 标记法在手机端会有窗口期——切页、刷新、异步回填任一次渲染都可能把它当成本次切换，
+  // 表现就是刚选的「全部产品规格」又被改回白条。同步算就没有这个窗口。
+  if ('category' in values && values.category !== state.category) {
+    Object.assign(state, values, { product: '', pageNumber: 1 });
+    applyDefaultProduct();
+    render();
+    return;
+  }
+  // 用户自己动手选的规格要记住：选「全部」就一直是全部，不再被白条顶回去（含刷新与切页回来）。
+  if ('product' in values) rememberAllSpecs(state.category, values.product === '');
   Object.assign(state, values, { pageNumber: 1 });
   render();
 }
@@ -272,6 +280,8 @@ function filterSummary() {
  const parts = [];
  if (state.category) parts.push(state.category);
  if (state.product) parts.push(productLabel(product(state.product)));
+ // 选了品类又选「全部规格」时，摘要把这件事写出来，否则看不出筛选到底生效没有。
+ else if (state.category) parts.push('全部规格');
  if (state.province) parts.push(state.province);
  parts.push(({ 1: '当日报价', 7: '近 7 天', 30: '近 30 天' })[state.days] || '近 7 天');
  if (state.basis !== 'factory') parts.push(bases[state.basis]);
@@ -291,12 +301,27 @@ function productOptionsHtml(list, selected = state.product) {
   `<optgroup label="${esc(part === DEFAULT_PART ? '白条（整只）' : part)}">${ps.map(p =>
    `<option value="${esc(p.id)}" ${selected === p.id ? 'selected' : ''}>${esc(productLabel(p))}</option>`).join('')}</optgroup>`).join('');
 }
+// 「全部产品规格」是要能选得住的（2026-12-02 / 1202-07）：用户选过一次，就按品类记在本次会话里，
+// 刷新、切页、数据回填后仍然是全部，不会又跳回白条。选回具体规格时清掉。
+const ALL_SPECS_PREFIX = 'rjt-all-specs:';
+function remembersAllSpecs(category) {
+ try { return !!category && sessionStore?.getItem(ALL_SPECS_PREFIX + category) === '1'; } catch { return false; }
+}
+function rememberAllSpecs(category, on) {
+ try {
+  if (!category) return;
+  if (on) sessionStore.setItem(ALL_SPECS_PREFIX + category, '1');
+  else sessionStore.removeItem(ALL_SPECS_PREFIX + category);
+ } catch { /* 无痕模式禁用存储时按不记忆处理，不影响主体功能 */ }
+}
 // 没选具体规格时落到「白条」：白条是整只胴体，是同品类里最基础的一条线。
 // 只在「刚切换品类」时生效——过去每次渲染都执行，用户手动选「全部产品规格」后
 // 会被立刻改回白条，表现就是「后面的全部没法选择」（2026-12-02 / 1202-07）。
 // 品类为「全部」时也不预选，否则明细会被缩到某一个品类的白条。
 function applyDefaultProduct() {
  if (state.product || !state.category) return;
+ // 这个品类用户明确选过「全部产品规格」，就别再替他挑白条（手机端刷新后最容易丢这个选择）。
+ if (remembersAllSpecs(state.category)) return;
  const list = visibleProducts().filter(p => p.category === state.category);
  const id = defaultProductId(list);
  if (id) state.product = id;
@@ -335,7 +360,6 @@ function quotePanel(rows, p, s) {
  return `<section class="panel market-results"><div class="panel-head"><h2>供货报价 <span class="compare-count">${rows.length} 条${s?.sparse?' · 样本较少':''}</span></h2><select aria-label="排序方式" data-filter="sort">${options([['price','供货价：'+(state.sortDir==='desc'?'从高到低':'从低到高')],['date','报价日：从新到旧']],state.sort)}</select></div><div class="table-wrap"><table><thead><tr><th>产品 / 规格</th><th>供应商 / 地区</th><th aria-sort="${state.sort!=='price'?'none':state.sortDir==='asc'?'ascending':'descending'}"><button class="th-sort" type="button" data-sort-price title="按供货价${state.sort==='price'&&state.sortDir==='asc'?'从低到高排序，点击改为从高到低':'从高到低排序，点击改为从低到高'}">供货价 · 元/市斤${icon(state.sort==='price'&&state.sortDir==='desc'?'sortNew':'sortOld',12)}</button></th><th aria-label="操作"></th></tr></thead><tbody>${pageRows.map(q=>`<tr><td>${quoteProductCell(product(q.product_id))}</td><td><div>${esc(q.supplier)}</div><div class="product-spec">${esc(q.province)} · ${esc(q.city||'未填城市')}</div></td><td class="number ${p&&q.price===s?.min?'green':''}">${moneyJin(q.price)}<small class="compare-mobile-unit"> 元/市斤</small>${p&&q.price===s?.min?'<span class="tag fresh">最低</span>':''}</td><td><button class="row-action" data-detail="${esc(q.id)}">详情 ${icon('chevron',12)}</button></td></tr>`).join('')||'<tr><td colspan="4" class="empty">没有符合条件的有效报价，试试调整筛选或录入报价。</td></tr>'}</tbody></table></div><div class="pagination"><span>北京时间 ${dayString().replaceAll('-','.')} · ${esc(bases[state.basis])} · 已去重，过期报价自动下架、不参与${rows.some(q=>!hasComparableSpec(product(q.product_id)||{}))?'；规格待核实的仅列出、不计入均价':''}</span><div><button class="btn small" data-pagination="-1" ${state.pageNumber<=1?'disabled':''}>上一页</button><span>${state.pageNumber} / ${total}</span><button class="btn small" data-pagination="1" ${state.pageNumber>=total?'disabled':''}>下一页</button></div></div></div>`;
 }
 function overview() {
- if (state.autoPickPart) { state.autoPickPart = false; applyDefaultProduct(); }
  const rows = comparisonRows();
  const p = product(state.product);
  const s = p && hasComparableSpec(p) ? summarize(rows) : null;
@@ -621,10 +645,20 @@ function staffResetForm(id) {
 function changePasswordForm() {
  showDialog(dialogHead('修改我的密码', '修改成功后当前登录会失效，需用新密码重新登录。') + `<form id="staff-password-form"><div class="form-body"><p class="form-error" role="alert"></p><div class="form-grid">${field('当前密码 <span>*</span>', '<input name="current_password" aria-label="当前密码" type="password" required autocomplete="current-password">', true)}${field('新密码 <span>*</span>', '<input name="password" aria-label="新密码" type="password" minlength="12" maxlength="128" required autocomplete="new-password" placeholder="至少 12 位">')}${field('再次输入新密码 <span>*</span>', '<input name="confirmation" aria-label="再次输入新密码" type="password" minlength="12" maxlength="128" required autocomplete="new-password">')}</div></div><div class="dialog-foot"><button class="btn" type="button" data-action="close">取消</button><button class="btn primary" type="submit">修改密码</button></div></form>`);
 }
+// 前端版本号（2026-12-02）：直接读模块自己的 ?v=。
+// 排查「明明改了却没生效」时先看这一行——是缓存里的旧代码，还是新代码仍有问题，一眼能分清。
+function buildStamp() {
+ try {
+  const v = new URL(import.meta.url).searchParams.get('v');
+  if (!v) return '';
+  return `<p class="build-stamp">前端版本 ${esc(v)} · 当前页面加载的代码</p>`;
+ } catch { return ''; }
+}
+
 function settingsBody() {
  const recentCount=data.quotes.filter(q=>q.status==='approved'&&quoteVisible(q)&&isValidQuote(q)).length;
  const skin=readSkin();
- return `<div class="filter-panel"><div class="filters"><label for="settings-category">核价品类</label><select id="settings-category" aria-label="核价品类" data-filter="leadCategory">${options(categories(),state.leadCategory,'全部品类')}</select>${admin()?'<button class="btn small" data-action="manage-categories">管理品类</button>':''}</div></div><section class="panel full skin-panel"><div class="panel-head"><h2>风格调改<small>点哪个就全站切换，记在这台设备</small></h2><span class="minor">当前：${skinLabel(skin)}</span></div><div class="settings-body">${skinTiles(skin)}<p class="subtle" style="margin:12px 0 0">APPLE 风按 iOS 设置页规范改分组卡片、图标、按钮、表单、弹窗与底栏；数据、路由和权限不变，随时可切回「默认」。</p></div></section><div class="settings-grid"><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>产品库</h2><small>${visibleProducts().length} 个规格</small></span></summary><div class="settings-body">${admin()?`<div class="fold-actions"><button class="text-btn" data-action="add-product">+ 添加产品</button><button class="text-btn" data-action="seed-specs" title="按品类 × 部位补齐白条与各部位规格，已存在的不重复建">补齐标准规格</button></div>`:''}${visibleProducts().map(p=>`<div class="settings-row"><span><span class="category-dot">${esc(p.category)}</span>${esc(p.name)} <small>${esc(p.state)}</small></span><span class="row-right"><small>${esc(p.spec)}</small>${admin()?`<button class="text-btn danger" data-delete-product="${esc(p.id)}" aria-label="删除 ${esc(p.name)}">删除</button>`:''}</span></div>`).join('')}</div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('search',15)}</span><span class="fold-title"><h2>数据来源</h2><small>人工确认后入库</small></span></summary><div class="settings-body"><h3>人工询价</h3><p>电话、微信或线下询价，记录供应商、报价日、有效期及采购条件。编辑人员提交后由管理员确认。</p><h3>引擎采集</h3><p>当前接入四类冻品供货线索（清远鸡、白条鹅、清远麻鸡、鸽子），另有毛鸡毛鸭毛鹅行情表、白条鸡批发市场价、各省生猪出栏日均价与畜牧周报，在来源中心逐条核对后转成报价。行情价与供货价分开处理，不混算。</p><div class="settings-row"><span>公开网页适配器</span><strong>${(store.discovery?.runs||[]).length||7} 个</strong></div><p style="margin-top:12px">另支持 JSON / CSV 授权接口。市场行情、官方监测与供货价分别处理；付费或登录内容仍待单独接入。</p><a href="#settings">前往数据中心 →</a><h3>采集配置</h3><p>在仓库 <code>collector/sources.json</code> 配置接口及字段映射，通过 GitHub Actions 运行。</p></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>统计口径</h2><small>样本 · 周期 · 去重规则</small></span></summary><div class="settings-body"><ul><li>按产品规格、鲜冻状态、含税及运输口径独立统计，统一换算为元 / 市斤。</li><li>周期内，同供应商、同省、同规格、同口径取最新有效报价，按供应商等权算术平均，同时显示中位价与最低价。</li><li>只纳入已确认、未过期的报价。低于 5 个样本或覆盖少于 3 省，标记“样本较少”。</li><li>全国地区表示采样范围，不代表全国全部市场。品类卡片显示一个明确的代表规格，不把不同产品混成一个均价。</li><li>走势按历史当日有效样本回算；后续补录或更改审核状态可能改变历史曲线。</li><li>参考含运价为报价加填写的每公斤运费；未税报价仍需另核税费。最低供货价仍需核实品质、起订量和到货条件。</li></ul></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>数据备份</h2><small>换设备 / 手机查看用</small></span></summary><div class="settings-body"><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud?'共享数据库':'此设备（未上传）'}</strong></div>${!store.cloud?'<p style="margin-top:12px">换设备或手机查看时，先在这台设备「导出完整备份」，再到另一台「导入备份」；自动同步需连接共享数据库。</p>':''}<div class="heading-actions"><button class="btn" data-action="backup">${icon('down',14)}导出完整备份</button><button class="btn" data-action="import-backup">导入备份</button><input type="file" id="import-backup-file" accept="application/json,.json" hidden></div><p class="subtle" style="margin:12px 0 0">账号、角色、成员与退出登录在下方「账户与权限」。</p></div></details>${accountSection()}${admin()?improveCard():''}<details class="panel fold full"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('check',15)}</span><span class="fold-title"><h2>最近入库</h2><small>点开查看，共 ${recentCount} 条有效报价</small></span></summary><div class="settings-body recent-fold">${recentRows(8)}<p style="margin:14px 0 0"><a href="#overview">去行情总览看全部 →</a></p></div></details></div>`;
+ return `<div class="filter-panel"><div class="filters"><label for="settings-category">核价品类</label><select id="settings-category" aria-label="核价品类" data-filter="leadCategory">${options(categories(),state.leadCategory,'全部品类')}</select>${admin()?'<button class="btn small" data-action="manage-categories">管理品类</button>':''}</div></div><section class="panel full skin-panel"><div class="panel-head"><h2>风格调改<small>点哪个就全站切换，记在这台设备</small></h2><span class="minor">当前：${skinLabel(skin)}</span></div><div class="settings-body">${skinTiles(skin)}<p class="subtle" style="margin:12px 0 0">APPLE 风按 iOS 设置页规范改分组卡片、图标、按钮、表单、弹窗与底栏；数据、路由和权限不变，随时可切回「默认」。</p></div></section><div class="settings-grid"><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>产品库</h2><small>${visibleProducts().length} 个规格</small></span></summary><div class="settings-body">${admin()?`<div class="fold-actions"><button class="text-btn" data-action="add-product">+ 添加产品</button><button class="text-btn" data-action="seed-specs" title="按品类 × 部位补齐白条与各部位规格，已存在的不重复建">补齐标准规格</button></div>`:''}${visibleProducts().map(p=>`<div class="settings-row"><span><span class="category-dot">${esc(p.category)}</span>${esc(p.name)} <small>${esc(p.state)}</small></span><span class="row-right"><small>${esc(p.spec)}</small>${admin()?`<button class="text-btn danger" data-delete-product="${esc(p.id)}" aria-label="删除 ${esc(p.name)}">删除</button>`:''}</span></div>`).join('')}</div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('search',15)}</span><span class="fold-title"><h2>数据来源</h2><small>人工确认后入库</small></span></summary><div class="settings-body"><h3>人工询价</h3><p>电话、微信或线下询价，记录供应商、报价日、有效期及采购条件。编辑人员提交后由管理员确认。</p><h3>引擎采集</h3><p>当前接入四类冻品供货线索（清远鸡、白条鹅、清远麻鸡、鸽子），另有毛鸡毛鸭毛鹅行情表、白条鸡批发市场价、各省生猪出栏日均价与畜牧周报，在来源中心逐条核对后转成报价。行情价与供货价分开处理，不混算。</p><div class="settings-row"><span>公开网页适配器</span><strong>${(store.discovery?.runs||[]).length||7} 个</strong></div><p style="margin-top:12px">另支持 JSON / CSV 授权接口。市场行情、官方监测与供货价分别处理；付费或登录内容仍待单独接入。</p><a href="#settings">前往数据中心 →</a><h3>采集配置</h3><p>在仓库 <code>collector/sources.json</code> 配置接口及字段映射，通过 GitHub Actions 运行。</p></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>统计口径</h2><small>样本 · 周期 · 去重规则</small></span></summary><div class="settings-body"><ul><li>按产品规格、鲜冻状态、含税及运输口径独立统计，统一换算为元 / 市斤。</li><li>周期内，同供应商、同省、同规格、同口径取最新有效报价，按供应商等权算术平均，同时显示中位价与最低价。</li><li>只纳入已确认、未过期的报价。低于 5 个样本或覆盖少于 3 省，标记“样本较少”。</li><li>全国地区表示采样范围，不代表全国全部市场。品类卡片显示一个明确的代表规格，不把不同产品混成一个均价。</li><li>走势按历史当日有效样本回算；后续补录或更改审核状态可能改变历史曲线。</li><li>参考含运价为报价加填写的每公斤运费；未税报价仍需另核税费。最低供货价仍需核实品质、起订量和到货条件。</li></ul></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>数据备份</h2><small>换设备 / 手机查看用</small></span></summary><div class="settings-body"><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud?'共享数据库':'此设备（未上传）'}</strong></div>${!store.cloud?'<p style="margin-top:12px">换设备或手机查看时，先在这台设备「导出完整备份」，再到另一台「导入备份」；自动同步需连接共享数据库。</p>':''}<div class="heading-actions"><button class="btn" data-action="backup">${icon('down',14)}导出完整备份</button><button class="btn" data-action="import-backup">导入备份</button><input type="file" id="import-backup-file" accept="application/json,.json" hidden></div><p class="subtle" style="margin:12px 0 0">账号、角色、成员与退出登录在下方「账户与权限」。</p></div></details>${accountSection()}${admin()?improveCard():''}<details class="panel fold full"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('check',15)}</span><span class="fold-title"><h2>最近入库</h2><small>点开查看，共 ${recentCount} 条有效报价</small></span></summary><div class="settings-body recent-fold">${recentRows(8)}<p style="margin:14px 0 0"><a href="#overview">去行情总览看全部 →</a></p></div></details>${buildStamp()}</div>`;
 }
 let dialogReturnFocus=null;
 function showDialog(html) {
@@ -871,7 +905,7 @@ document.addEventListener('click',event=>{
  if(el.dataset.page) {if(el.dataset.page==='overview'){goHome();return;}location.hash=el.dataset.page;return;}
  if(el.dataset.settingsView) {state.pageNumber=1;location.hash=`settings/${el.dataset.settingsView}`;return;}
  if(el.dataset.category!==undefined){changeValue({category:el.dataset.category,product:''});return;}
- if(el.dataset.pick){const id=el.dataset.pick;state.product=id;state.category=product(id)?.category||'';state.pageNumber=1;render();return;}
+ if(el.dataset.pick){const id=el.dataset.pick;state.product=id;state.category=product(id)?.category||'';state.pageNumber=1;rememberAllSpecs(state.category,false);render();return;}
  if(el.dataset.comparable){state.pageNumber=1;render();comparableDialog(el.dataset.comparable);return;}
  if(el.dataset.lead){quickConvertDialog(data.leads.find(l=>l.id===el.dataset.lead));return;}
  if(el.dataset.quickEdit){quoteForm(null,data.leads.find(l=>l.id===el.dataset.quickEdit));return;}

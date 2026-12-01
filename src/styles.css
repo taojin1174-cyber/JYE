@@ -820,3 +820,6 @@ html[data-skin="apple"] .health-item{background:var(--ios-group-2,#f2f2f7);borde
 .rule-list li:last-child{margin-bottom:0}
 .rule-list strong{font-weight:600;color:#22392d}
 .rule-list code{background:#f1f5f2;border-radius:4px;padding:1px 5px;font-size:11px}
+
+/* 2026-12-02：基础设置底部的前端版本行，用来分辨「缓存里的旧代码」和「真的没改好」。 */
+.build-stamp{margin:16px 0 0;font-size:10px;color:var(--muted);text-align:right;letter-spacing:.02em}

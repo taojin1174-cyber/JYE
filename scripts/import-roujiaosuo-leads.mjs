@@ -4,6 +4,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
+// 2026-12-01：品类白名单/描述/大类映射统一从 src/catalog.js 派生。
+import { CATS, CAT_DESC, CAT_OF } from '../src/catalog.js';
 
 // 允许直接用仓库根目录的 .env（不进仓库），省去每次手工导出环境变量。
 if (existsSync('.env')) {
@@ -15,9 +17,7 @@ if (existsSync('.env')) {
 
 const SOURCE_ID = 'roujiaosuo_cats';
 const SOURCE_NAME = '肉交所·四品类';
-const CATS = ['清远鸡', '白条鸡', '三黄鸡', '白条鹅', '白条鸭', '清远麻鸡', '鸽子', '白条猪', '排骨', '猪手', '牛腩', '牛腱', '白条羊', '羊腿', '羊排'];
-const CAT_DESC = { '清远鸡': '清远鸡（冻品）', '白条鸡': '白条鸡（冻品）', '三黄鸡': '三黄鸡（冻品）', '白条鹅': '白条鹅（冻品）', '白条鸭': '白条鸭（冻品）', '清远麻鸡': '清远麻鸡（冻品）', '鸽子': '鸽子（冻品）', '白条猪': '白条猪（冻品）', '排骨': '排骨（冻品）', '猪手': '猪蹄（冻品）', '牛腩': '牛腩（冻品）', '牛腱': '牛腱（冻品）', '白条羊': '白条羊（冻品）', '羊腿': '羊腿（冻品）', '羊排': '羊排（冻品）' };
-const CAT_OF = { '清远鸡': '鸡', '白条鸡': '鸡', '三黄鸡': '鸡', '白条鹅': '鹅', '白条鸭': '鸭', '清远麻鸡': '鸡', '鸽子': '鸽', '白条猪': '猪', '排骨': '猪', '猪手': '猪', '牛腩': '牛', '牛腱': '牛', '白条羊': '羊', '羊腿': '羊', '羊排': '羊' };
+// 白名单与映射见 src/catalog.js。
 
 const dayString = d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 // 相对时间以抓取时刻为基准；本机与 GitHub Actions（UTC）都按北京时间统一格式化。

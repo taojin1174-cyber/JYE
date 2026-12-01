@@ -35,7 +35,9 @@ test('分组时白条永远排第一，其余按品类部位表顺序', () => {
   const list = [p('鸡', '鸡爪'), p('鸡', '白条鸡', '冻品', '白条整只'), p('鸡', '鸡腿'), p('鸡', '鸡胸肉')];
   const groups = groupByPart(list, '鸡');
   assert.equal(groups[0][0], DEFAULT_PART, '白条在第一组');
-  assert.deepEqual(groups.map(([part]) => part), ['白条', '腿', '胸', '爪']);
+  // 2026-12-01 起顺序跟随 src/catalog.js 的部位字典（按货源量排），不再写死具体次序。
+  const expected = partsFor('鸡').filter(part => part !== DEFAULT_PART && ['爪', '腿', '胸'].includes(part));
+  assert.deepEqual(groups.map(([part]) => part), [DEFAULT_PART, ...expected]);
 });
 
 test('同部位内鲜品排在冻品前，便于先看鲜品比价', () => {

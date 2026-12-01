@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { improveSpot, groupImprovements, improvementText, improveTime, IMPROVE_MODULES } from '../src/improve-note.js';
+import { improveSpot, groupImprovements, improvementText, improveTime, improveMonth, improveMonths, queryImprovements, IMPROVE_MODULES } from '../src/improve-note.js';
 
 // 改进建议：版块自动识别 + 汇总文字。这两件事直接决定「复制出来能不能看懂要改哪里」。
 
@@ -77,4 +77,34 @@ test('编号带记录日期：跨天的条目不会都从 01 重排', () => {
   assert.match(text, /1128-01 位置：行情总览/);
   assert.match(text, /1130-02 位置：行情总览/);
   assert.match(text, /共 2 条/);
+});
+
+const history = [
+  { module: '行情总览', context: '猪 · 猪排骨', content: '猪排骨报价偏低', created_at: '2026-11-30T02:00:00.000Z', archived_at: '2026-12-01T02:00:00.000Z' },
+  { module: '系统设置 · 基础设置', context: '', content: 'APPLE 风导出按钮靠右', created_at: '2026-11-30T02:00:00.000Z', archived_at: '2026-11-30T03:00:00.000Z' },
+  { module: '行情总览', context: '', content: '猪手部位不全', created_at: '2026-11-28T02:00:00.000Z', archived_at: '2026-11-28T03:00:00.000Z' },
+];
+
+test('历史查询：关键词覆盖原文与位置，英文不区分大小写', () => {
+  assert.deepEqual(queryImprovements(history, { keyword: '排骨' }).map(row => row.content), ['猪排骨报价偏低']);
+  assert.deepEqual(queryImprovements(history, { keyword: '猪' }).map(row => row.content), ['猪排骨报价偏低', '猪手部位不全']);
+  assert.deepEqual(queryImprovements(history, { keyword: 'apple' }).map(row => row.content), ['APPLE 风导出按钮靠右']);
+  assert.equal(queryImprovements(history, { keyword: '不存在的词' }).length, 0);
+  assert.equal(queryImprovements(history).length, 3, '没有条件时返回全部');
+});
+
+test('历史查询：版块与月份按归档时间算，可叠加', () => {
+  assert.deepEqual(queryImprovements(history, { module: '行情总览' }).map(row => row.content), ['猪排骨报价偏低', '猪手部位不全']);
+  assert.deepEqual(queryImprovements(history, { month: '2026-11' }).map(row => row.content), ['APPLE 风导出按钮靠右', '猪手部位不全']);
+  assert.deepEqual(queryImprovements(history, { keyword: '猪', month: '2026-11' }).map(row => row.content), ['猪手部位不全']);
+  assert.deepEqual(queryImprovements(history, { module: '行情总览', month: '2026-12' }).map(row => row.content), ['猪排骨报价偏低']);
+});
+
+test('历史查询：月份按北京时间归属，选项从数据生成且新的在上', () => {
+  assert.equal(improveMonth('2026-11-30T16:05:00.000Z'), '2026-12', 'UTC 还是 11 月，北京时间已是 12 月');
+  assert.equal(improveMonth('not-a-date'), '');
+  assert.deepEqual(improveMonths(history), ['2026-12', '2026-11']);
+  // 归档时间坏掉时退回记录时间，不把坏数据算成当前月份。
+  const broken = [{ module: '行情总览', content: '归档时间坏了', created_at: '2026-11-28T02:00:00.000Z', archived_at: 'not-a-date' }];
+  assert.deepEqual(queryImprovements(broken, { month: '2026-11' }).map(row => row.content), ['归档时间坏了']);
 });

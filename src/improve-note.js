@@ -39,6 +39,42 @@ export function groupImprovements(rows = []) {
  }));
 }
 
+// 按北京时间取 YYYY-MM，查询栏的月份选项与行显示都用它，避免 UTC 跨日错月。
+export function improveMonth(iso) {
+ const date = iso ? new Date(iso) : new Date();
+ if (Number.isNaN(date.getTime())) return '';
+ const bj = new Date(date.getTime() + 8 * 3600 * 1000);
+ return `${bj.getUTCFullYear()}-${pad(bj.getUTCMonth() + 1)}`;
+}
+
+// 月份以归档时间为准；归档时间缺失或损坏时退回记录时间，避免老数据查不到。
+function recordMonth(row) {
+ const archived = row?.archived_at ? improveMonth(row.archived_at) : '';
+ return archived || (row?.created_at ? improveMonth(row.created_at) : '');
+}
+
+// 历史查询（2026-12-01）：关键词覆盖原文、位置与版块；版块与月份可单独用，也可叠加。
+// 时间以归档时间为准，没有归档时间才退回记录时间；坏日期不参与月份筛选，但不会被关键词丢掉。
+export function queryImprovements(rows = [], query = {}) {
+ const keyword = String(query.keyword || '').trim().toLocaleLowerCase();
+ const module = String(query.module || '').trim();
+ const month = String(query.month || '').trim();
+ return (rows || []).filter(row => {
+  if (keyword) {
+   const haystack = [row?.content, row?.context, row?.module].join(' ').toLocaleLowerCase();
+   if (!haystack.includes(keyword)) return false;
+  }
+  if (module && String(row?.module || '').trim() !== module) return false;
+  if (month && recordMonth(row) !== month) return false;
+  return true;
+ });
+}
+
+// 月份选项从数据本身生成，按新的在上；空日期不造出 Pseudo 月份。
+export function improveMonths(rows = []) {
+ return [...new Set((rows || []).map(recordMonth).filter(Boolean))].sort().reverse();
+}
+
 // 复制出来的文字给 AI 直接读：抬头一行汇总，每条三行——编号 / 位置 / 内容 + 时间。
 // 编号带记录日期（MMDD-NN）：之前只写 01/02，每次复制都从 01 重排，隔天或隔批就对不上号
 // （2026-11-30 用户说「接着 06」，清单里根本没有 06，就是重排造成的歧义）。

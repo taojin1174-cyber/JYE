@@ -32,7 +32,7 @@ export const store={
       try{data=saved?JSON.parse(saved):config.localTrial?{products:structuredClone(defaultProducts),quotes:[],leads:[]}:createDemo();}catch{throw new Error('本机数据无法读取，请先备份浏览器存储，避免覆盖');}
       if(!Array.isArray(data?.quotes)||!Array.isArray(data?.products))throw new Error('本机数据格式不正确');
       if(config.localTrial)this.member={id:'local-owner',display_name:'本机操作者',email:'',role:'admin',active:true,...defaultPermissions('admin')};
-      data.deletionRequests||=[];data.audit||=[];data.improvements=readLocalImprovements();data.improveHistory=[];data.members=config.localTrial?[this.member]:structuredClone(demoMembers);this.user={id:this.member.id,email:this.member.email};
+      data.deletionRequests||=[];data.audit||=[];data.improvements=readLocalImprovements();data.improveHistory=readLocalImproveArchive();data.members=config.localTrial?[this.member]:structuredClone(demoMembers);this.user={id:this.member.id,email:this.member.email};
       await mergeDiscovery();return viewData();
     }
     if(!session)return null;
@@ -142,8 +142,16 @@ export const store={
     }
     const rest=readLocalImprovements().filter(row=>!list.includes(row.id));
     writeLocalImprovements(rest);
+    // 归档也留一份在本机：云端表没建、断网或换设备读不到云端历史时，这台设备仍能查回原话。
+    if(moved.length){
+      const ids=new Set(moved.map(row=>row.id));
+      writeLocalImproveArchive([...moved,...readLocalImproveArchive().filter(row=>!ids.has(row.id))]);
+    }
     data.improvements=(data.improvements||[]).filter(row=>!list.includes(row.id));
-    if(moved.length)data.improveHistory=[...moved,...(data.improveHistory||[])];
+    if(moved.length){
+      const ids=new Set(moved.map(row=>row.id));
+      data.improveHistory=[...moved,...(data.improveHistory||[]).filter(row=>!ids.has(row.id))];
+    }
     return viewData();
   },
   // 只补拉改进建议：跨设备场景（手机刚记、电脑要看到）不必重拉整库，两次请求就够。
@@ -441,21 +449,35 @@ async function readAll(table,order){
 async function readRecent(table,order,limit){return request(`/rest/v1/${table}?select=*&order=${order}.desc&limit=${limit}`);}
 // 改进建议的本机兜底：云端表未建、或网络不通时，先存在这台设备上，不丢记录。
 const IMPROVE_KEY='hqt-improve-v1';
+const IMPROVE_ARCHIVE_KEY='hqt-improve-archive-v1';
 function readLocalImprovements(){try{const rows=JSON.parse(localStorage.getItem(IMPROVE_KEY)||'[]');return Array.isArray(rows)?rows.filter(row=>row&&row.status!=='archived'):[];}catch{return[];}}
 function writeLocalImprovements(rows){try{localStorage.setItem(IMPROVE_KEY,JSON.stringify((rows||[]).slice(-200)));}catch{}}
-// 待处理 + 最近归档各取一批：卡片默认只看待处理，历史是留底查询，100 条足够回头翻。
+// 已处理留底：归档记录存本机，云端读不到时历史仍可查。历史只增不删，上限放宽到 500 条。
+function readLocalImproveArchive(){try{const rows=JSON.parse(localStorage.getItem(IMPROVE_ARCHIVE_KEY)||'[]');return Array.isArray(rows)?rows.filter(row=>row&&row.id):[];}catch{return[];}}
+function writeLocalImproveArchive(rows){try{localStorage.setItem(IMPROVE_ARCHIVE_KEY,JSON.stringify((rows||[]).slice(0,500)));}catch{}}
+// 待处理 + 归档各取一批：归档上限提到 500，历史留底以后能按关键词/版块/月份回查。
 // 表还没建时 PostgREST 会报 404，这里吞掉异常并标记本机模式，避免一条新功能把整页加载拖死。
 async function loadImprovements(){
   let open=[],archived=[];
   try{
     [open,archived]=await Promise.all([
       request('/rest/v1/improvements?select=*&status=eq.open&order=created_at.asc&limit=200'),
-      request('/rest/v1/improvements?select=*&status=eq.archived&order=archived_at.desc&limit=100')
+      request('/rest/v1/improvements?select=*&status=eq.archived&order=archived_at.desc&limit=500')
     ]);
     store.improveOffline=false;
   }catch{store.improveOffline=true;open=[];archived=[];}
   const local=readLocalImprovements().filter(row=>!open.some(cloud=>cloud.id===row.id));
   open=[...open,...local].sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||'')));
+  // 本机归档与云端归档合并去重：云端读不到时，至少本机处理过的记录还能查。
+  const known=new Set(archived.map(row=>row.id));
+  const localArchived=readLocalImproveArchive().filter(row=>!known.has(row.id));
+  archived=[...archived,...localArchived].sort((a,b)=>String(b.archived_at||b.created_at||'').localeCompare(String(a.archived_at||a.created_at||'')));
+  // 云端能读时顺手把缺的本机副本补齐，之后断网也查得到（只补不覆盖）。
+  if(archived.length&&!store.improveOffline){
+    const saved=new Set(readLocalImproveArchive().map(row=>row.id));
+    const missing=archived.filter(row=>!saved.has(row.id));
+    if(missing.length)writeLocalImproveArchive([...missing,...readLocalImproveArchive()]);
+  }
   return {open,archived};
 }
 async function request(path,{method='GET',body,headers={},anonymous=false}={}){

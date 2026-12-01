@@ -1,4 +1,6 @@
 import { writeFile } from 'node:fs/promises';
+// 2026-12-01：采集词/页数/归类统一从 src/catalog.js 派生，不再在本文件重复维护一份。
+import { KEYWORDS as ALL_KEYWORDS, PAGE_CAP as CATALOG_PAGE_CAP, classifyTitle } from '../src/catalog.js';
 
 const BASE = 'https://www.roujiaosuo.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
@@ -11,14 +13,13 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 // 笼统大词「牛肉」(4,207)、「羊肉」(3,789) 不采：标题从「牛肉四分体」到「牛肉馅」跨 32–72 元/kg，
 // 混成一个均价没有业务意义，采回来也只能整批丢弃。只采品名明确、同一产品内可比的词。
 // 部位词照样采，入库时按标题归到独立部位产品（排骨 / 牛腩 / 羊腿…），不并入白条均价。
-const ALL_KEYWORDS = ['白条鸡', '三黄鸡', '清远鸡', '清远麻鸡', '白条鸭', '白条鹅', '鸽子',
-  '白条猪', '排骨', '猪手', '牛腩', '牛腱', '白条羊', '羊腿', '羊排'];
+// 词表见 src/catalog.js：猪/鸡/鸭/鹅全部常见部位，按肉交所实测货源筛选。
 // 大词全量翻页要十几分钟，且后面全是几个月前的旧帖。列表按发布时间倒序，只取前几页即可覆盖当天供货；
 // 同一条线索换词再搜到也不会重复入库（id 由原文链接哈希生成）。
 const MAX_PAGES = 20;
 // 畜类各词的池子大小差很多（牛腩 4,436 条，白条羊只有 73 条），统一 20 页要么白抓要么不够。
 // 按「能覆盖近两周供货」定页数：每页 20 条，部位货 4–8 页就有 80–160 条近期样本。
-const PAGE_CAP = { '白条猪': 6, '排骨': 8, '猪手': 6, '牛腩': 8, '牛腱': 5, '白条羊': 4, '羊腿': 8, '羊排': 5 };
+const PAGE_CAP = CATALOG_PAGE_CAP;
 // 本机只想验证某几个词时用：RJ_ONLY=牛腩,猪手 RJ_MAX_PAGES=2 node scripts/roujiaosuo-scrape.mjs
 // 两个变量都只影响本次运行，云端不设即按上表全量跑。
 const ONLY = String(process.env.RJ_ONLY || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -146,31 +147,10 @@ function parseDetail(html) {
   };
 }
 
-function classify(row) {
-  // 顺序：先具体品种，再泛品类。原来兜底写死「清远鸡」，扩词后会把白条鸭、三黄鸡全归错。
-  //
-  // 2026-11-30 晚：只看标题，不再拼 row.keyword。搜索词是「排骨」「牛腩」这种品名，
-  // 拿它兜底等于把整页结果强行贴成同一个标——搜「排骨」出来的龙骨块(5.5 元/kg)、
-  // 尾骨块(5.8)会被并进排骨均价，跟寸排(27.5)差 5 倍。判不出的宁可返回空、由导入端丢弃。
-  const t = String(row.title || '');
-  if (/麻鸡/.test(t)) return '清远麻鸡';
-  if (/鸽/.test(t)) return '鸽子';
-  if (/鹅/.test(t)) return '白条鹅';
-  if (/鸭/.test(t)) return '白条鸭';
-  if (/清远/.test(t)) return '清远鸡';
-  if (/三黄鸡/.test(t)) return '三黄鸡';
-  if (/鸡/.test(t)) return '白条鸡';
-  // 畜类：部位名先于品种名，否则「猪排骨」会被先判成猪肉。
-  if (/牛腩/.test(t)) return '牛腩';
-  if (/牛腱|腱子/.test(t)) return '牛腱';
-  if (/羊排|羊肋排/.test(t)) return '羊排';
-  if (/羊腿|羊后腿|羊前腿/.test(t)) return '羊腿';
-  if (/猪手|猪蹄|猪脚/.test(t)) return '猪手';
-  if (/排骨|肋排|寸排|前排/.test(t)) return '排骨';
-  if (/白条羊|羊酮体|羊胴体|整羊/.test(t)) return '白条羊';
-  if (/白条猪|生猪|猪肉/.test(t)) return '白条猪';
-  return '';
-}
+// 归类只看标题、不拼搜索词：搜「排骨」会混进龙骨块(5.5 元/kg)、尾骨块(5.8)，
+// 与寸排(27.5)差 5 倍，按搜索词兜底会把它们并进排骨均价。判不出就返回空，由导入端丢弃。
+// 规则与白名单统一在 src/catalog.js，导出供单元测试直接验证。
+export const classify = row => classifyTitle(row?.title);
 
 async function main() {
   const all = new Map();
@@ -223,4 +203,7 @@ async function main() {
   for (const c of KEYWORDS) console.log(`  ${c}: ${rows.filter(r => r.category === c).length} 条`);
 }
 
-main().catch(e => { console.error('抓取失败:', e); process.exitCode = 1; });
+// 只在直接执行时抓取；被测试 import 归类函数时不联网。
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  main().catch(e => { console.error('抓取失败:', e); process.exitCode = 1; });
+}

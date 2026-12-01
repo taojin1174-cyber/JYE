@@ -2,6 +2,8 @@
 // 原则：只带入原文事实；系统补全的部分（规格归类、计价口径、有效期、报价日）
 // 一律写进备注并在确认卡上标出来，入库后仍可在报价详情里改，不静默编造。
 import { dayString, addMonths, provinces, bases, normalizePrice } from './core.js';
+// 2026-12-01：部位产品预设统一从 src/catalog.js 派生，避免采集端新增部位忘了建产品。
+import { PART_PRODUCT } from './catalog.js';
 
 const FROZEN = {
   '清远鸡': { id: 'frozen-qingyuan-chicken', category: '鸡', name: '清远鸡' },
@@ -48,14 +50,7 @@ const WHOLE_BIRD = /清远麻鸡|清远鸡|三黄鸡|黄油鸡|文昌鸡|麻黄�
 // 三条线在行情总览里长期没有数据。改为：按部位独立建产品、独立算均价，不并入白条。
 // 不并价的理由有实测支撑——搜「排骨」出来的龙骨块 5.5 元/kg、尾骨块 5.8，而寸排 27.5，差 5 倍。
 // spec 直接写部位名（「排骨」「牛腩」），既让 hasComparableSpec 通过，也让 parts.js 的 partOf 认得。
-export const PART_PRODUCT = {
-  '排骨': { id: 'frozen-pig-ribs', category: '猪', name: '猪排骨', part: '排骨', re: /排骨|肋排|寸排|前排/ },
-  '猪手': { id: 'frozen-pig-trotter', category: '猪', name: '猪蹄', part: '蹄', re: /猪手|猪蹄|猪脚/ },
-  '牛腩': { id: 'frozen-beef-brisket', category: '牛', name: '牛腩', part: '牛腩', re: /牛腩/ },
-  '牛腱': { id: 'frozen-beef-shank', category: '牛', name: '牛腱子', part: '腱子', re: /牛腱|腱子/ },
-  '羊腿': { id: 'frozen-lamb-leg', category: '羊', name: '羊腿', part: '腿', re: /羊腿|羊后腿|羊前腿/ },
-  '羊排': { id: 'frozen-lamb-rack', category: '羊', name: '羊排', part: '排', re: /羊排|羊肋排/ },
-};
+// 预设表见 src/catalog.js。原有 6 个部位产品的 id / 名称 / part 保持不变，已有报价不断链。
 
 // 线索属于哪个部位产品。先认采集端写进「品类」的品名（最可信），再退回标题正则。
 // 注意：线索的 category 字段存的是动物（猪 / 牛 / 羊），不是品名，所以不能拿它直接查表。

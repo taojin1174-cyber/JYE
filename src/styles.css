@@ -228,7 +228,6 @@ th[aria-sort="ascending"] .th-sort,th[aria-sort="descending"] .th-sort{color:#6d
   .nav button{font-size:13px}
 }
 .mode{font-size:11px;color:var(--muted);background:none;padding:0}
-.who{font-size:12px;color:#3c4f44;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* 2. 工具栏控件统一：按钮、下拉、搜索框同高 34，字号 12，间距 8 */
 .btn{min-height:34px;padding:7px 12px;font-size:12px;gap:6px}
@@ -284,7 +283,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .tabs-actions{height:auto;flex:0 0 auto}
   .market-filters select{min-height:44px;height:44px}
   .market-filters .btn,.market-filters .text-btn,.market-filters .search{height:44px;min-height:44px}
-  .topbar .who{max-width:96px;font-size:11px}
 }
 
 /* 9. 改进建议（仅管理员）：右下角悬浮球，参照「28px 极简微光版」设计稿
@@ -358,6 +356,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .improve-foot{flex-wrap:wrap}
 @media(max-width:520px){.improve-foot{flex-direction:column;align-items:flex-start;gap:8px}.improve-actions{width:100%}.improve-actions .btn{flex:1}}
 
+/* 改进历史查询：关键词 + 版块 + 月份叠加，窄屏折行不挤压。 */
+.note-history-link{display:block;width:100%;margin:0 0 9px;padding:5px 0;border:0;border-bottom:1px solid var(--note-border);background:none;color:var(--note-accent);font-size:11px;text-align:left;cursor:pointer}
+.note-history-link:hover{text-decoration:underline}
+.improve-query{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+.improve-query input[type="search"]{flex:1 1 180px;min-width:0;height:30px;padding:5px 9px;border:1px solid var(--line);border-radius:7px;background:#fff;color:inherit;font-size:12px;outline:none}
+.improve-query input[type="search"]:focus{border-color:var(--green)}
+.improve-query select{height:30px;max-width:150px;padding:4px 7px;border:1px solid var(--line);border-radius:7px;background:#fff;color:inherit;font-size:12px}
+.improve-count{margin:0 0 4px;font-size:11px;color:var(--muted)}
+@media(max-width:520px){
+  .improve-query input[type="search"]{flex-basis:100%}
+  .improve-query select{flex:1 1 0;max-width:none}
+}
+
 /* 弹窗底部两个动作并排：复制清单（不清空）+ 记录。窄屏不挤压文字。 */
 .note-actions{display:flex;gap:6px;flex-shrink:0}
 .note-actions .btn{padding:4px 9px;font-size:11px}
@@ -392,7 +403,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .topbar .filter-caret{color:#b9d3c8}
 .topbar .filter-count{background:rgba(255,255,255,.22);color:#fff}
 .topbar .mode{color:#b9d3c8}
-.topbar .who{color:#fff}
 .topbar button:focus-visible,.topbar a:focus-visible{outline-color:#fff}
 
 /* 2. 卡片：12px 圆角；品类卡选中 = 薄荷底 + 松绿边 */
@@ -462,7 +472,6 @@ tbody tr:hover{background:#f8faf9}
   .brand img{width:26px;height:26px}
   .brand strong{font-size:16px;letter-spacing:.5px}
   .top-actions{margin-left:auto;gap:8px}
-  .topbar .who{font-size:11px;max-width:112px;overflow:hidden;text-overflow:ellipsis}
 
   /* 2. 底部：页签 + 三个操作共处一条固定栏，并让开 iPhone 底部安全区 */
   .topbar-center{position:fixed;left:0;right:0;bottom:0;z-index:900;order:0;width:auto;margin:0;
@@ -544,7 +553,6 @@ html[data-skin="apple"] .topbar .filter-toggle[aria-expanded="true"]{background:
 html[data-skin="apple"] .topbar .filter-caret{color:rgba(60,60,67,.35)}
 html[data-skin="apple"] .topbar .filter-count{background:#ff3b30;color:#fff}
 html[data-skin="apple"] .topbar .mode{color:rgba(60,60,67,.55)}
-html[data-skin="apple"] .topbar .who{color:#1c1c1e}
 html[data-skin="apple"] .topbar button:focus-visible,
 html[data-skin="apple"] .topbar a:focus-visible{outline-color:#007aff}
 
@@ -644,6 +652,10 @@ html[data-skin="apple"] .note-close:hover{background:rgba(118,118,128,.12)}
 html[data-skin="apple"] #improve-form textarea{background:#f9f9fb;border:.5px solid rgba(60,60,67,.14);color:#1c1c1e}
 html[data-skin="apple"] .note-actions .btn:not(.primary){background:rgba(118,118,128,.12);border:0;color:#007aff}
 html[data-skin="apple"] .note-actions .btn.primary{background:#007aff;color:#fff}
+html[data-skin="apple"] .note-history-link{color:#007aff;border-bottom-color:rgba(60,60,67,.14)}
+html[data-skin="apple"] .improve-query input[type="search"],
+html[data-skin="apple"] .improve-query select{border:.5px solid rgba(60,60,67,.14)}
+html[data-skin="apple"] .improve-query input[type="search"]:focus{border-color:#007aff}
 
 /* 10. 登录 / 访问页 */
 html[data-skin="apple"] .login h1{font-size:26px;font-weight:700;letter-spacing:-.01em}

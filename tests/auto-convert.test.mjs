@@ -33,12 +33,14 @@ test('白条类线索可自动入库，四个主力品类都认', () => {
   }
 });
 
-test('非白条线索不自动入库：部位、蛋苗、设备都不算', () => {
-  const cases = ['冻鹅掌 10 kg/箱', '白条鸭分级分选机', '鸭苗 出壳苗', '白条鸭检测服务'];
+test('非白条线索不自动入库：蛋苗、设备仍排除，部位货单独放行', () => {
+  // 2026-11-30 规则变更：明确部位的货按独立产品入库（见下方「部位线索按独立产品入库」）。
+  // 这里只保留真正该排除的蛋苗、设备、检测服务。
+  const cases = ['白条鸭分级分选机', '鸭苗 出壳苗', '白条鸭检测服务'];
   for (const title of cases) {
     assert.equal(autoConvertible(lead({ title })).ok, false, title);
   }
-  // 部位与设备不含「白条」，即使品类字段写了鸭也不该自动入库。
+  // 部位不是整只胴体，即使品类字段写了鹅也不该判成白条。
   assert.equal(isWhiteStripLead(lead({ title: '冻鹅掌', details: '品类：鹅（冻品）；' })), false);
 });
 
@@ -135,8 +137,13 @@ test('整只品种名等同白条胴体：清远鸡 / 三黄鸡 / 黄油鸡可�
   }
 });
 
-test('部位与熟食切割仍不自动入库：鸡胸、鸡腿、鸡脚筋、烧鸡、清远鸡块', () => {
-  for (const title of ['鸡胸肉 冷冻', '单冻琵琶腿', '鸡脚筋', '烧鸡 清远鸡', '清远鸡块']) {
+test('明确部位独立入库；熟食切割与无法归类的零碎仍不入库', () => {
+  // 2026-12-01「全部部位都要上」：鸡胸、鸡腿已从排除名单移入独立产品，各自算价。
+  for (const title of ['鸡胸肉 冷冻', '单冻琵琶腿']) {
+    assert.equal(autoConvertible(chicken({ title })).ok, true, title);
+  }
+  // 鸡脚筋、烧鸡、鸡块没有对应的可比产品，归进去会拉平均价，继续留人工。
+  for (const title of ['鸡脚筋', '烧鸡 清远鸡', '清远鸡块']) {
     assert.equal(autoConvertible(chicken({ title })).ok, false, title);
   }
 });

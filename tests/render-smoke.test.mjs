@@ -21,8 +21,10 @@ function stubDom(hash, { unlocked = true, data = snapshot, storage = {}, discove
   const el = () => ({ innerHTML: '', textContent: '', open: false, classList: { add() {}, remove() {} }, showModal() { this.open = true; }, close() { this.open = false; }, querySelector: () => null, addEventListener() {} });
   const clicks = [], changes = [];
   const app = el(), toast = el(), dialog = el();
+  // 历史查询只重绘结果区；给这两个选择器最小桩，才能验证输入关键词后其余记录被滤掉。
+  const results = el(), card = { ...el(), set outerHTML(html) { app.innerHTML = html; } };
   globalThis.document = {
-    querySelector: sel => sel === '#app' ? app : sel === '#toast' ? toast : sel === '#dialog' ? dialog : null,
+    querySelector: sel => sel === '#app' ? app : sel === '#toast' ? toast : sel === '#dialog' ? dialog : sel === '[data-improve-results]' ? results : sel === '[data-improve-card]' ? card : null,
     addEventListener: (type, fn) => { if (type === 'click') clicks.push(fn); if (type === 'change') changes.push(fn); },
     // 风格切换要往 <html data-skin> 上写；给个最小的 dataset 桩，才能断言「切了就生效」。
     documentElement: { dataset: {} },
@@ -45,6 +47,7 @@ function stubDom(hash, { unlocked = true, data = snapshot, storage = {}, discove
     const target = { dataset, value, id: '', files: [] };
     for (const fn of changes) fn({ target });
   };
+  app.__results = results;
   return app;
 }
 
@@ -103,6 +106,7 @@ test('改进建议：管理员两页都有右下角悬浮球，面板写明自�
   assert.match(html, /id="improve-form"/, '点开只留一个输入框和提交');
   // 版块自动识别：总览页记的就归到行情总览，不需要使用者自己选。
   assert.match(html, /class="note-spot"[^>]*>行情总览/);
+  assert.match(html, /data-action="note-history"[^>]*>查历史记录/, '悬浮球直接给历史查询入口，不再让人去设置里翻');
   assert.match(html, /class="shell has-note"/, '页脚要给悬浮球让出位置');
   assert.doesNotMatch(html, /<select[^>]*improve-form|name="module"/, '不再让使用者手选版块');
 });
@@ -142,6 +146,30 @@ test('基础设置：改进建议按版块分组，复制并清空按钮在同�
   assert.match(html, /data-action="note-tab" data-tab="open"/, '应有待处理视图');
   assert.match(html, /data-action="note-tab" data-tab="archived"/, '应有已处理（留底）视图');
   assert.match(html, /class="improve-tab active" data-action="note-tab" data-tab="open"/, '默认停在待处理');
+  assert.match(html, /data-improve-query="keyword"/, '有待处理/已处理共用的关键词查询框');
+  assert.match(html, /data-improve-query="module"[^>]*>[\s\S]*全部版块/, '可按版块查询');
+  assert.match(html, /data-improve-query="month"[^>]*>[\s\S]*全部月份/, '可按月份查询');
+  assert.match(html, /data-action="note-query-clear"/, '可一键清空查询');
+  assert.match(html, /data-improve-count[^>]*>共 2 条/, '显示当前条数');
+});
+
+test('基础设置：本机归档的历史在「已处理」可见，输入关键词即时过滤', async () => {
+  const app = stubDom('#settings/general', { storage: { 'hqt-improve-archive-v1': JSON.stringify([
+    { id: 'a1', module: '行情总览', context: '猪 · 猪排骨', content: '猪排骨报价偏低', status: 'archived', created_at: '2026-11-30T02:00:00.000Z', archived_at: '2026-12-01T02:00:00.000Z' },
+    { id: 'a2', module: '系统设置 · 基础设置', context: '', content: '导出按钮靠右', status: 'archived', created_at: '2026-11-30T02:00:00.000Z', archived_at: '2026-11-30T03:00:00.000Z' },
+  ]) } });
+  await import('../src/app.js?route=improve-archive-query');
+  app.__click({ action: 'note-tab', tab: 'archived' });
+  let html = app.innerHTML;
+  assert.match(html, /已处理 <b>2<\/b>/, '本机归档的历史要能查到，不再一片空白');
+  assert.match(html, /猪排骨报价偏低/, '归档原话照录');
+  assert.match(html, /12-01 10:00/, '已处理显示归档时间（北京时间）');
+  app.__change({ improveQuery: 'keyword' }, '排骨');
+  assert.match(app.__results.innerHTML, /猪排骨报价偏低/);
+  assert.doesNotMatch(app.__results.innerHTML, /导出按钮靠右/, '关键词只留下命中的历史');
+  assert.match(app.__results.innerHTML, /查到 1 \/ 共 2 条/);
+  app.__click({ action: 'note-query-clear' });
+  assert.match(app.innerHTML, /共 2 条/, '清空查询后恢复全部历史');
 });
 
 test('基础设置：切到「已处理」是留底视图，空态明确说原话不会丢', async () => {
@@ -427,19 +455,21 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
   assert.match(html, /data-action="toggle-filters"[^>]*aria-expanded="false"/, '首屏参数收起');
   assert.doesNotMatch(html, /class="market-toolbar open"/, '收起时不应留一块空的参数区');
   const header = html.slice(0, html.indexOf('</header>'));
-  assert.match(header, /<div class="topbar-center">/, '页签与筛选按钮应在同一条顶栏带子里');
+  const centerAt = header.indexOf('<div class="topbar-center">');
+  const actionsAt = header.indexOf('<div class="top-actions">');
+  assert.ok(centerAt >= 0 && actionsAt > centerAt, '页签带子与右上操作区同处一条顶栏');
   const navAt = header.indexOf('data-page="overview"');
   const settingsAt = header.indexOf('data-page="settings"');
   const toggleAt = header.indexOf('data-action="toggle-filters"');
   assert.ok(navAt >= 0 && settingsAt > navAt, '两个页签依次排列');
   // 2026-12-01 需求：页面名由「数据设置」改为「系统设置」，顶栏页签要跟着改。
   assert.match(header, /data-page="settings"[^>]*>系统设置/, '第二个页签叫「系统设置」');
-  assert.ok(toggleAt > settingsAt, '筛选按钮排页签右侧');
+  // 2026-12-01 需求 1201-01：筛选按钮放到右上角原身份文字处，删掉「管理员」三个字。
+  assert.ok(toggleAt > actionsAt, '筛选按钮在右上角操作区');
+  assert.doesNotMatch(header, /<span class="who"/, '顶栏不再显示身份文字');
   assert.doesNotMatch(header, /data-action="add"/, '录入报价不再留在总览顶栏');
   assert.doesNotMatch(header, /data-action="export"/, '导出数据不再留在总览顶栏');
-  // 账户入口迁进系统设置：顶栏只留身份文字，不再有可点的账户按钮。
   assert.match(header, /class="brand" data-home/, '点肉价通要能回到首页默认视图');
-  assert.match(header, /<span class="who"/, '顶栏保留当前身份文字');
   assert.doesNotMatch(header, /data-action="account"/, '顶栏不再挂账户弹窗按钮');
   assert.doesNotMatch(html.slice(html.indexOf('</header>'), cardsAt), /data-action="toggle-filters"/,
     '筛选按钮不应再出现在下方卡片里');

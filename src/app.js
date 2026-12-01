@@ -4,7 +4,7 @@ import { buildQuickQuote, autoConvertible, dedupeAutoQuotes, guardOutliers, AUTO
 import { filterExport } from './export-filter.js';
 import { store, probeCloud } from './store.js';
 import { partOf, partsFor, groupByPart, defaultProductId, isWholeCarcass, DEFAULT_PART } from './parts.js';
-import { improveSpot, groupImprovements, improvementText, improveTime } from './improve-note.js';
+import { improveSpot, groupImprovements, improvementText, improveTime, improveMonth, improveMonths, queryImprovements, IMPROVE_MODULES } from './improve-note.js';
 import { sourceCatalog,sourceKinds } from './sources.js';
 import { createSettingsAccess } from './settings-access.js';
 import { accessGate } from './access-gate.js';
@@ -36,7 +36,8 @@ const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',cate
 // 常显必然再折一行。收起后首屏只有一条顶栏，条件摘要写进筛选按钮的 title 与徽标。
 filtersOpen:false,
 // 改进建议卡的两个视图：待处理（open）/ 已处理（archived，留底回看）。
-improveTab:'open'};
+// 历史查询条件常驻在卡片里；切页签、切栏目都不清掉，方便连续翻同一个关键词。
+improveTab:'open',improveQuery:{keyword:'',module:'',month:''}};
 let data={products:[],quotes:[],leads:[]};
 let busy=false;
 let sessionStore;
@@ -114,18 +115,13 @@ function goHome() {
 // 主导航只留两页（2026-11-28）：采购比价并入行情总览，报价审核收进「系统设置」。
 function header() {
  const pending=data.quotes.filter(q=>q.status==='pending').length;
- // 账号区直接显示姓名（BY-Skill 2.6）：不再用首字圆形头像代替身份。
- const who=store.member?.display_name||String(store.user?.email||'').split('@')[0]||'账户';
- // 2026-11-29 用户定版：行情总览 / 系统设置 两个页签与 录入报价 / 导出数据 / 筛选 必须在同一条带子上，
- // 之前页签在顶栏、三个按钮在下面白卡里，视觉上分成两行，用户反复提这一点。
- // 因此三个操作按钮上移到顶栏，与页签并排；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
- // 2026-11-30 需求：右上角的账户入口（管理员功能）挪进「系统设置 · 账户」，
- // 顶栏右侧只留模式徽标与当前身份，避免看行情时误点弹窗。身份仍显示，方便确认是谁在操作。
- return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav>${state.page==='overview'?overviewActions():''}</div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><span class="who" title="账户与权限在「系统设置 · 账户」">${esc(who)}</span></div></header>`;
+ // 2026-12-01 需求 1201-01：筛选按钮放到右上角原身份文字的位置，顶栏不再显示「管理员」等身份文字。
+ // 账户与权限仍在「系统设置 · 账户」，入口没有丢，只是不在顶栏占位置。
+ // 页签留在顶栏中部；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
+ return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav></div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span>${state.page==='overview'?overviewActions():''}</div></header>`;
 }
-// 总览页只留「筛选」。
-// 2026-11-30 需求：录入报价 / 导出数据 属于维护动作，挪进「系统设置」页（那里已有同款按钮），
-// 总览顶栏回到「两个页签 + 筛选」，看行情时不被录入类按钮分散注意力。
+// 总览页只留「筛选」，位置在顶栏右上角（原身份文字处）。
+// 录入报价 / 导出数据 属于维护动作，已在「系统设置」页；看行情时不被录入类按钮分散注意力。
 // 筛选按钮收起时把当前条件写进 title，否则收起后完全看不到自己筛了什么。
 function overviewActions() {
  const open = state.filtersOpen;
@@ -146,7 +142,7 @@ function noteOrb(){
  if(!admin() || (state.page === 'settings' && !settingsAccess.isUnlocked())) return '';
  const spot = improveTarget();
  const count = (data.improvements || []).length;
- return `<div class="note-orb" data-note-root><div class="note-panel" data-note-panel hidden><div class="note-head"><span>改进方案记录</span><span class="note-spot" title="自动归入这个版块">${esc(spot.module)}${spot.context ? ` · ${esc(spot.context)}` : ''}</span><button class="note-close" data-action="note-close" aria-label="关闭">✕</button></div><form id="improve-form"><textarea name="content" rows="3" maxlength="1200" placeholder="写下当前页面的改进方案，自动归入对应主版块汇总..." required aria-label="改进内容"></textarea><p class="form-error" role="alert"></p><div class="note-foot"><span class="note-hint">Ctrl + Enter 提交${count ? ` · 已有 ${count} 条` : ''}</span><span class="note-actions">${count?`<button class="btn small" type="button" data-action="note-copy" title="复制全部待处理建议；复制成功后待处理即清空，留底在「已处理」">复制清单</button>`:''}<button class="btn primary small" type="submit">记录</button></span></div></form></div><button class="note-btn" data-action="note-toggle" aria-expanded="false" aria-controls="improve-form" aria-label="记录改进方案" title="改进方案"><span class="note-ring"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7 12 2"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg></button></div>`;
+ return `<div class="note-orb" data-note-root><div class="note-panel" data-note-panel hidden><div class="note-head"><span>改进方案记录</span><span class="note-spot" title="自动归入这个版块">${esc(spot.module)}${spot.context ? ` · ${esc(spot.context)}` : ''}</span><button class="note-close" data-action="note-close" aria-label="关闭">✕</button></div><button class="note-history-link" type="button" data-action="note-history" title="打开历史记录，按关键词、版块或月份查询">查历史记录 →</button><form id="improve-form"><textarea name="content" rows="3" maxlength="1200" placeholder="写下当前页面的改进方案，自动归入对应主版块汇总..." required aria-label="改进内容"></textarea><p class="form-error" role="alert"></p><div class="note-foot"><span class="note-hint">Ctrl + Enter 提交${count ? ` · 已有 ${count} 条` : ''}</span><span class="note-actions">${count?`<button class="btn small" type="button" data-action="note-copy" title="复制全部待处理建议；复制成功后待处理即清空，留底在「已处理」">复制清单</button>`:''}<button class="btn primary small" type="submit">记录</button></span></div></form></div><button class="note-btn" data-action="note-toggle" aria-expanded="false" aria-controls="improve-form" aria-label="记录改进方案" title="改进方案"><span class="note-ring"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7 12 2"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg></button></div>`;
 }
 function toggleNotePanel(force){
  const panel = document.querySelector('[data-note-panel]');
@@ -157,18 +153,29 @@ function toggleNotePanel(force){
  if(btn) btn.setAttribute('aria-expanded', String(open));
  if(open) panel.querySelector('textarea')?.focus();
 }
-// 「系统设置 · 基础设置」里的汇总卡片：按版块分组列出待处理条目，一键复制后清空。
 // 「系统设置 · 基础设置」里的汇总卡片：待处理按版块分组，复制或下载后转「已处理」留底。
+// 历史可查：关键词 / 版块 / 月份三个条件叠加，结果区单独渲染，输入时不整页重绘避免丢焦点。
+function improveResultsHtml(source,tab){
+ const query=state.improveQuery;
+ const found=queryImprovements(source,query);
+ const active=Boolean(query.keyword||query.module||query.month);
+ // 历史按归档时间倒序：组内最新一条放最上（groupImprovements 按记录时间正序，这里翻过来）。
+ const groups=groupImprovements(found).map(group=>({...group,items:tab==='archived'?group.items.slice().reverse():group.items}));
+ const list=groups.map(group=>`<div class="improve-group"><h3>${esc(group.module)}<small>${group.items.length} 条</small></h3>${group.items.map(row=>`<div class="improve-row"><span>${row.context?`<small class="improve-ctx">${esc(row.context)}</small>`:''}${esc(row.content)}</span><small>${esc(improveTime(tab==='archived'?row.archived_at||row.created_at:row.created_at))}</small></div>`).join('')}</div>`).join('');
+ const count=`<p class="improve-count" data-improve-count>${active?`查到 ${found.length} / 共 ${source.length} 条`:`共 ${source.length} 条`}</p>`;
+ const body=found.length?`<div class="improve-list">${list}</div>`:`<p>${active?'没有符合条件的记录。换个关键词，或点「清空查询」再看全部。':tab==='open'?'还没有记录。页面右下角的悬浮球可以把想法直接记到当前版块。':'还没有处理过的记录。复制或下载后，条目会转到这里留底，原话和时间都不会丢。'}</p>`;
+ return count+body;
+}
 function improveCard(){
  const rows=data.improvements||[];
  const history=data.improveHistory||[];
  const tab=state.improveTab==='archived'?'archived':'open';
  const source=tab==='archived'?history:rows;
- // 历史按归档时间倒序：组内最新一条放最上（groupImprovements 按记录时间正序，这里翻过来）。
- const groups=groupImprovements(source).map(group=>({...group,items:tab==='archived'?group.items.slice().reverse():group.items}));
- const list=groups.map(group=>`<div class="improve-group"><h3>${esc(group.module)}<small>${group.items.length} 条</small></h3>${group.items.map(row=>`<div class="improve-row"><span>${row.context?`<small class="improve-ctx">${esc(row.context)}</small>`:''}${esc(row.content)}</span><small>${esc(improveTime(tab==='archived'?row.archived_at||row.created_at:row.created_at))}</small></div>`).join('')}</div>`).join('');
+ const query=state.improveQuery;
  const tabs=`<div class="improve-tabs"><button class="improve-tab${tab==='open'?' active':''}" data-action="note-tab" data-tab="open">待处理 <b>${rows.length}</b></button><button class="improve-tab${tab==='archived'?' active':''}" data-action="note-tab" data-tab="archived">已处理 <b>${history.length}</b></button></div>`;
- const body=source.length?`<div class="improve-list">${list}</div>`:`<p>${tab==='open'?'还没有记录。页面右下角的悬浮球可以把想法直接记到当前版块。':'还没有处理过的记录。复制或下载后，条目会转到这里留底，原话和时间都不会丢。'}</p>`;
+ const modules=[...new Set([...IMPROVE_MODULES,...rows.map(row=>row.module),...history.map(row=>row.module)])].filter(Boolean);
+ const queryBar=`<div class="improve-query"><input type="search" data-improve-query="keyword" value="${esc(query.keyword)}" placeholder="查内容 / 位置 / 版块" aria-label="查询改进记录"><select data-improve-query="module" aria-label="按版块查询">${options(modules,query.module,'全部版块')}</select><select data-improve-query="month" aria-label="按月份查询">${options(improveMonths(source),query.month,'全部月份')}</select><button class="text-btn" type="button" data-action="note-query-clear">清空查询</button></div>`;
+ const body=improveResultsHtml(source,tab);
  const foot=tab==='open'&&rows.length?`<div class="improve-foot"><p class="subtle">复制或下载后移出待处理，转存到「已处理」，原话与时间都留着。</p><span class="improve-actions"><button class="btn small" data-action="note-download">下载并清空</button><button class="btn primary small" data-action="note-copy">复制并清空</button></span></div>`:'';
  const unsynced=store.cloud?store.localImproveCount():0;
  // 两种「看不到」要分开说：一种根本没连库，一种是当初写不进去只留在本机。
@@ -179,7 +186,7 @@ function improveCard(){
   if(unsynced)hints.push(`<p class="subtle">另有 ${unsynced} 条当初没写进云端，只存在这台设备。<button class="text-btn" data-action="note-sync">上传到云端</button></p>`);
  }
  const hint=hints.join('');
- return `<details class="panel fold full" data-improve-card><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>改进建议</h2><small>${rows.length?`${rows.length} 条待处理`:'暂无待处理'}${history.length?` · 已处理 ${history.length}`:''}</small></span></summary><div class="settings-body">${tabs}${body}${foot}${hint}</div></details>`;
+ return `<details class="panel fold full" data-improve-card><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>改进建议</h2><small>${rows.length?`${rows.length} 条待处理`:'暂无待处理'}${history.length?` · 已处理 ${history.length}`:''}</small></span></summary><div class="settings-body">${tabs}${queryBar}<div class="improve-results" data-improve-results>${body}</div>${foot}${hint}</div></details>`;
 }
 // 剪贴板：优先异步 API，失败再退回隐藏 textarea（老浏览器 / 非安全上下文）。
 async function copyText(text){
@@ -838,6 +845,22 @@ document.addEventListener('click',event=>{
  if(action==='note-copy'){copyImprovements().catch(error=>toast(error.message));return;}
  if(action==='note-download'){downloadImprovements().catch(error=>toast(error.message));return;}
  if(action==='note-tab'){state.improveTab=el.dataset.tab==='archived'?'archived':'open';render();const card=document.querySelector('[data-improve-card]');if(card)card.open=true;return;}
+ // 悬浮球里的「查历史记录」：直达基础设置的历史视图并展开卡片，不用自己找入口。
+ if(action==='note-history'){
+  toggleNotePanel(false);
+  state.improveTab='archived';state.settingsView='general';state.page='settings';
+  render();
+  if(location.hash.replace(/^#/,'')!=='settings/general')location.hash='settings/general';
+  setTimeout(()=>{
+   const card=document.querySelector('[data-improve-card]');
+   if(!card)return;
+   card.open=true;
+   if(typeof card.scrollIntoView==='function')card.scrollIntoView({behavior:'smooth',block:'start'});
+   card.querySelector('[data-improve-query="keyword"]')?.focus();
+  },60);
+  return;
+ }
+ if(action==='note-query-clear'){state.improveQuery={keyword:'',module:'',month:''};refreshImproveCard();return;}
  // 本机兜底记录补传：表刚建好、或当时断网没写进云端时，一条条补上去。
  if(action==='note-sync'){execute(async()=>{data=await store.syncLocalImprovements();render();const card=document.querySelector('[data-improve-card]');if(card)card.open=true;toast('本机记录已上传到云端，其它设备刷新后就能看到');},el);return;}
  if(action==='add')quoteForm();
@@ -900,7 +923,23 @@ document.addEventListener('change',event=>{
  if(filter)changeValue(filter==='category'?{category:event.target.value,product:''}:{[filter]:['days','leadRange'].includes(filter)?Number(event.target.value):event.target.value});
 });
 let searchTimer;
-document.addEventListener('input',event=>{if(event.target.id==='search'){const value=event.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.search=value;state.pageNumber=1;render();const input=document.querySelector('#search');input.focus();input.setSelectionRange(value.length,value.length);},250);}});
+// 历史查询只重绘结果区：整页 render 会让正在打字的输入框失焦，连打两个字都做不到。
+function applyImproveQuery(event){
+ const field=event.target?.dataset?.improveQuery;
+ if(!field)return false;
+ state.improveQuery[field]=event.target.value;
+ const box=document.querySelector('[data-improve-results]');
+ if(box){
+  const source=state.improveTab==='archived'?(data.improveHistory||[]):(data.improvements||[]);
+  box.innerHTML=improveResultsHtml(source,state.improveTab);
+ }
+ return true;
+}
+document.addEventListener('input',event=>{
+ if(applyImproveQuery(event))return;
+ if(event.target.id==='search'){const value=event.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.search=value;state.pageNumber=1;render();const input=document.querySelector('#search');input.focus();input.setSelectionRange(value.length,value.length);},250);}
+});
+document.addEventListener('change',applyImproveQuery);
 // 改进建议面板：Ctrl / ⌘ + Enter 直接提交，Esc 收起，省得鼠标在右下角来回跑。
 document.addEventListener('keydown',event=>{
  const panel=document.querySelector('[data-note-panel]');

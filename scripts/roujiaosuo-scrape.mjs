@@ -159,27 +159,56 @@ function parseDetail(html) {
 // 规则与白名单统一在 src/catalog.js，导出供单元测试直接验证。
 export const classify = row => classifyTitle(row?.title);
 
+// 列表请求分批并发：云端到国内站点的 RTT 高，270 页串行要 9 分钟以上。
+// 并发度控制在 6，避免把站点打限流；同一批内的请求互不依赖，all/stats 写入是单线程安全的。
+const LIST_CONCURRENCY = 6;
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  }));
+  return out;
+}
+
 async function main() {
   const all = new Map();
   const stats = [];
-  for (const kw of KEYWORDS) {
-    let pages = 1, total = 0;
-    for (let page = 1; page <= pages; page++) {
-      const url = BASE + '/sell/search.php?kw=' + encodeURIComponent(kw) + (page > 1 ? '&page=' + page : '');
-      try {
-        const html = await get(url);
-        const parsed = parseList(html, kw);
-        if (page === 1) { total = parsed.total; pages = Math.min(parsed.pages || 1, pageCap(kw)); }
-        for (const item of parsed.items) {
-          if (!all.has(item.id)) all.set(item.id, { ...item, keywords: [kw] });
-          else if (!all.get(item.id).keywords.includes(kw)) all.get(item.id).keywords.push(kw);
-        }
-        console.log(`[列表] ${kw} 第${page}/${pages}页 -> ${parsed.items.length} 条`);
-      } catch (e) { console.error(`[列表] ${kw} 第${page}页失败: ${e.message}`); }
-      await sleep(250);
+  // 阶段一：每个词先抓第 1 页，拿到总页数与首批线索。
+  const first = await mapLimit(KEYWORDS, LIST_CONCURRENCY, async kw => {
+    const url = BASE + '/sell/search.php?kw=' + encodeURIComponent(kw);
+    try {
+      const parsed = parseList(await get(url), kw);
+      return { kw, pages: Math.min(parsed.pages || 1, pageCap(kw)), total: parsed.total, items: parsed.items };
+    } catch (e) {
+      console.error(`[列表] ${kw} 第1页失败: ${e.message}`);
+      return { kw, pages: 1, total: 0, items: [] };
     }
-    stats.push({ keyword: kw, pages, total });
+  });
+  for (const r of first) {
+    for (const item of r.items) {
+      if (!all.has(item.id)) all.set(item.id, { ...item, keywords: [r.kw] });
+      else if (!all.get(item.id).keywords.includes(r.kw)) all.get(item.id).keywords.push(r.kw);
+    }
+    stats.push({ keyword: r.kw, pages: r.pages, total: r.total });
   }
+  // 阶段二：并发抓每个词的第 2..N 页。
+  const rest = [];
+  first.forEach((r, idx) => { for (let page = 2; page <= r.pages; page++) rest.push({ idx, kw: r.kw, page }); });
+  await mapLimit(rest, LIST_CONCURRENCY, async ({ idx, kw, page }) => {
+    const url = BASE + '/sell/search.php?kw=' + encodeURIComponent(kw) + '&page=' + page;
+    try {
+      const parsed = parseList(await get(url), kw);
+      for (const item of parsed.items) {
+        if (!all.has(item.id)) all.set(item.id, { ...item, keywords: [kw] });
+        else if (!all.get(item.id).keywords.includes(kw)) all.get(item.id).keywords.push(kw);
+      }
+      console.log(`[列表] ${kw} 第${page}/${first[idx].pages}页 -> ${parsed.items.length} 条`);
+    } catch (e) { console.error(`[列表] ${kw} 第${page}页失败: ${e.message}`); }
+  });
   const rows = [...all.values()];
   console.log(`[汇总] 去重后 ${rows.length} 条，开始抓详情…`);
 

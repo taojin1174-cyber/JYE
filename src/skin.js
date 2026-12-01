@@ -40,5 +40,5 @@ export const skinLabel = skin => SKIN_LABELS[skin] || SKIN_LABELS.classic;
 // 「系统设置 › 基础设置」里的风格卡：两个预览块，点哪个全站切哪个。
 export function skinTiles(active) {
   const tile = (value, title, desc, thumb) => `<button type="button" class="skin-option${value === active ? ' active' : ''}" data-skin-choice="${value}" aria-pressed="${value === active}"><span class="skin-thumb ${thumb}" aria-hidden="true"><i></i><i></i><i></i></span><span class="skin-meta"><strong>${title}</strong><small>${desc}</small></span><span class="skin-check" aria-hidden="true"></span></button>`;
-  return `<div class="skin-options">${tile('classic', '默认', '松绿行情 · 深绿顶栏', 'thumb-classic')}${tile('apple', 'APPLE 风', '浅灰画布 · 白卡分组', 'thumb-apple')}</div>`;
+  return `<div class="skin-options">${tile('classic', '默认', '松绿行情 · 深绿顶栏', 'thumb-classic')}${tile('apple', 'APPLE 风', 'iOS 设置页 · 全组件', 'thumb-apple')}</div>`;
 }

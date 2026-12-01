@@ -97,6 +97,17 @@ test('基础设置页：六个面板是可折叠卡片，产品库带删除入�
   assert.match(html, /<h2>最近入库<\/h2>/, '最近入库应作为折叠卡收在这里，不再占用总览页');
 });
 
+test('1201-02/03 数据中心：来源目录与线索标题默认折叠', async () => {
+  const app = stubDom('#settings');
+  await import('../src/app.js?route=1201-data-center-fold');
+  const html = app.innerHTML;
+  assert.match(html, /<details class="panel fold source-catalog"/, '来源目录应改成可折叠卡片');
+  assert.doesNotMatch(html, /<details class="panel fold source-catalog"[^>]*\sopen/, '来源目录默认必须收起');
+  assert.match(html, /class="lead-title-fold"/, '原文产品 / 标题应包在原生 details 里');
+  assert.doesNotMatch(html, /<details class="lead-title-fold"\s+open/, '标题默认必须收起');
+  assert.match(html, /class="lead-title-clamp"/, '收起态应显示两行截断标题');
+});
+
 test('改进建议：管理员两页都有右下角悬浮球，面板写明自动归入的版块', async () => {
   const app = stubDom('#overview');
   await import('../src/app.js?route=note-orb');
@@ -694,6 +705,8 @@ test('均价走势默认落在最近 7 天真有样本的产品上，不落在�
  await import('../src/app.js?route=chart-default-with-sample');
  assert.match(app.innerHTML, /均价走势 <small>白条鹅 · 冻品/, '默认应落在真有样本的产品上，而不是列表第一个');
  assert.match(app.innerHTML, /<svg class="chart"/, '有样本时应画出走势图');
+ assert.match(app.innerHTML, /<rect class="chart-bar"/, '1201-01：均价走势应是柱形图');
+ assert.doesNotMatch(app.innerHTML, /<polyline/, '折线不应再出现');
  assert.doesNotMatch(app.innerHTML, /最近 7 天没有可用样本/);
 });
 

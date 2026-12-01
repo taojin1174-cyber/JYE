@@ -10,6 +10,11 @@ import { createSettingsAccess } from './settings-access.js';
 import { accessGate } from './access-gate.js';
 // 员工账号：角色名与权限项集中在这一个模块，界面不要另抄一份文案（改字要改两处的坑）。
 import { roleNames, permissionNames, defaultPermissions } from './permissions.js';
+// 全站风格：默认（松绿行情）/ APPLE 风。只换外观，不动逻辑。
+import { readSkin, applySkin, skinLabel, skinTiles } from './skin.js';
+
+// 首屏把已保存的风格落地（index.html 的内联脚本已先设过一次，这里补齐 meta 主题色与默认态）。
+applySkin(readSkin());
 
 const icons = {
   plus:'<path d="M12 5v14M5 12h14"/>', down:'<path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>',
@@ -26,7 +31,7 @@ const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',reviewStatus:'pending',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,
-// 2026-11-29 定版二：参数区两端都默认收起。用户要求「行情总览 / 数据设置 / 录入报价 / 导出数据 / 筛选」
+// 2026-11-29 定版二：参数区两端都默认收起。用户要求「行情总览 / 系统设置 / 录入报价 / 导出数据 / 筛选」
 // 五个排在一条带子上，而五个下拉 + 搜索需要约 1000px、五个按钮已占 686px（内容区仅 1280px），
 // 常显必然再折一行。收起后首屏只有一条顶栏，条件摘要写进筛选按钮的 title 与徽标。
 filtersOpen:false,
@@ -40,7 +45,7 @@ const settingsAccess = createSettingsAccess(sessionStore, location.pathname);
 state.settingsView = 'sources';
 function readRoute() {
  const route = location.hash.slice(1) || 'overview';
- // 报价审核已并入数据设置（2026-11-18）；采购比价已并入行情总览（2026-11-28）。
+ // 报价审核已并入系统设置（2026-11-18）；采购比价已并入行情总览（2026-11-28）。
  // 旧的 #review / #compare 链接自动落到新位置，不留在导航里。
  state.page = ['sources','settings','settings/sources','settings/general','settings/review','settings/account','review'].includes(route) ? 'settings' : route === 'compare' ? 'overview' : route;
  if(state.page === 'settings') state.settingsView = route === 'settings/general' ? 'general' : route === 'settings/account' ? 'account' : (route === 'settings/review' || route === 'review') ? 'review' : 'sources';
@@ -75,7 +80,7 @@ const productCell=p=>p?`<div class="product-name">${esc(p.name)}<span class="tag
 const quoteProductCell=p=>p?`<div class="product-name">${esc(p.name)}<span class="tag ${p.state==='鲜品'?'fresh':'frozen'}">${esc(p.state)}</span></div>${hasComparableSpec(p)?`<div class="product-spec">${esc(p.spec)}</div>`:''}`:'未知产品';
 const queryOptions=(id,extra={})=>({days:state.days,basis:state.basis,province:state.province,productId:id,products:data.products,...extra});
 const stats=id=>summarize(latestQuotes(data.quotes,queryOptions(id)));
-// 来源 / 网址 / 采集痕迹一律只在「数据设置」输入密码解锁后出现。
+// 来源 / 网址 / 采集痕迹一律只在「系统设置」输入密码解锁后出现。
 const unlocked=()=>settingsAccess.isUnlocked();
 const ORIGIN_LINE=/原文|采集|平台|脱敏|来源名称|联系人|电话|\u8089\u4ea4\u6240|\u0072oujiaosuo|https?:\/\//i;
 const safeNotes=notes=>{
@@ -106,20 +111,20 @@ function goHome() {
  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top:0, behavior:'smooth' });
 }
 
-// 主导航只留两页（2026-11-28）：采购比价并入行情总览，报价审核收进「数据设置」。
+// 主导航只留两页（2026-11-28）：采购比价并入行情总览，报价审核收进「系统设置」。
 function header() {
  const pending=data.quotes.filter(q=>q.status==='pending').length;
  // 账号区直接显示姓名（BY-Skill 2.6）：不再用首字圆形头像代替身份。
  const who=store.member?.display_name||String(store.user?.email||'').split('@')[0]||'账户';
- // 2026-11-29 用户定版：行情总览 / 数据设置 两个页签与 录入报价 / 导出数据 / 筛选 必须在同一条带子上，
+ // 2026-11-29 用户定版：行情总览 / 系统设置 两个页签与 录入报价 / 导出数据 / 筛选 必须在同一条带子上，
  // 之前页签在顶栏、三个按钮在下面白卡里，视觉上分成两行，用户反复提这一点。
  // 因此三个操作按钮上移到顶栏，与页签并排；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
- // 2026-11-30 需求：右上角的账户入口（管理员功能）挪进「数据设置 · 账户」，
+ // 2026-11-30 需求：右上角的账户入口（管理员功能）挪进「系统设置 · 账户」，
  // 顶栏右侧只留模式徽标与当前身份，避免看行情时误点弹窗。身份仍显示，方便确认是谁在操作。
- return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','数据设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav>${state.page==='overview'?overviewActions():''}</div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><span class="who" title="账户与权限在「数据设置 · 账户」">${esc(who)}</span></div></header>`;
+ return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}${id==='settings'&&pending?`<span class="count">${pending}</span>`:''}</button>`).join('')}</nav>${state.page==='overview'?overviewActions():''}</div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span><span class="who" title="账户与权限在「系统设置 · 账户」">${esc(who)}</span></div></header>`;
 }
 // 总览页只留「筛选」。
-// 2026-11-30 需求：录入报价 / 导出数据 属于维护动作，挪进「数据设置」页（那里已有同款按钮），
+// 2026-11-30 需求：录入报价 / 导出数据 属于维护动作，挪进「系统设置」页（那里已有同款按钮），
 // 总览顶栏回到「两个页签 + 筛选」，看行情时不被录入类按钮分散注意力。
 // 筛选按钮收起时把当前条件写进 title，否则收起后完全看不到自己筛了什么。
 function overviewActions() {
@@ -137,7 +142,7 @@ function improveTarget(){
  return improveSpot(state.page, state.settingsView, {category: state.category, productName: state.product ? (product(state.product)?.name || '') : ''});
 }
 function noteOrb(){
- // 数据设置未解锁时不出现：那时页面里没有任何可评价的内容，记下来也归不准版块。
+ // 系统设置未解锁时不出现：那时页面里没有任何可评价的内容，记下来也归不准版块。
  if(!admin() || (state.page === 'settings' && !settingsAccess.isUnlocked())) return '';
  const spot = improveTarget();
  const count = (data.improvements || []).length;
@@ -152,8 +157,8 @@ function toggleNotePanel(force){
  if(btn) btn.setAttribute('aria-expanded', String(open));
  if(open) panel.querySelector('textarea')?.focus();
 }
-// 「数据设置 · 基础设置」里的汇总卡片：按版块分组列出待处理条目，一键复制后清空。
-// 「数据设置 · 基础设置」里的汇总卡片：待处理按版块分组，复制或下载后转「已处理」留底。
+// 「系统设置 · 基础设置」里的汇总卡片：按版块分组列出待处理条目，一键复制后清空。
+// 「系统设置 · 基础设置」里的汇总卡片：待处理按版块分组，复制或下载后转「已处理」留底。
 function improveCard(){
  const rows=data.improvements||[];
  const history=data.improveHistory||[];
@@ -379,7 +384,7 @@ function comparableDialog(productId) {
  const multi = list.length > 1;
  showDialog(dialogHead(`${esc(category)} · 可比均价`, multi ? `该品类 ${list.length} 个规格，逐行独立比较，不同重量不混算` : '当前只有 1 个规格，可直接与历史同口径比较') + `<div class="form-body comparable-body">${multi?`<div class="comparable-note">${icon('info',13)} 同一行内纵向可比；不同规格的重量、部位、出肉率不同，横向数字不能直接相减。</div>`:''}<div class="table-wrap"><table><thead><tr><th>规格</th><th>当前</th><th>7 日前</th><th>30 日前</th><th>90 日前</th><th>较 30 日前</th><th>样本</th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="empty">该品类下暂无规格</td></tr>'}</tbody></table></div><div class="table-foot"><span>${icon('info',12)} 每列均为「截至该日、最近 7 天」的样本均价，元 / kg · ${esc(bases[state.basis])}${state.province?` · ${esc(state.province)}`:' · 全国采样'}</span><span>规格之间不合并均价</span></div></div><div class="dialog-foot"><button class="btn" data-action="close">关闭</button></div>`);
 }
-// 最近入库已从行情总览移到「数据设置 → 基础设置」，默认收起，需要时展开，总览页保持清爽。
+// 最近入库已从行情总览移到「系统设置 → 基础设置」，默认收起，需要时展开，总览页保持清爽。
 function recentRows(limit = 4) {
  const recent=data.quotes.filter(q=>q.status==='approved'&&quoteVisible(q)&&isValidQuote(q)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,limit);
  return `<div class="recent-list">${recent.map(q=>`<div class="recent-row"><div class="recent-icon">${icon('check',15)}</div><div class="recent-text"><strong>${esc(product(q.product_id)?.name)} <span class="subtle">/ ${esc(product(q.product_id)?.state)} · ${esc(q.province)}</span></strong><p>${esc(q.supplier)} · ${esc(q.quoted_on.slice(5))}</p></div><button class="recent-price" data-detail="${esc(q.id)}">¥ ${money(q.price)}<small>已入库</small></button></div>`).join('')||'<div class="empty">还没有入库报价</div>'}</div>`;
@@ -464,13 +469,13 @@ function managedLeadsDialog() {
 }
 function settings() {
  if(!settingsAccess.isUnlocked()) {
-  return `<section class="settings-unlock panel"><div class="settings-unlock-icon">${icon('shield',22)}</div><h2>输入设置密码</h2><p>解锁后可查看数据中心和基础设置。</p><form id="settings-unlock-form"><p class="form-error" role="alert"></p><div class="field"><label for="settings-password">入口密码</label><input id="settings-password" name="password" type="password" autocomplete="off" required maxlength="256" placeholder="请输入密码"></div><button class="btn primary" type="submit">解锁数据设置</button></form><small>仅在当前标签页保持解锁，可随时手动锁定。</small></section>`;
+  return `<section class="settings-unlock panel"><div class="settings-unlock-icon">${icon('shield',22)}</div><h2>输入设置密码</h2><p>解锁后可查看数据中心和基础设置。</p><form id="settings-unlock-form"><p class="form-error" role="alert"></p><div class="field"><label for="settings-password">入口密码</label><input id="settings-password" name="password" type="password" autocomplete="off" required maxlength="256" placeholder="请输入密码"></div><button class="btn primary" type="submit">解锁系统设置</button></form><small>仅在当前标签页保持解锁，可随时手动锁定。</small></section>`;
  }
  const pending=data.quotes.filter(q=>q.status==='pending').length;
  const tab=(id,label,extra='')=>`<button data-settings-view="${id}" class="${state.settingsView===id?'active':''}" aria-pressed="${state.settingsView===id}">${label}${extra}</button>`;
- return `<div class="settings-tabs"><div class="segmented" aria-label="数据设置栏目">${tab('sources','数据中心')}${tab('review','报价审核',pending?`<span class="count">${pending}</span>`:'')}${tab('general','基础设置')}${tab('account','账户')}</div><div class="tabs-actions">${state.settingsView==='account'?'':`${canWrite()?`<button class="btn primary small" data-action="add">${icon('plus',13)}录入报价</button>`:''}<button class="btn small" data-action="export" aria-label="导出数据">${icon('down',13)}<span class="export-label">导出数据</span></button>`}</div></div>` + (state.settingsView==='review' ? review() : state.settingsView==='sources' ? sourcesPage() : state.settingsView==='account' ? accountPanel() : settingsBody());
+ return `<div class="settings-tabs"><div class="segmented" aria-label="系统设置栏目">${tab('sources','数据中心')}${tab('review','报价审核',pending?`<span class="count">${pending}</span>`:'')}${tab('general','基础设置')}${tab('account','账户')}</div><div class="tabs-actions">${state.settingsView==='account'?'':`${canWrite()?`<button class="btn primary small" data-action="add">${icon('plus',13)}录入报价</button>`:''}<button class="btn small" data-action="export" aria-label="导出数据">${icon('down',13)}<span class="export-label">导出数据</span></button>`}</div></div>` + (state.settingsView==='review' ? review() : state.settingsView==='sources' ? sourcesPage() : state.settingsView==='account' ? accountPanel() : settingsBody());
 }
-// 2026-11-30 需求：右上角账户入口并入数据设置，作为第四个栏目。
+// 2026-11-30 需求：右上角账户入口并入系统设置，作为第四个栏目。
 // 顶栏只留身份文字；账号相关的事集中在这一页：我的账号 + （管理员）员工与权限。
 function accountPanel() {
  const who = store.member?.display_name || '';
@@ -531,7 +536,8 @@ function changePasswordForm() {
 }
 function settingsBody() {
  const recentCount=data.quotes.filter(q=>q.status==='approved'&&quoteVisible(q)&&isValidQuote(q)).length;
- return `<div class="filter-panel"><div class="filters"><label for="settings-category">核价品类</label><select id="settings-category" aria-label="核价品类" data-filter="leadCategory">${options(categories(),state.leadCategory,'全部品类')}</select>${admin()?'<button class="btn small" data-action="manage-categories">管理品类</button>':''}</div></div><div class="settings-grid"><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>产品库</h2><small>${visibleProducts().length} 个规格</small></span></summary><div class="settings-body">${admin()?`<div class="fold-actions"><button class="text-btn" data-action="add-product">+ 添加产品</button><button class="text-btn" data-action="seed-specs" title="按品类 × 部位补齐白条与各部位规格，已存在的不重复建">补齐标准规格</button></div>`:''}${visibleProducts().map(p=>`<div class="settings-row"><span><span class="category-dot">${esc(p.category)}</span>${esc(p.name)} <small>${esc(p.state)}</small></span><span class="row-right"><small>${esc(p.spec)}</small>${admin()?`<button class="text-btn danger" data-delete-product="${esc(p.id)}" aria-label="删除 ${esc(p.name)}">删除</button>`:''}</span></div>`).join('')}</div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('search',15)}</span><span class="fold-title"><h2>数据来源</h2><small>人工确认后入库</small></span></summary><div class="settings-body"><h3>人工询价</h3><p>电话、微信或线下询价，记录供应商、报价日、有效期及采购条件。编辑人员提交后由管理员确认。</p><h3>引擎采集</h3><p>当前接入四类冻品供货线索（清远鸡、白条鹅、清远麻鸡、鸽子），另有毛鸡毛鸭毛鹅行情表、白条鸡批发市场价、各省生猪出栏日均价与畜牧周报，在来源中心逐条核对后转成报价。行情价与供货价分开处理，不混算。</p><div class="settings-row"><span>公开网页适配器</span><strong>${(store.discovery?.runs||[]).length||7} 个</strong></div><p style="margin-top:12px">另支持 JSON / CSV 授权接口。市场行情、官方监测与供货价分别处理；付费或登录内容仍待单独接入。</p><a href="#settings">前往数据中心 →</a><h3>采集配置</h3><p>在仓库 <code>collector/sources.json</code> 配置接口及字段映射，通过 GitHub Actions 运行。</p></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>统计口径</h2><small>样本 · 周期 · 去重规则</small></span></summary><div class="settings-body"><ul><li>按产品规格、鲜冻状态、含税及运输口径独立统计，统一换算为元 / kg。</li><li>周期内，同供应商、同省、同规格、同口径取最新有效报价，按供应商等权算术平均，同时显示中位价与最低价。</li><li>只纳入已确认、未过期的报价。低于 5 个样本或覆盖少于 3 省，标记“样本较少”。</li><li>全国地区表示采样范围，不代表全国全部市场。品类卡片显示一个明确的代表规格，不把不同产品混成一个均价。</li><li>走势按历史当日有效样本回算；后续补录或更改审核状态可能改变历史曲线。</li><li>参考含运价为报价加填写的每公斤运费；未税报价仍需另核税费。最低供货价仍需核实品质、起订量和到货条件。</li></ul></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>数据备份</h2><small>换设备 / 手机查看用</small></span></summary><div class="settings-body"><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud?'共享数据库':'此设备（未上传）'}</strong></div>${!store.cloud?'<p style="margin-top:12px">换设备或手机查看时，先在这台设备「导出完整备份」，再到另一台「导入备份」；自动同步需连接共享数据库。</p>':''}<div class="heading-actions"><button class="btn" data-action="backup">${icon('down',14)}导出完整备份</button><button class="btn" data-action="import-backup">导入备份</button><input type="file" id="import-backup-file" accept="application/json,.json" hidden></div><p class="subtle" style="margin:12px 0 0">账号、角色、管理成员与退出登录已移到「账户」栏目。</p></div></details>${admin()?improveCard():''}<details class="panel fold full"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('check',15)}</span><span class="fold-title"><h2>最近入库</h2><small>点开查看，共 ${recentCount} 条有效报价</small></span></summary><div class="settings-body recent-fold">${recentRows(8)}<p style="margin:14px 0 0"><a href="#overview">去行情总览看全部 →</a></p></div></details></div>`;
+ const skin=readSkin();
+ return `<div class="filter-panel"><div class="filters"><label for="settings-category">核价品类</label><select id="settings-category" aria-label="核价品类" data-filter="leadCategory">${options(categories(),state.leadCategory,'全部品类')}</select>${admin()?'<button class="btn small" data-action="manage-categories">管理品类</button>':''}</div></div><section class="panel full skin-panel"><div class="panel-head"><h2>风格调改<small>点哪个就全站切换，记在这台设备</small></h2><span class="minor">当前：${skinLabel(skin)}</span></div><div class="settings-body">${skinTiles(skin)}<p class="subtle" style="margin:12px 0 0">只换配色、圆角与描边，布局、数据、权限都不变；随时可以切回「默认」。</p></div></section><div class="settings-grid"><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>产品库</h2><small>${visibleProducts().length} 个规格</small></span></summary><div class="settings-body">${admin()?`<div class="fold-actions"><button class="text-btn" data-action="add-product">+ 添加产品</button><button class="text-btn" data-action="seed-specs" title="按品类 × 部位补齐白条与各部位规格，已存在的不重复建">补齐标准规格</button></div>`:''}${visibleProducts().map(p=>`<div class="settings-row"><span><span class="category-dot">${esc(p.category)}</span>${esc(p.name)} <small>${esc(p.state)}</small></span><span class="row-right"><small>${esc(p.spec)}</small>${admin()?`<button class="text-btn danger" data-delete-product="${esc(p.id)}" aria-label="删除 ${esc(p.name)}">删除</button>`:''}</span></div>`).join('')}</div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('search',15)}</span><span class="fold-title"><h2>数据来源</h2><small>人工确认后入库</small></span></summary><div class="settings-body"><h3>人工询价</h3><p>电话、微信或线下询价，记录供应商、报价日、有效期及采购条件。编辑人员提交后由管理员确认。</p><h3>引擎采集</h3><p>当前接入四类冻品供货线索（清远鸡、白条鹅、清远麻鸡、鸽子），另有毛鸡毛鸭毛鹅行情表、白条鸡批发市场价、各省生猪出栏日均价与畜牧周报，在来源中心逐条核对后转成报价。行情价与供货价分开处理，不混算。</p><div class="settings-row"><span>公开网页适配器</span><strong>${(store.discovery?.runs||[]).length||7} 个</strong></div><p style="margin-top:12px">另支持 JSON / CSV 授权接口。市场行情、官方监测与供货价分别处理；付费或登录内容仍待单独接入。</p><a href="#settings">前往数据中心 →</a><h3>采集配置</h3><p>在仓库 <code>collector/sources.json</code> 配置接口及字段映射，通过 GitHub Actions 运行。</p></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>统计口径</h2><small>样本 · 周期 · 去重规则</small></span></summary><div class="settings-body"><ul><li>按产品规格、鲜冻状态、含税及运输口径独立统计，统一换算为元 / kg。</li><li>周期内，同供应商、同省、同规格、同口径取最新有效报价，按供应商等权算术平均，同时显示中位价与最低价。</li><li>只纳入已确认、未过期的报价。低于 5 个样本或覆盖少于 3 省，标记“样本较少”。</li><li>全国地区表示采样范围，不代表全国全部市场。品类卡片显示一个明确的代表规格，不把不同产品混成一个均价。</li><li>走势按历史当日有效样本回算；后续补录或更改审核状态可能改变历史曲线。</li><li>参考含运价为报价加填写的每公斤运费；未税报价仍需另核税费。最低供货价仍需核实品质、起订量和到货条件。</li></ul></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>数据备份</h2><small>换设备 / 手机查看用</small></span></summary><div class="settings-body"><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud?'共享数据库':'此设备（未上传）'}</strong></div>${!store.cloud?'<p style="margin-top:12px">换设备或手机查看时，先在这台设备「导出完整备份」，再到另一台「导入备份」；自动同步需连接共享数据库。</p>':''}<div class="heading-actions"><button class="btn" data-action="backup">${icon('down',14)}导出完整备份</button><button class="btn" data-action="import-backup">导入备份</button><input type="file" id="import-backup-file" accept="application/json,.json" hidden></div><p class="subtle" style="margin:12px 0 0">账号、角色、管理成员与退出登录已移到「账户」栏目。</p></div></details>${admin()?improveCard():''}<details class="panel fold full"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('check',15)}</span><span class="fold-title"><h2>最近入库</h2><small>点开查看，共 ${recentCount} 条有效报价</small></span></summary><div class="settings-body recent-fold">${recentRows(8)}<p style="margin:14px 0 0"><a href="#overview">去行情总览看全部 →</a></p></div></details></div>`;
 }
 let dialogReturnFocus=null;
 function showDialog(html) {
@@ -709,7 +715,7 @@ function exportForm() {
  update();
 }
 function exportSelected(fields) {
- if(!settingsAccess.isUnlocked())throw new Error('请先解锁数据设置');
+ if(!settingsAccess.isUnlocked())throw new Error('请先解锁系统设置');
  const records=filterExport(data,fields);
  if(!records.length)throw new Error('当前筛选没有可导出的记录');
  let header,rows;
@@ -758,6 +764,8 @@ document.addEventListener('click',event=>{
  // 「肉价通」与「行情总览」都回到首页默认视图：清掉当前品类 / 规格 / 筛选项。
  // 注意用 !== undefined 判断：空属性值取出来是空串，用真值判断会漏掉。
  if(el.dataset.home !== undefined) {event.preventDefault();goHome();return;}
+ // 风格调改：点哪个就全站切哪个，选择只记在本机；重绘一次让卡片的选中态跟上。
+ if(el.dataset.skinChoice) {const next=applySkin(el.dataset.skinChoice);render();toast(`已切换到「${skinLabel(next)}」`);return;}
  if(el.dataset.page) {if(el.dataset.page==='overview'){goHome();return;}location.hash=el.dataset.page;return;}
  if(el.dataset.settingsView) {state.pageNumber=1;location.hash=`settings/${el.dataset.settingsView}`;return;}
  if(el.dataset.category!==undefined){changeValue({category:el.dataset.category,product:''});return;}
@@ -926,7 +934,7 @@ document.addEventListener('submit',event=>{
    form.reset();
    toggleNotePanel(false);
    render();
-   toast(`已记入「${spot.module}」，可在数据设置 → 基础设置里复制汇总`);
+   toast(`已记入「${spot.module}」，可在系统设置 → 基础设置里复制汇总`);
   }
   if(form.id==='export-form')exportSelected(fields);
   if(form.id==='quote-form') {

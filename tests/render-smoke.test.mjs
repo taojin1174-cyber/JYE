@@ -24,6 +24,8 @@ function stubDom(hash, { unlocked = true, data = snapshot, storage = {}, discove
   globalThis.document = {
     querySelector: sel => sel === '#app' ? app : sel === '#toast' ? toast : sel === '#dialog' ? dialog : null,
     addEventListener: (type, fn) => { if (type === 'click') clicks.push(fn); if (type === 'change') changes.push(fn); },
+    // 风格切换要往 <html data-skin> 上写；给个最小的 dataset 桩，才能断言「切了就生效」。
+    documentElement: { dataset: {} },
   };
   globalThis.window = { addEventListener() {} };
   globalThis.location = { hash, pathname: '/', reload() {} };
@@ -49,15 +51,15 @@ function stubDom(hash, { unlocked = true, data = snapshot, storage = {}, discove
 const cases = [
   // 2026-11-28 采购比价并入总览：一页里既有筛选行、品类卡片、走势，也有原来的报价表。
   // 参数区默认收起，首屏只有顶栏一行入口；下拉里的「全部品类」要点筛选才出现。
-  // 2026-11-30 需求：录入报价 / 导出数据挪进「数据设置」，总览顶栏只留两个页签 + 筛选。
+  // 2026-11-30 需求：录入报价 / 导出数据挪进「系统设置」，总览顶栏只留两个页签 + 筛选。
   ['overview', ['均价走势', '供货报价', '筛选', '记录改进方案']],
   ['compare', ['供货报价']],
   ['review', ['待确认', '刷新记录']],
   ['settings/review', ['待确认', '刷新记录', '数据中心', '基础设置']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
-  ['settings/general', ['管理品类', '导入备份', '此设备（未上传）', '产品库', '改进建议', '最近入库']],
-  // 2026-11-30 需求：右上角账户入口并入数据设置，作为「账户」栏目。
-  // 2026-11-30 需求：右上角账户入口并入数据设置，作为「账户」栏目。
+  // 2026-12-01 风格调改：基础设置顶部一张卡，两个风格点哪个全站切哪个。
+  ['settings/general', ['管理品类', '导入备份', '此设备（未上传）', '产品库', '改进建议', '最近入库', '风格调改', 'APPLE 风']],
+  // 2026-11-30 需求：右上角账户入口并入系统设置，作为「账户」栏目。
   // 同页下半部分是员工与权限：本机模式下给说明，连上团队数据库后才是可操作的账号表。
   ['settings/account', ['账户', '当前账号', '访问保护', '退出访问', '员工与权限', '连接团队数据库后']],
 ];
@@ -122,7 +124,7 @@ test('基础设置：改进建议按版块分组，复制并清空按钮在同�
   const storage = {
     'hqt-improve-v1': JSON.stringify([
       { id: 'n1', module: '行情总览', context: '鸡 · 白条鸡', content: '品类卡片字太小', status: 'open', created_at: '2026-11-30T05:18:00.000Z' },
-      { id: 'n2', module: '数据设置 · 基础设置', context: '', content: '产品库删除按钮太靠右', status: 'open', created_at: '2026-11-30T05:20:00.000Z' },
+      { id: 'n2', module: '系统设置 · 基础设置', context: '', content: '产品库删除按钮太靠右', status: 'open', created_at: '2026-11-30T05:20:00.000Z' },
     ]),
   };
   const app = stubDom('#settings/general', { storage });
@@ -155,7 +157,7 @@ test('基础设置：切到「已处理」是留底视图，空态明确说原�
   assert.doesNotMatch(html, /复制并清空/, '已处理视图不再提供「复制并清空」（悬浮球的「复制清单」不受影响）');
 });
 
-test('数据设置页的导出与录入按钮并入栏目行，不再单独占一行', async () => {
+test('系统设置页的导出与录入按钮并入栏目行，不再单独占一行', async () => {
   const app = stubDom('#settings');
   await import('../src/app.js?route=settings-tabs');
   const html = app.innerHTML;
@@ -350,9 +352,9 @@ test('过期报价退出均价与最近入库，卡片标出有效至与剩余�
   assert.equal(price, '10.00', '卡片均价只应统计未过期报价');
   assert.match(html, /card-valid/, '卡片底部应给出有效期提示');
   assert.match(html, /有效至 \d{2}-\d{2} · 剩 \d+ 天/, '提示里应写明到期日与剩余天数');
-  assert.doesNotMatch(html, /最近入库/, '最近入库已移到数据设置，总览页不再出现');
+  assert.doesNotMatch(html, /最近入库/, '最近入库已移到系统设置，总览页不再出现');
 
-  // 最近入库移到「数据设置 → 基础设置」，默认折叠，展开后仍只含未过期报价。
+  // 最近入库移到「系统设置 → 基础设置」，默认折叠，展开后仍只含未过期报价。
   const settingsApp = stubDom('#settings/general', { storage });
   await import('../src/app.js?route=validity-note-settings');
   const settingsHtml = settingsApp.innerHTML;
@@ -419,7 +421,7 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
   assert.ok(chartAt > cardsAt, '走势排在卡片之后');
   assert.ok(tableAt > chartAt, '报价表排在走势之后');
 
-  // 2026-11-30 需求：总览顶栏只留「行情总览 / 数据设置 + 筛选」，录入与导出搬进数据设置，
+  // 2026-11-30 需求：总览顶栏只留「行情总览 / 系统设置 + 筛选」，录入与导出搬进系统设置，
   // 避免看行情时被维护动作分散注意力（原来一行五个入口，手机上尤其挤）。
   assert.match(html, /aria-controls="market-filters"/, '筛选按钮应声明它控制的参数区');
   assert.match(html, /data-action="toggle-filters"[^>]*aria-expanded="false"/, '首屏参数收起');
@@ -430,10 +432,12 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
   const settingsAt = header.indexOf('data-page="settings"');
   const toggleAt = header.indexOf('data-action="toggle-filters"');
   assert.ok(navAt >= 0 && settingsAt > navAt, '两个页签依次排列');
+  // 2026-12-01 需求：页面名由「数据设置」改为「系统设置」，顶栏页签要跟着改。
+  assert.match(header, /data-page="settings"[^>]*>系统设置/, '第二个页签叫「系统设置」');
   assert.ok(toggleAt > settingsAt, '筛选按钮排页签右侧');
   assert.doesNotMatch(header, /data-action="add"/, '录入报价不再留在总览顶栏');
   assert.doesNotMatch(header, /data-action="export"/, '导出数据不再留在总览顶栏');
-  // 账户入口迁进数据设置：顶栏只留身份文字，不再有可点的账户按钮。
+  // 账户入口迁进系统设置：顶栏只留身份文字，不再有可点的账户按钮。
   assert.match(header, /class="brand" data-home/, '点肉价通要能回到首页默认视图');
   assert.match(header, /<span class="who"/, '顶栏保留当前身份文字');
   assert.doesNotMatch(header, /data-action="account"/, '顶栏不再挂账户弹窗按钮');
@@ -844,4 +848,24 @@ test('产品规格下拉按部位分组，选定品类后默认落在白条', as
   app.__change({ filter: 'category' }, '鸡');
   assert.match(app.innerHTML, /<option value="c-white" selected>/, '选「鸡」后默认选中白条鸡');
   assert.doesNotMatch(app.innerHTML, /<option value="g-white" selected>/, '不应落到别的品类的白条');
+});
+
+// 2026-12-01 需求：系统设置 › 基础设置 增加「风格调改」卡，点哪个全站切哪个。
+// 只验外观层：data-skin 落在 <html>、选择记在本机、卡片选中态即时跟上。
+test('切换风格：点 APPLE 风立即全站生效并记在本机', async () => {
+  const app = stubDom('#settings/general');
+  await import('../src/app.js?route=skin-switch');
+  assert.match(app.innerHTML, /风格调改/, '基础设置顶部应有风格卡');
+  assert.match(app.innerHTML, /data-skin-choice="classic"[^>]*aria-pressed="true"/, '默认风格是当前选中项');
+  assert.match(app.innerHTML, /data-skin-choice="apple"[^>]*aria-pressed="false"/, 'APPLE 风初始未选中');
+
+  app.__click({ skinChoice: 'apple' });
+  assert.equal(globalThis.document.documentElement.dataset.skin, 'apple', '切到 APPLE 风应写到 <html data-skin>');
+  assert.equal(globalThis.localStorage.getItem('rjt-skin'), 'apple', '选择要记在本机，刷新后仍然生效');
+  assert.match(app.innerHTML, /data-skin-choice="apple"[^>]*aria-pressed="true"/, '卡片选中态即时跟上');
+
+  // 切回默认：属性要能还原，不能只加不减。
+  app.__click({ skinChoice: 'classic' });
+  assert.equal(globalThis.document.documentElement.dataset.skin, 'classic');
+  assert.equal(globalThis.localStorage.getItem('rjt-skin'), 'classic');
 });

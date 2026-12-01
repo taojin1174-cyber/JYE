@@ -4,15 +4,15 @@ import { improveSpot, groupImprovements, improvementText, improveTime, IMPROVE_M
 
 // 改进建议：版块自动识别 + 汇总文字。这两件事直接决定「复制出来能不能看懂要改哪里」。
 
-test('版块自动识别：总览只记版块，数据设置细分到四个视图', () => {
+test('版块自动识别：总览只记版块，系统设置细分到四个视图', () => {
   assert.deepEqual(improveSpot('overview', 'sources', {}), { module: '行情总览', context: '' });
-  assert.deepEqual(improveSpot('settings', 'sources', {}), { module: '数据设置 · 数据中心', context: '' });
-  assert.deepEqual(improveSpot('settings', 'review', {}), { module: '数据设置 · 报价审核', context: '' });
-  assert.deepEqual(improveSpot('settings', 'general', {}), { module: '数据设置 · 基础设置', context: '' });
+  assert.deepEqual(improveSpot('settings', 'sources', {}), { module: '系统设置 · 数据中心', context: '' });
+  assert.deepEqual(improveSpot('settings', 'review', {}), { module: '系统设置 · 报价审核', context: '' });
+  assert.deepEqual(improveSpot('settings', 'general', {}), { module: '系统设置 · 基础设置', context: '' });
   // 2026-11-30 新增「账户」栏目（右上角账户入口迁入），从这页记的建议要归对版块。
-  assert.deepEqual(improveSpot('settings', 'account', {}), { module: '数据设置 · 账户', context: '' });
+  assert.deepEqual(improveSpot('settings', 'account', {}), { module: '系统设置 · 账户', context: '' });
   // 未知视图不能让记录丢版块，落回数据中心。
-  assert.equal(improveSpot('settings', 'unknown', {}).module, '数据设置 · 数据中心');
+  assert.equal(improveSpot('settings', 'unknown', {}).module, '系统设置 · 数据中心');
   assert.equal(IMPROVE_MODULES.length, 5);
 });
 
@@ -33,11 +33,11 @@ test('时间按北京时间显示，月份日期补零', () => {
 test('按版块分组，组内按记录时间正序', () => {
   const rows = [
     { module: '行情总览', content: '第二条', created_at: '2026-11-30T02:00:00.000Z' },
-    { module: '数据设置 · 基础设置', content: '另版块', created_at: '2026-11-30T01:00:00.000Z' },
+    { module: '系统设置 · 基础设置', content: '另版块', created_at: '2026-11-30T01:00:00.000Z' },
     { module: '行情总览', content: '第一条', created_at: '2026-11-30T00:00:00.000Z' },
   ];
   const groups = groupImprovements(rows);
-  assert.deepEqual(groups.map(group => group.module), ['行情总览', '数据设置 · 基础设置']);
+  assert.deepEqual(groups.map(group => group.module), ['行情总览', '系统设置 · 基础设置']);
   assert.deepEqual(groups[0].items.map(row => row.content), ['第一条', '第二条']);
   // 空版块不丢记录，落到「未标注版块」，便于事后人工归位。
   assert.equal(groupImprovements([{ content: 'x' }])[0].module, '未标注版块');
@@ -46,12 +46,12 @@ test('按版块分组，组内按记录时间正序', () => {
 test('汇总文字：抬头就是版块 / 位置，逐条带上下文与时间', () => {
   const rows = [
     { module: '行情总览', context: '鸡 · 白条鸡', content: '品类卡片价格字号偏小', created_at: '2026-11-30T05:18:00.000Z' },
-    { module: '数据设置 · 基础设置', context: '', content: '产品库删除按钮太靠右', created_at: '2026-11-30T05:20:00.000Z' },
+    { module: '系统设置 · 基础设置', context: '', content: '产品库删除按钮太靠右', created_at: '2026-11-30T05:20:00.000Z' },
   ];
   const text = improvementText(rows, new Date('2026-11-30T05:20:00.000Z'));
   assert.match(text, /^肉价通 · 改进清单 \| 11-30 13:20 · 共 2 条\n站点：肉价通（bbroot01\.bbroot\.com）/);
   assert.match(text, /1130-01 位置：行情总览 › 鸡 · 白条鸡\n内容：品类卡片价格字号偏小\n时间：11-30 13:18/);
-  assert.match(text, /1130-02 位置：数据设置 · 基础设置\n内容：产品库删除按钮太靠右\n时间：11-30 13:20/);
+  assert.match(text, /1130-02 位置：系统设置 · 基础设置\n内容：产品库删除按钮太靠右\n时间：11-30 13:20/);
   // 没有记录时不产出半截文字，避免把空清单粘出去。
   assert.equal(improvementText([]), '');
 });

@@ -104,7 +104,7 @@ export const store={
   clearSession(){session=null;data=null;this.user=null;this.member=null;this.role=null;this.requiresPasswordChange=false;localStorage.removeItem(SESSION_KEY);},
   async logout(){try{if(cloud&&session)await request('/auth/v1/logout',{method:'POST'});}catch{}finally{this.clearSession();}},
   setDemoRole(role){if(cloud)throw new Error('正式账号不能切换身份');const member=demoMembers.find(m=>m.role===role);if(!member)throw new Error('演示角色无效');this.member=member;this.role=role;this.user={id:member.id,email:member.email};return viewData();},
-  // 改进建议：管理员在页面右下角随手记，汇总在「数据设置 · 基础设置」。
+  // 改进建议：管理员在页面右下角随手记，汇总在「系统设置 · 基础设置」。
   // 只有管理员读写（服务端 RLS 同口径）；复制后改为 archived，不真删，留着查历史。
   async addImprovement(note){
     if(this.role!=='admin')throw new Error('只有管理员可以记录改进建议');

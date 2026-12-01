@@ -7,6 +7,16 @@
   <meta name="description" content="肉价通 · 禽畜产品采购报价与比价：报价记录、来源可核实、同规格参考均价。">
   <title>肉价通</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <!-- 风格偏好（系统设置 › 基础设置 › 风格调改）必须在样式表生效前落盘，
+       否则刷新会先闪一下默认松绿再跳到 APPLE 风。键名与 src/skin.js 的 SKIN_KEY 一致。 -->
+  <script>
+    try {
+      if (localStorage.getItem('rjt-skin') === 'apple') {
+        document.documentElement.dataset.skin = 'apple';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f2f2f7');
+      }
+    } catch (error) { /* 隐私模式读不到就按默认风格渲染 */ }
+  </script>
   <!--SUPABASE_HINT-->
   <!-- 首屏必须等 app.js 和它的依赖，提前抓能省掉一段瀑布式等待。 -->
   <link rel="modulepreload" href="./src/core.js">

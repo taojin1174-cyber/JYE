@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { improveSpot, groupImprovements, improvementText, improveTime, improveMonth, improveMonths, queryImprovements, IMPROVE_MODULES } from '../src/improve-note.js';
+import { improveSpot, groupImprovements, improvementText, improvementItemText, improveTime, improveMonth, improveMonths, queryImprovements, IMPROVE_MODULES, IMPROVE_ARCHIVE_LIMIT } from '../src/improve-note.js';
 
 // 改进建议：版块自动识别 + 汇总文字。这两件事直接决定「复制出来能不能看懂要改哪里」。
 
@@ -107,4 +107,23 @@ test('历史查询：月份按北京时间归属，选项从数据生成且新�
   // 归档时间坏掉时退回记录时间，不把坏数据算成当前月份。
   const broken = [{ module: '行情总览', content: '归档时间坏了', created_at: '2026-11-28T02:00:00.000Z', archived_at: 'not-a-date' }];
   assert.deepEqual(queryImprovements(broken, { month: '2026-11' }).map(row => row.content), ['归档时间坏了']);
+});
+
+// 2026-12-02（1201-01）：已处理的每条要能单独再复制一次，格式必须和整份清单里的那一条一致。
+test('单条再复制：抬头带站点与条数，编号沿用 MMDD-序号', () => {
+  const row = { module: '系统设置 · 报价审核', context: '', content: '产品之间加分隔线', created_at: '2026-12-01T15:59:00.000Z' };
+  const text = improvementItemText(row, 3, new Date('2026-12-02T00:05:00.000Z'));
+  assert.match(text, /^肉价通 · 改进清单 \| 12-02 08:05 · 共 1 条/);
+  assert.match(text, /站点：肉价通（bbroot01\.bbroot\.com）/);
+  assert.match(text, /1201-03 位置：系统设置 · 报价审核\n内容：产品之间加分隔线\n时间：12-01 23:59/);
+  // 位置里的 context 拼在版块后面，与整份清单的写法一致。
+  const withCtx = improvementItemText({ ...row, module: '行情总览', context: '羊 · 羊肉' }, 1, new Date('2026-12-02T00:05:00.000Z'));
+  assert.match(withCtx, /位置：行情总览 › 羊 · 羊肉/);
+  // 记录时间坏掉时退回复制当天，编号仍要有。
+  const broken = improvementItemText({ module: '行情总览', content: '时间丢了', created_at: 'bad' }, 2, new Date('2026-12-02T00:05:00.000Z'));
+  assert.match(broken, /1202-02 位置：行情总览/);
+});
+
+test('已处理只留 20 条，用于覆盖而不是长期备份', () => {
+  assert.equal(IMPROVE_ARCHIVE_LIMIT, 20);
 });

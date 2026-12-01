@@ -27,15 +27,28 @@ export function normalizePrice(price, unit) {
   if (!['kg','jin','ton'].includes(unit)) throw new Error('不支持的计价单位');
   return Math.round(n * ({ kg:1, jin:2, ton:0.001 }[unit]) * 10000) / 10000;
 }
-// 运费可按吨报价，入库前统一折算成元/kg；留空表示未填。
+// 运费可按斤/吨报价，入库前统一折算成元/kg；留空表示未填。
 export function normalizeFreight(value, unit = 'kg') {
-  if (value === '' || value == null) return null;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) throw new Error('运费不能为负数');
-  if (!['kg','ton'].includes(unit)) throw new Error('不支持的运费计价单位');
-  return Math.round(n * (unit === 'ton' ? 0.001 : 1) * 10000) / 10000;
+ if (value === '' || value == null) return null;
+ const n = Number(value);
+ if (!Number.isFinite(n) || n < 0) throw new Error('运费不能为负数');
+ if (!['kg','jin','ton'].includes(unit)) throw new Error('不支持的运费计价单位');
+ return Math.round(n * ({ kg:1, jin:2, ton:0.001 }[unit]) * 10000) / 10000;
 }
 export const money = value => value == null ? '—' : Number(value).toFixed(2);
+// 2026-12-02 用户要求：全站单价统一按「元/市斤」录入与展示。
+// 存储层和统计层仍然是元/kg —— 历史报价、自动采集护栏、第三方行情都是元/kg，
+// 改库会让老数据口径断层，所以只在「录入」和「展示」两端换算：1 市斤 = 0.5 kg。
+export const UNIT_LABEL = '元/市斤';
+export const UNIT_SHORT = '元/斤';
+// kg 价 → 斤价（展示用）；保留四位小数再四舍五入到两位，避免 5.5 → 2.75 → 2.8 的连环误差。
+export const jin = value => {
+ if (value == null || value === '') return null;
+ const n = Number(value);
+ return Number.isFinite(n) ? Math.round(n / 2 * 10000) / 10000 : null;
+};
+// 展示用：把库里的元/kg 直接渲染成元/市斤的数字。
+export const moneyJin = value => money(jin(value));
 // 线索「标价原文」是自由文本，单位混杂（元/公斤、元/斤、元/吨、元/只）。
 // 排序前统一折算成元/kg：按斤 ×2、按吨 ÷1000，区间价取中值；
 // 按只/羽计价（苗价）与重量单位不可比，返回 null，排序时沉底。

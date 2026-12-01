@@ -162,6 +162,7 @@ test('基础设置：改进建议按版块分组，复制并清空按钮在同�
   assert.match(html, /data-improve-query="month"[^>]*>[\s\S]*全部月份/, '可按月份查询');
   assert.match(html, /data-action="note-query-clear"/, '可一键清空查询');
   assert.match(html, /data-improve-count[^>]*>共 2 条/, '显示当前条数');
+  assert.match(html, /只留最近 20 条/, '说明已处理只留 20 条，超出覆盖最早的');
 });
 
 test('基础设置：本机归档的历史在「已处理」可见，输入关键词即时过滤', async () => {
@@ -175,6 +176,10 @@ test('基础设置：本机归档的历史在「已处理」可见，输入关�
   assert.match(html, /已处理 <b>2<\/b>/, '本机归档的历史要能查到，不再一片空白');
   assert.match(html, /猪排骨报价偏低/, '归档原话照录');
   assert.match(html, /12-01 10:00/, '已处理显示归档时间（北京时间）');
+  // 2026-12-02（1201-01）：已处理的每条都能单独再复制一次，不必从整份清单里抠。
+  assert.equal((html.match(/data-action="note-copy-one"/g) || []).length, 2, '已处理每条都有单条复制按钮');
+  assert.match(html, /data-action="note-copy-one"[^>]*data-note-id="a1"/, '复制按钮带记录 id');
+  assert.match(html, /data-note-seq="1"/, '复制按钮带列表序号，编号与清单一致');
   app.__change({ improveQuery: 'keyword' }, '排骨');
   assert.match(app.__results.innerHTML, /猪排骨报价偏低/);
   assert.doesNotMatch(app.__results.innerHTML, /导出按钮靠右/, '关键词只留下命中的历史');
@@ -388,7 +393,7 @@ test('过期报价退出均价与最近入库，卡片标出有效至与剩余�
   await import('../src/app.js?route=validity-note');
   const html = overviewApp.innerHTML;
   const price = html.match(/class="card-price"><strong>([\d.]+)<\/strong>/)?.[1];
-  assert.equal(price, '10.00', '卡片均价只应统计未过期报价');
+  assert.equal(price, '5.00', '卡片均价只应统计未过期报价，且按元/市斤展示（10 元/kg = 5 元/斤）');
   assert.match(html, /card-valid/, '卡片底部应给出有效期提示');
   assert.match(html, /有效至 \d{2}-\d{2} · 剩 \d+ 天/, '提示里应写明到期日与剩余天数');
   assert.doesNotMatch(html, /最近入库/, '最近入库已移到系统设置，总览页不再出现');
@@ -422,12 +427,12 @@ test('点击品类卡片打开可比均价：多规格逐行比较，不跨规�
   assert.match(html, /可比均价/, '应打开可比均价弹窗');
   assert.match(html, /3-4 斤\/只/, '第一个规格应单独成行');
   assert.match(html, /4-5 斤\/只/, '第二个规格应单独成行');
-  assert.match(html, /20\.00/, '3-4 斤规格显示自己的均价');
-  assert.match(html, /26\.00/, '4-5 斤规格显示自己的均价');
+  assert.match(html, /10\.00/, '3-4 斤规格显示自己的均价（20 元/kg = 10 元/斤）');
+  assert.match(html, /13\.00/, '4-5 斤规格显示自己的均价（26 元/kg = 13 元/斤）');
   assert.match(html, /较 30 日前/, '应给出同比列');
   assert.match(html, /不混算|不能直接相减/, '应提示跨规格不可直接比价');
-  // 两个规格各自只有 1 条样本，不能出现合并后的 23.00 均价。
-  assert.doesNotMatch(html, /23\.00/, '不得把不同重量合并成一个均价');
+  // 两个规格各自只有 1 条样本，不能出现合并后的 11.50 均价。
+  assert.doesNotMatch(html, /11\.50/, '不得把不同重量合并成一个均价');
 });
 
 test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走势 → 报价表，产品参考均价已移除', async () => {
@@ -813,7 +818,7 @@ test('默认筛选下空表时给出改回「全部处理方式」的提示，�
 
 // 2026-11-28 用户给的样例：「白条鸭冻品 / 一级白条鸭 / 山东 · 聊城市 / 4.20 元/kg」就可以了。
 // 报价表只保留这四项，联系方式、采购条件、报价日与有效期收进「详情」。
-test('供货报价表只列产品、供应商与地区、元/kg 价，其余收进详情', async () => {
+test('供货报价表只列产品、供应商与地区、元/市斤价，其余收进详情', async () => {
   const today = dayString();
   const saved = {
     products: [{ id: 'duck-frozen', category: '鸭', name: '白条鸭', state: '冻品', spec: '整鸭 · 1.5–2 kg/只' }],
@@ -828,7 +833,7 @@ test('供货报价表只列产品、供应商与地区、元/kg 价，其余收�
   assert.match(table, /白条鸭/, '产品名照常显示');
   assert.match(table, /一级白条鸭/, '供应商照常显示');
   assert.match(table, /山东 · 聊城市/, '地区与供应商同一格');
-  assert.match(table, /4\.20/, '价格按元/kg 显示');
+  assert.match(table, /2\.10/, '价格按元/市斤显示（4.2 元/kg = 2.1 元/斤）');
   assert.doesNotMatch(table, /采购条件|报价日 \/ 有效期/, '这两列已移出表格');
   assert.doesNotMatch(table, /tel:/, '联系方式不再出现在表格里');
 });

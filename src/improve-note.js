@@ -6,6 +6,10 @@
 
 export const IMPROVE_MODULES = ['行情总览', '系统设置 · 数据中心', '系统设置 · 报价审核', '系统设置 · 基础设置', '系统设置 · 账户'];
 
+// 2026-12-02 用户要求：已处理最多留 20 条，新的进来就覆盖最旧的，不做长期备份。
+// 20 条滚动够回溯最近几批改版，又不会把本机存储和云端表越堆越大。
+export const IMPROVE_ARCHIVE_LIMIT = 20;
+
 const SETTINGS_VIEWS = { sources: '数据中心', review: '报价审核', general: '基础设置', account: '账户' };
 
 // page / view 取自 app.js 的 state；productName 是当前选中规格的产品名（没选就空）。
@@ -97,4 +101,18 @@ export function improvementText(rows = [], now = new Date()) {
  // 站点名统一为「肉价通」（2026-11-30）：旧名「行情跳动」只在归档目录名里保留。
  const head = `肉价通 · 改进清单 | ${copyAt} · 共 ${n} 条\n站点：肉价通（bbroot01.bbroot.com）`;
  return `${head}\n\n${body}`;
+}
+
+// 单条再复制（2026-12-02）：已处理的条目经常要「再发一次」，所以每条单独给一个复制按钮。
+// 抬头仍带站点与条数，编号沿用清单规则（记录日的 MMDD + 该条在列表中的序号），
+// 复制出来的文本与整份清单里的那一条长得一样，发给 AI 不会认错。
+export function improvementItemText(row, seq = 1, now = new Date()) {
+ const copyAt = improveTime(now);
+ const copyDay = copyAt ? copyAt.slice(0, 2) + copyAt.slice(3, 5) : '';
+ const time = improveTime(row?.created_at);
+ const day = time ? time.slice(0, 2) + time.slice(3, 5) : copyDay;
+ const no = day ? `${day}-${String(seq).padStart(2, '0')}` : String(seq).padStart(2, '0');
+ const where = [String(row?.module || '').trim() || '未标注版块', String(row?.context || '').trim()].filter(Boolean).join(' › ');
+ const head = `肉价通 · 改进清单 | ${copyAt} · 共 1 条\n站点：肉价通（bbroot01.bbroot.com）`;
+ return `${head}\n\n${no} 位置：${where}\n内容：${String(row?.content || '').trim()}${time ? `\n时间：${time}` : ''}`;
 }

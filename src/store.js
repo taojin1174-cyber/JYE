@@ -1,6 +1,7 @@
 import { config } from '../config.js';
 import { createDemo,defaultProducts } from './demo.js';
 import { can,canEditQuote,canReviewQuote,canRequestDeletion,defaultPermissions } from './permissions.js';
+import { IMPROVE_ARCHIVE_LIMIT } from './improve-note.js';
 
 // v2：上线前清空旧的本机录入数据（含混入的苗价报价）。旧键 v1 仍留在浏览器里，需要时可用控制台恢复。
 const DATA_KEY=config.localTrial?'hqt-trial-data-v2':'hqt-data-v2', SESSION_KEY='hqt-session-v1', PREFS_KEY='hqt-prefs-v1';
@@ -139,6 +140,11 @@ export const store={
       try{await request(`/rest/v1/improvements?id=in.(${list.map(encodeURIComponent).join(',')})`,{method:'PATCH',body:{status:'archived',archived_at:at}});}
       // 复制已经成功，这里失败只影响清空：如实报出来，不要让用户以为云端也清了。
       catch(error){throw new Error(`改进建议已复制到剪贴板，但清空云端记录失败：${error.message}`);}
+      // 只留最近 20 条：清掉多出来的旧归档。清理失败不影响本次复制，下次归档会再清一遍。
+      try{
+        const extra=await request(`/rest/v1/improvements?select=id&status=eq.archived&order=archived_at.desc&offset=${IMPROVE_ARCHIVE_LIMIT}`);
+        if(extra?.length)await request(`/rest/v1/improvements?id=in.(${extra.map(row=>encodeURIComponent(row.id)).join(',')})`,{method:'DELETE'});
+      }catch{}
     }
     const rest=readLocalImprovements().filter(row=>!list.includes(row.id));
     writeLocalImprovements(rest);
@@ -150,7 +156,7 @@ export const store={
     data.improvements=(data.improvements||[]).filter(row=>!list.includes(row.id));
     if(moved.length){
       const ids=new Set(moved.map(row=>row.id));
-      data.improveHistory=[...moved,...(data.improveHistory||[]).filter(row=>!ids.has(row.id))];
+      data.improveHistory=[...moved,...(data.improveHistory||[]).filter(row=>!ids.has(row.id))].slice(0,IMPROVE_ARCHIVE_LIMIT);
     }
     return viewData();
   },
@@ -452,17 +458,18 @@ const IMPROVE_KEY='hqt-improve-v1';
 const IMPROVE_ARCHIVE_KEY='hqt-improve-archive-v1';
 function readLocalImprovements(){try{const rows=JSON.parse(localStorage.getItem(IMPROVE_KEY)||'[]');return Array.isArray(rows)?rows.filter(row=>row&&row.status!=='archived'):[];}catch{return[];}}
 function writeLocalImprovements(rows){try{localStorage.setItem(IMPROVE_KEY,JSON.stringify((rows||[]).slice(-200)));}catch{}}
-// 已处理留底：归档记录存本机，云端读不到时历史仍可查。历史只增不删，上限放宽到 500 条。
+// 已处理留底：2026-12-02 用户要求只留最近 20 条，新的进来覆盖最旧的，不再长期备份。
+// 本机同样按 20 条截断；云端在归档后单独清理超出的部分。
 function readLocalImproveArchive(){try{const rows=JSON.parse(localStorage.getItem(IMPROVE_ARCHIVE_KEY)||'[]');return Array.isArray(rows)?rows.filter(row=>row&&row.id):[];}catch{return[];}}
-function writeLocalImproveArchive(rows){try{localStorage.setItem(IMPROVE_ARCHIVE_KEY,JSON.stringify((rows||[]).slice(0,500)));}catch{}}
-// 待处理 + 归档各取一批：归档上限提到 500，历史留底以后能按关键词/版块/月份回查。
+function writeLocalImproveArchive(rows){try{localStorage.setItem(IMPROVE_ARCHIVE_KEY,JSON.stringify((rows||[]).slice(0,IMPROVE_ARCHIVE_LIMIT)));}catch{}}
+// 待处理 + 归档各取一批：归档只取最近 20 条，和「不断覆盖」的口径一致。
 // 表还没建时 PostgREST 会报 404，这里吞掉异常并标记本机模式，避免一条新功能把整页加载拖死。
 async function loadImprovements(){
   let open=[],archived=[];
   try{
     [open,archived]=await Promise.all([
       request('/rest/v1/improvements?select=*&status=eq.open&order=created_at.asc&limit=200'),
-      request('/rest/v1/improvements?select=*&status=eq.archived&order=archived_at.desc&limit=500')
+      request(`/rest/v1/improvements?select=*&status=eq.archived&order=archived_at.desc&limit=${IMPROVE_ARCHIVE_LIMIT}`)
     ]);
     store.improveOffline=false;
   }catch{store.improveOffline=true;open=[];archived=[];}
@@ -471,7 +478,7 @@ async function loadImprovements(){
   // 本机归档与云端归档合并去重：云端读不到时，至少本机处理过的记录还能查。
   const known=new Set(archived.map(row=>row.id));
   const localArchived=readLocalImproveArchive().filter(row=>!known.has(row.id));
-  archived=[...archived,...localArchived].sort((a,b)=>String(b.archived_at||b.created_at||'').localeCompare(String(a.archived_at||a.created_at||'')));
+  archived=[...archived,...localArchived].sort((a,b)=>String(b.archived_at||b.created_at||'').localeCompare(String(a.archived_at||a.created_at||''))).slice(0,IMPROVE_ARCHIVE_LIMIT);
   // 云端能读时顺手把缺的本机副本补齐，之后断网也查得到（只补不覆盖）。
   if(archived.length&&!store.improveOffline){
     const saved=new Set(readLocalImproveArchive().map(row=>row.id));

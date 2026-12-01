@@ -1,7 +1,7 @@
 // 「核实入库」一键确认：把采集线索里已有的公开事实直接组装成一条完整报价。
 // 原则：只带入原文事实；系统补全的部分（规格归类、计价口径、有效期、报价日）
 // 一律写进备注并在确认卡上标出来，入库后仍可在报价详情里改，不静默编造。
-import { dayString, addMonths, provinces, bases, normalizePrice } from './core.js';
+import { dayString, addMonths, provinces, bases, normalizePrice, moneyJin } from './core.js';
 // 2026-12-01：部位产品预设统一从 src/catalog.js 派生，避免采集端新增部位忘了建产品。
 import { PART_PRODUCT } from './catalog.js';
 
@@ -196,12 +196,12 @@ export function guardOutliers(quotes, existing = [], today = dayString(), lowRat
     // 阈值放到 3 倍——白条鹅广东三十几元 vs 山东十四元是真实地区差价，约 2.3 倍，不能拦。
     if (price > mid * highRatio) {
       q.status = 'pending';
-      q.notes += `\n★ 自动入库校验：${q.price} 元/kg 明显高于同产品参考价 ${mid} 元/kg（${Math.round((price / mid - 1) * 100)}%），疑似单位写错（元/吨当成元/公斤），已转为待确认。`;
+      q.notes += `\n★ 自动入库校验：${moneyJin(q.price)} 元/市斤 明显高于同产品参考价 ${moneyJin(mid)} 元/市斤（${Math.round((price / mid - 1) * 100)}%），疑似单位写错（元/吨当成元/公斤），已转为待确认。`;
       continue;
     }
     if (price >= mid * lowRatio) continue;
     q.status = 'pending';
-    q.notes += `\n★ 自动入库校验：${q.price} 元/kg 明显低于同产品参考价 ${mid} 元/kg（${Math.round((1 - price / mid) * 100)}%），疑似单位或品类写错，已转为待确认。`;
+    q.notes += `\n★ 自动入库校验：${moneyJin(q.price)} 元/市斤 明显低于同产品参考价 ${moneyJin(mid)} 元/市斤（${Math.round((1 - price / mid) * 100)}%），疑似单位或品类写错，已转为待确认。`;
   }
   return quotes;
 }
@@ -222,7 +222,7 @@ export function guardPriceBand(quotes, nameOf) {
     const price = Number(q.price);
     if (price >= band[0] && price <= band[1]) continue;
     q.status = 'pending';
-    q.notes += `\n★ 自动入库校验：${price} 元/kg 不在「${name}」的常识区间 ${band[0]}–${band[1]} 元/kg 内（多见于元/斤写成元/公斤，或毛禽价当白条价），已转为待确认。`;
+    q.notes += `\n★ 自动入库校验：${moneyJin(price)} 元/市斤 不在「${name}」的常识区间 ${moneyJin(band[0])}–${moneyJin(band[1])} 元/市斤 内（多见于元/斤写成元/公斤，或毛禽价当白条价），已转为待确认。`;
   }
   return quotes;
 }
@@ -296,7 +296,7 @@ export function buildQuickQuote(lead, products, today = dayString(), options = {
 
   const rows = [
     { label: '产品 / 规格', value: `${product.category} · ${product.name} · ${state} · ${product.spec}`, note: '按品类自动归类' },
-    { label: '供货价', value: price ? `¥ ${price} / kg` : '待填写', note: `标价 ${lead.price_text || '待核实'}` },
+    { label: '供货价', value: price ? `¥ ${moneyJin(price)} / 市斤` : '待填写', note: `标价 ${lead.price_text || '待核实'}` },
     { label: '供应商', value: supplier, note: contact ? '供货方联系人' : '按产品名暂记' },
     { label: '地区', value: `${province}${city ? ' · ' + city : ''}`, note: '仓库所在地' },
     { label: '报价日 / 有效期', value: auto ? `${quoted_on} → ${valid_until}` : `${quoted_on} → 待选择`, note: auto ? `系统入库默认 ${AUTO_VALID_MONTHS} 个月，到期自动退出统计` : '报价日 + 你选的 1/2/3 个月，到期自动退出统计' },

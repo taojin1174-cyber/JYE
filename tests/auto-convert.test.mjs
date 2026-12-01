@@ -186,7 +186,7 @@ test('品类常识价格带：元/斤写成元/公斤的鸭价转待确认，正
   const batch = [q('dirty', 4.5), q('ok', 9.2), q('low', 3.5), q('high', 26)];
   guardPriceBand(batch, new Map(batch.map(x => [x.id, '白条鸭'])));
   assert.equal(batch.find(x => x.id === 'dirty').status, 'pending');
-  assert.match(batch.find(x => x.id === 'dirty').notes, /常识区间 6–20/);
+  assert.match(batch.find(x => x.id === 'dirty').notes, /常识区间 3\.00–10\.00 元\/市斤/, '提示按元/市斤给出，与录入展示口径一致');
   assert.equal(batch.find(x => x.id === 'ok').status, 'approved');
   assert.equal(batch.find(x => x.id === 'low').status, 'pending');
   assert.equal(batch.find(x => x.id === 'high').status, 'pending');

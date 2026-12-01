@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePrice,normalizeFreight,latestQuotes,summarize,trend,validateQuote,shiftDay,dayString,csvCell,addMonths,monthsBetween,leadPriceKg } from '../src/core.js';
+import { normalizePrice,normalizeFreight,latestQuotes,summarize,trend,validateQuote,shiftDay,dayString,csvCell,addMonths,monthsBetween,leadPriceKg,jin,moneyJin,UNIT_LABEL } from '../src/core.js';
 import { parseCSV,mapRecord } from '../scripts/collect.mjs';
 import { parseDiscovery } from '../scripts/discovery.mjs';
 import { matchesLeadCategory } from '../src/core.js';
@@ -21,15 +21,27 @@ test('北京时间跨月、跨年及单位换算',()=>{
  assert.throws(()=>normalizePrice(-1,'kg'));
  assert.throws(()=>normalizePrice('NaN','kg'));
 });
-test('运费可按吨录入，统一折算成元/kg',()=>{
+test('运费可按斤或吨录入，统一折算成元/kg',()=>{
  assert.equal(normalizeFreight('0.6','kg'),0.6);
  assert.equal(normalizeFreight(80,'ton'),0.08);
  assert.equal(normalizeFreight('950','ton'),0.95);
+ assert.equal(normalizeFreight('1.5','jin'),3);
  assert.equal(normalizeFreight('','ton'),null);
  assert.equal(normalizeFreight(null),null);
  assert.throws(()=>normalizeFreight(-1,'kg'));
  assert.throws(()=>normalizeFreight('abc','kg'));
- assert.throws(()=>normalizeFreight(1,'jin'));
+ assert.throws(()=>normalizeFreight(1,'box'));
+});
+// 2026-12-02：全站单价改按元/市斤录入与展示，库里仍是元/kg，两端换算必须成对。
+test('元/kg 与元/市斤互转：展示减半，录入加倍',()=>{
+ assert.equal(jin(10),5);
+ assert.equal(jin(4.2),2.1);
+ assert.equal(jin(0.6),0.3);
+ assert.equal(jin(null),null);
+ assert.equal(moneyJin(4.2),'2.10');
+ assert.equal(normalizePrice(2.1,'jin'),4.2);
+ assert.equal(normalizePrice(1900,'ton'),1.9);
+ assert.equal(UNIT_LABEL,'元/市斤');
 });
 test('同规格同口径，只保留周期内最新有效供应商样本',()=>{
  const quotes=[quote(),quote({id:'old',price:50,quoted_on:'2026-11-08'}),quote({id:'pending',supplier:'待审',status:'pending'}),quote({id:'rejected',supplier:'拒绝',status:'rejected'}),quote({id:'expired',supplier:'过期',valid_until:'2026-11-08'}),quote({id:'future',supplier:'未来',quoted_on:'2026-11-10'}),quote({id:'different',supplier:'另一规格',product_id:'b'}),quote({id:'basis',supplier:'含运',basis:'delivered'}),quote({id:'old-period',supplier:'周期外',quoted_on:'2026-10-31',valid_until:'2026-11-15'})];

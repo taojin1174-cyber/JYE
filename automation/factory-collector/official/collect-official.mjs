@@ -48,7 +48,7 @@ async function robotsAllowsUrl(url, on) {
   return rules ? robotsAllows(rules, u.pathname + u.search) : true;   // 没有 robots.txt 视为放行
 }
 
-async function fetchBuf(url, opt = {}) {
+async function fetchOnce(url, opt = {}) {
   const timeout = opt.timeout_ms ?? 30000;
   const maxBytes = opt.max_bytes ?? 5000000;
   const res = await fetch(url, {
@@ -56,10 +56,33 @@ async function fetchBuf(url, opt = {}) {
     signal: AbortSignal.timeout(timeout),
     redirect: 'follow',
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length > maxBytes) throw new Error(`文件过大 ${buf.length} 字节`);
   return { buf, headers: res.headers, url: res.url || url };
+}
+
+/**
+ * 带重试的抓取。GitHub Actions 在境外，访问国内政府站时通时不通
+ * （同一批 URL 两次探测结果都不一样），单次失败不代表源挂了，
+ * 退避重试能把「抖动」和「真拒绝」区分开。403/404 不重试：那是明确答复。
+ */
+async function fetchBuf(url, opt = {}) {
+  const tries = opt.retries ?? 3;
+  let lastErr;
+  for (let i = 0; i < tries; i += 1) {
+    try { return await fetchOnce(url, opt); }
+    catch (e) {
+      lastErr = e;
+      if (e.status === 403 || e.status === 404 || i === tries - 1) break;
+      await sleep(2000 * (i + 1));
+    }
+  }
+  throw lastErr;
 }
 
 /** 政府站一半还是 GBK，直接 toString('utf8') 会把企业名全变成问号。 */

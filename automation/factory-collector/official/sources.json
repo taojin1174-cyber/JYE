@@ -24,7 +24,7 @@
       "attachment_ext": [
         "xlsx"
       ],
-      "note": "省级月度公告，附件 2 是「食品、食品添加剂生产许可获证企业名单」，字段含信用代码、生产地址、类别名称、品种明细、证书编号"
+      "note": "省级月度公告，附件 2 是「食品、食品添加剂生产许可获证企业名单」。注意：该站对境外 IP 返回 403，GitHub Actions 跑不通，本地（国内网络）可正常抓取"
     },
     {
       "id": "sd-yanggu",
@@ -37,6 +37,26 @@
       "max_details": 3,
       "mode": "html",
       "note": "县级月度结果表，直接是页面内表格：单位名称 / 生产许可证编号 / 地址 / 食品类别"
+    },
+    {
+      "id": "sd-guanxian",
+      "label": "山东冠县 · 食品生产许可信息",
+      "province": "山东",
+      "mode": "html",
+      "pages": [
+        "http://www.guanxian.gov.cn/site_gxgxxzspfwja/channel_655dc46a6831f359a71ea6d4/doc_6980198be61c4d28d46210f2.html"
+      ],
+      "note": "县行政审批局月度表：申请人名称/产品类别/住所/许可证号编号/证书有效期"
+    },
+    {
+      "id": "sd-laiwu",
+      "label": "济南莱芜区 · 食品生产许可证发证公告",
+      "province": "山东",
+      "mode": "html",
+      "pages": [
+        "https://zwfw.jinan.gov.cn/col/col58004/art/2026/art_118397c4441a46d6b7572ca55b4f4c6b.html"
+      ],
+      "note": "区审批局发证统计表：许可证编号/生产者名称/住所生产地址/食品类别"
     }
   ]
 }

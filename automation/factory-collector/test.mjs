@@ -387,3 +387,20 @@ test('缺少密钥时报错并指明变量名；未知 provider 直接拒绝', a
   );
   assert.throws(() => resolveProvider({ provider: 'no-such' }), /未知的 AI provider/);
 });
+
+test('只有 Anthropic 密钥时自动回退，不因缺 GEMINI_API_KEY 中断', async () => {
+  const seen = [];
+  const fake = async (url, opts) => {
+    seen.push({ url: String(url), body: JSON.parse(opts.body) });
+    return Response.json({ usage: { input_tokens: 2, output_tokens: 1 }, content: [{ type: 'text', text: '{}' }] });
+  };
+  const out = await callAI({ cfg: baseCfg.ai, env: { ANTHROPIC_API_KEY: 'a' }, system: 'S', user: 'U', fetchImpl: fake, sleepFn: async () => {} });
+  assert.equal(out.provider, 'anthropic');
+  assert.equal(out.model, 'claude-haiku-5-5');           // 自动换 provider 时用对方默认型号
+  assert.match(seen[0].url, /api\.anthropic\.com\/v1\/messages/);
+  assert.equal(seen[0].body.model, 'claude-haiku-5-5');
+
+  // 补上免费层密钥后，下一次自动切回免费
+  const free = await callAI({ cfg: baseCfg.ai, env: { GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a' }, system: 'S', user: 'U', fetchImpl: fake, sleepFn: async () => {} });
+  assert.equal(free.provider, 'gemini');
+});

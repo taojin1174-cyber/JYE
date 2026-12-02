@@ -7,7 +7,7 @@ import {
   buildFactoryRecord, classifyUrl, estimateCostUsd, findLinks, isSafeUrl, normalizeName, parseRobots,
   pickKeywords, priorityOf, robotsAllows, sha256Hex, signString, stripHtml,
 } from './lib.mjs';
-import { callAI, resolveProvider } from './ai-client.mjs';
+import { callAI, pickProviderName, resolveProvider } from './ai-client.mjs';
 
 const SYSTEM_PROMPT = [
   '你是信息提取器。只从 <page_text> 标签内的文字里逐字摘取信息，只输出一个 JSON 对象，不要输出任何其他文字。',
@@ -67,15 +67,17 @@ function parseAiJson(txt) {
 export async function run({
   cfg, env = process.env, fetchImpl = fetch, inboxDir = 'inbox', now = new Date(), log = console.log, sleepFn = sleep,
 }) {
-  // provider 决定需要哪个密钥。默认 gemini（免费层，$0），也支持 groq / anthropic。
-  // 需要临时切换时不必改代码：在仓库 Variables 里设 AI_PROVIDER / AI_MODEL 即可。
-  const wantProvider = env.AI_PROVIDER || cfg.ai.provider;
+  // provider 决定需要哪个密钥。默认 auto：谁有密钥就用谁（gemini → groq → anthropic，免费层在前）。
+  // 显式指定不必改代码：仓库 Variables 里设 AI_PROVIDER（gemini / groq / anthropic）即可。
+  const cfgProvider = String(cfg.ai.provider || 'auto').toLowerCase();
+  const resolvedName = env.AI_PROVIDER
+    || (cfgProvider === 'auto' ? pickProviderName(cfg.ai, env) : cfgProvider);
   const ai = resolveProvider({
-    ...cfg.ai,
-    provider: wantProvider,
+    provider: resolvedName,
+    max_tokens: cfg.ai.max_tokens,
     // 换了 provider 又没指定型号时，退回该 provider 的默认型号，避免把 Gemini 的型号名发给 Anthropic
-    model: env.AI_MODEL || (String(wantProvider).toLowerCase() === String(cfg.ai.provider).toLowerCase() ? cfg.ai.model : undefined),
-  });
+    model: env.AI_MODEL || (resolvedName === cfgProvider ? (cfg.ai.model || '') : ''),
+  }, env);
   const baseKeys = ['TAVILY_API_KEY', 'SIGNING_PRIVATE_KEY'];
   for (const k of [...baseKeys, ai.keyEnv]) {
     if (!env[k]) throw new Error(`缺少环境变量 ${k}（provider=${ai.name} 需要 ${ai.keyEnv}）`);
@@ -270,6 +272,11 @@ export async function run({
 
   log(`批次 ${batchId}：搜索 ${stats.searches} 次，读页面 ${stats.pages_fetched} 个，AI ${stats.ai_calls} 次，`
     + `工厂 ${factories.length} 条，线索 ${leads.length} 条，错误 ${stats.errors.length} 条。`);
+  log(`跳过明细：robots ${stats.pages_blocked_robots}｜非企业页或抽取为空 ${stats.pages_skipped}｜`
+    + `排除词 ${stats.skipped_excluded}｜已见 ${stats.skipped_seen}`);
+  if (stats.errors.length) {
+    log(`前 5 条错误：${stats.errors.slice(0, 5).map((e) => `${e.stage}=${e.message}`).join('；')}`);
+  }
   return { batchId, batchFile, payload: JSON.parse(payload) };
 }
 

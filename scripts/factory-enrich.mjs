@@ -15,8 +15,11 @@ import { callAI, resolveProvider } from '../automation/factory-collector/ai-clie
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-// 与采集器共用同一套模型通道：默认 Gemini 免费层（$0），可用 ENRICH_PROVIDER 切 groq / anthropic。
-const AI = resolveProvider({ provider: process.env.ENRICH_PROVIDER || 'gemini', model: process.env.ENRICH_MODEL || '' });
+// 与采集器共用同一套模型通道：默认 auto（有 Gemini 免费层密钥就用免费的，否则回退到已有密钥）。
+const AI = resolveProvider({
+  provider: process.env.ENRICH_PROVIDER || 'auto',
+  model: process.env.ENRICH_MODEL || '',
+}, process.env);
 const AI_KEY = process.env[AI.keyEnv] || '';
 const LIMIT = Number(process.env.ENRICH_LIMIT || 12);
 const NETWORK = process.env.ENRICH_NETWORK !== '0';

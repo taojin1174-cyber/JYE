@@ -31,16 +31,28 @@ export const PROVIDERS = {
   },
 };
 
-export function resolveProvider(cfg = {}) {
-  const name = String(cfg?.provider || 'gemini').toLowerCase();
+// 自动选择顺序：谁有密钥就用谁，免费层在前，付费层兜底。
+// 这样「先跑通、后换免费」不会中断：当前只有 Anthropic 密钥时继续用 Anthropic，
+// 补上 GEMINI_API_KEY 后下一次运行自动切到免费层，不必改代码。
+export const AUTO_ORDER = ['gemini', 'groq', 'anthropic'];
+
+export function pickProviderName(cfg = {}, env = {}) {
+  const raw = String(cfg?.provider || 'auto').toLowerCase();
+  if (raw !== 'auto') return raw;
+  return AUTO_ORDER.find((k) => env[PROVIDERS[k].keyEnv]) || AUTO_ORDER[0];
+}
+
+export function resolveProvider(cfg = {}, env = {}) {
+  const name = pickProviderName(cfg, env);
   const p = PROVIDERS[name];
-  if (!p) throw new Error(`未知的 AI provider：${name}（可选 ${Object.keys(PROVIDERS).join(' / ')}）`);
+  if (!p) throw new Error(`未知的 AI provider：${name}（可选 auto 或 ${Object.keys(PROVIDERS).join(' / ')}）`);
   return {
     name,
     kind: p.kind,
     url: p.url,
     keyEnv: p.keyEnv,
     label: p.label,
+    // 由 auto 解析出来的 provider，调用方不应再传别的 provider 的型号，统一用默认型号
     model: cfg?.model || p.defaultModel,
     maxTokens: Number(cfg?.max_tokens) || 700,
   };
@@ -56,7 +68,7 @@ export async function callAI({
   retries = 2,
   log = () => {},
 }) {
-  const p = resolveProvider(cfg);
+  const p = resolveProvider(cfg, env);
   const key = env?.[p.keyEnv];
   if (!key) throw new Error(`缺少环境变量 ${p.keyEnv}（provider=${p.name}）`);
 

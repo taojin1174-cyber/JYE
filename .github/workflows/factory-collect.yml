@@ -82,3 +82,5 @@ jobs:
           path: .factory-inbox/batches
           retention-days: 7
           if-no-files-found: ignore
+          # .factory-inbox 是隐藏目录，不显式打开这个开关，批次文件永远不会被上传，出问题时无法复盘。
+          include-hidden-files: true

@@ -5,10 +5,11 @@
   "search": {
     "max_results": 8,
     "templates": [
-      "食品生产许可证 SC 获证企业 {region} {category}",
+      "{category} 有限公司 {region} 联系我们",
       "{category} 生产厂家 {region} 官网",
+      "{category} 加工厂 {region} 地址 电话",
       "{category} 代工 OEM {region} 工厂",
-      "{category} 加工厂 {region} 地址 电话"
+      "食品生产许可证 SC 获证企业 {region} {category}"
     ]
   },
   "categories": [
@@ -147,8 +148,7 @@
     "seen_ttl_days": 90
   },
   "ai": {
-    "provider": "gemini",
-    "model": "gemini-3.5-flash-lite",
+    "provider": "auto",
     "max_tokens": 700,
     "price_per_mtok_in_usd": 0,
     "price_per_mtok_out_usd": 0

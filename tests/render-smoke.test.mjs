@@ -1112,8 +1112,11 @@ test('1202-01 顶栏在行情总览右侧有资源中心，页面为空态骨架
   const page = stubDom('#resources');
   await import('../src/app.js?route=1202-01-resources-page');
   assert.match(page.innerHTML, /<h2>资源中心<\/h2>/);
-  assert.match(page.innerHTML, /内容待接入/);
-  assert.match(page.innerHTML, /data-resource-slot/, '留出内容注入位，拿到资料后直接往里填');
+  // 2026-12-02：资源中心接上工厂资源库，空库时给采集说明，不放假条目。
+  assert.match(page.innerHTML, /工厂资源/);
+  assert.match(page.innerHTML, /data-factory-results/, '结果区要独立，搜索时不重绘整页');
+  assert.match(page.innerHTML, /还没有工厂数据/);
+  assert.match(page.innerHTML, /03:30/, '把自动采集时间写在页面上');
   assert.doesNotMatch(page.innerHTML, /toggle-filters/, '资源中心页不该带总览的筛选区');
 });
 

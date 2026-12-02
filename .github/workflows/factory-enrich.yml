@@ -1,0 +1,44 @@
+name: factory-enrich
+
+# 工厂资料补齐（每周一次）
+# 时间：每周六 20:10 UTC = 周日 04:10（北京时间）。放在采集之后，先攒数据再补缺口。
+# 只补空字段，不覆盖人工内容；补的每一笔都写 collect_change_log，可回滚。
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 本次最多检查多少家
+        default: '15'
+  schedule:
+    - cron: '10 20 * * 6'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-enrich
+  cancel-in-progress: false
+
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enrich incomplete factories
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ENRICH_LIMIT: ${{ inputs.limit || '15' }}
+        run: node scripts/factory-enrich.mjs

@@ -17,8 +17,8 @@
 | 后端 | 无自建后端。数据全在 Supabase，前端直连 REST |
 | 采集 | GitHub Actions 定时跑 `scripts/discovery.mjs`，写回 Supabase |
 | 运行时 | Node **≥ 22**（`package.json` 已声明 `engines`） |
-| 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`，8 张表 |
-| 测试基线 | **232 项**，`npm test` 必须 `# pass 232 / # fail 0` |
+| 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`：8 张业务表 + 7 张工厂资源表（`factory_resources`、`collect_*`） |
+| 测试基线 | **237 项**，`npm test` 必须 `# pass 237 / # fail 0`；采集器另有 `npm run factory:test`（20 项） |
 | 站点密码 | 明文不存在任何文件里，只有 PBKDF2 校验值在 `src/access-lock.js`、`src/settings-lock.js` |
 
 ⚠️ **本仓库是公开仓库**。任何密钥、客户信息、供应商联系方式都不得写进任何被 git 跟踪的文件。
@@ -57,6 +57,9 @@ npm test                      # 基线：184 项全过
 | 数据库地址与**公开**密钥 | `config.js` |
 | 自动发布 | `.github/workflows/pages.yml` |
 | 定时采集 | `.github/workflows/discover.yml` |
+| **工厂资源（资源中心）** | 页面 `src/app.js` 的 `resources()` + `src/factory-view.js`；采集 `automation/factory-collector/`；入库 `scripts/factory-ingest.mjs`；补齐 `scripts/factory-enrich.mjs` |
+| 工厂库建表 | `supabase/migrations/20261202_factory_resources.sql`（字段与 factory-collector 任务书一致，不改名） |
+| 工厂采集定时 | `.github/workflows/factory-collect.yml`（每天北京 03:30）、`factory-enrich.yml`（周日 04:10） |
 | 构建与发布自检 | `scripts/build.mjs` |
 | 测试 | `tests/*.test.mjs` |
 
@@ -108,7 +111,7 @@ npm test                      # 基线：184 项全过
 ## 6. 改完必须做的四步
 
 ```bash
-npm test          # 必须 232 项全过
+npm test          # 必须 237 项全过；工厂采集器用 npm run factory:test
 npm run build     # 全量重建 dist/，自带 scanLeak 自检（查有没有把来源名/网址漏进前端）
 git add -A
 git commit -m "一句话说清改了什么"
@@ -230,3 +233,16 @@ D:\YPSP【2026】\【云端网站】\01-行情跳动\
 ---
 
 *本文件由 AI 维护，只写规矩，不含任何密码与私钥。事实变化时（测试数、提交号、域名）请同步更新。*
+
+
+## 11. 工厂资源自动采集（2026-12-02 起）
+
+**定位**：资源中心页面里的「工厂资源」，是独立的一套库，与报价/线索互不影响。
+
+- **数据表**：`factory_resources` + `collect_settings/batches/candidates/pending_changes/change_log/factory_exclusions`。字段与 `automation/factory-collector` 任务书里的 `migration-001.sql` **同名同义**，只把 SQLite 换成 PostgreSQL；不要为了"顺手"加字段或改名——用户要把这张表整表导进另一个网站。
+- **采集**：`automation/factory-collector/collect.mjs`（原样引入，仅把 `config.json` 的检索模板从 2 条扩到 4 条、加了 `directory_domains`）。国内来源核对结论见同目录 `SOURCES.md`。
+- **入库**：`scripts/factory-ingest.mjs` 验签（Ed25519）→ `validateBatch` → `decideMatch`/`planFieldUpdates` → 调 `apply_factory_batch` 一个事务写完。验签失败整批拒绝，重复 batch_id 直接跳过。
+- **口径偏离**：任务书要求试运行全部进审核区；本项目按用户要求自动入库（`collect_settings.new_factory_auto_import=1`），但标 `verify_status='unverified'` 并逐笔写 `collect_change_log`，冲突一律进 `collect_pending_changes`，不覆盖人工内容。
+- **补齐**：`factory-enrich.mjs` 只补空字段；`license` 里的信用代码、`name_norm`、`city` 本地可补，其余回读 `source_url` 且逐字段核对原文。
+- **页面**：只读。搜索/省份/只看资料不全三个筛选项在 `state.factory*`，只重绘 `[data-factory-results]`，不整页 render（否则输入框丢焦点）。
+- **配置**：一次性步骤见 `automation/factory-collector/配置清单.md`；密钥全部走 GitHub Secrets，仓库是公开的，任何密钥不得入库。

@@ -1,0 +1,79 @@
+name: factory-collect
+
+# 工厂资源自动采集与入库（资源中心 · 工厂资源）
+#
+# 时间：每天北京时间 03:30（UTC 19:30）。选这个点的原因：
+#   · 国内站点凌晨更新少、访问压力小，抓取被限流的概率低；
+#   · 与肉价通的采集任务（北京 8/14/20 点）错开，避免同一时段抢 Actions 并发；
+#   · 跑完约 10~25 分钟，早上打开站点就能看到新一批工厂。
+# GitHub 的 cron 不保证准点，高峰可能延迟甚至跳过；漏跑时下一次会补齐（游标存在 cache 里）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      searches:
+        description: 本次搜索次数上限（试运行 10，稳定后 20）
+        default: '12'
+  schedule:
+    - cron: '30 19 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # 采集器把「已经抓过的网址」「关键词游标」「本月搜索次数」存在 state.json。
+      # 必须跨运行保留，否则每天都从同一批关键词开始，重复抓同一批站点。
+      - name: Restore collector state
+        uses: actions/cache@v4
+        with:
+          path: .factory-inbox/state.json
+          key: factory-inbox-${{ github.run_id }}
+          restore-keys: |
+            factory-inbox-
+
+      - name: Collect
+        env:
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SIGNING_PRIVATE_KEY: ${{ secrets.SIGNING_PRIVATE_KEY }}
+          SEARCHES_LIMIT: ${{ inputs.searches || '20' }}
+          INBOX_DIR: .factory-inbox
+        run: node automation/factory-collector/collect.mjs
+
+      # 验签 + 校验 + 匹配 + 写库。整批在一个 Postgres 函数里完成，失败整体回滚。
+      - name: Ingest to database
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FACTORY_INBOX_PUBKEY: ${{ secrets.FACTORY_INBOX_PUBKEY }}
+          INBOX_DIR: .factory-inbox
+        run: node scripts/factory-ingest.mjs
+
+      # 批次文件留在 runner 上会随任务结束消失。入库失败时没有它就无法复盘，
+      # 所以无论如何都传一份（保留 7 天），不参与正常流程。
+      - name: Keep batch files for troubleshooting
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-batches-${{ github.run_id }}
+          path: .factory-inbox/batches
+          retention-days: 7
+          if-no-files-found: ignore

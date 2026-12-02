@@ -871,3 +871,35 @@ html[data-skin="apple"] .cat-card{border:var(--ios-hairline) solid var(--ios-sep
 .resource-empty-note{margin-top:12px}
 .resource-slot:empty{display:none}
 @media(max-width:760px){.resource-empty{padding:34px 16px 32px}}
+
+/* 2026-12-02（资源中心 · 工厂资源）：延续资源中心已有的白卡 + 细线风格，
+   不引入新视觉体系；统计格与数据中心同构，表格与报价表同字号。 */
+.factory-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.factory-stat{background:#f7faf8;border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.factory-stat span{font-size:10px;color:var(--muted)}
+.factory-stat strong{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.factory-stat strong small{font-size:10px;font-weight:400;color:var(--muted);margin-left:3px}
+.factory-note{margin:0 0 14px;line-height:1.7}
+.factory-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.factory-tools .search{min-width:230px}
+.factory-tools .search input{width:100%}
+.factory-check{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#5c6b62;white-space:nowrap}
+.factory-check input{width:14px;height:14px;min-height:0;margin:0}
+.factory-hint{margin-left:auto;max-width:340px;line-height:1.6;text-align:right}
+.factory-table td{vertical-align:top;white-space:normal}
+.factory-table .product-name{font-size:13px;line-height:1.5}
+.factory-products{max-width:260px;line-height:1.7;color:#43554b}
+.factory-badge{display:inline-block;font-size:10px;padding:2px 6px;border-radius:3px;border:1px solid transparent}
+.factory-badge.ok{background:#eef6f1;color:#4c7a5e;border-color:#e2eee6}
+.factory-badge.todo{background:#fbf4e8;color:#8d6a2f;border-color:#f0e5d1}
+.factory-missing{margin-top:5px;font-size:10px;color:#9a7b4f;line-height:1.5}
+.factory-none{padding:44px 20px;text-align:center;color:var(--muted);font-size:12px;line-height:1.9;border:1px dashed var(--line);border-radius:6px}
+html[data-skin="apple"] .factory-stat{background:var(--ios-group-2,#f2f2f7);border:var(--ios-hairline) solid var(--ios-sep,rgba(60,60,67,.12));border-radius:var(--ios-r-control,10px)}
+@media(max-width:760px){
+ .factory-stats{grid-template-columns:repeat(2,1fr);gap:8px}
+ .factory-stat{padding:8px}
+ .factory-stat strong{font-size:17px}
+ .factory-tools .search{min-width:0;width:100%}
+ .factory-hint{margin-left:0;text-align:left;max-width:100%}
+ .factory-products{max-width:none}
+}

@@ -16,6 +16,8 @@ import { accessGate } from './access-gate.js';
 import { roleNames, permissionNames, defaultPermissions } from './permissions.js';
 // 全站风格：默认（松绿行情）/ APPLE 风。只换外观，不动逻辑。
 import { readSkin, applySkin, skinLabel, skinTiles } from './skin.js';
+// 资源中心 · 工厂资源：字段与 factory_resources 表一致，这里只做展示派生。
+import { factoryStats, filterFactories, factoryMissing, factorySourceKind, provincesOf, lastCollectedAt, SOURCE_LABEL, FACTORY_FIELDS } from './factory-view.js';
 
 // 首屏把已保存的风格落地（index.html 的内联脚本已先设过一次，这里补齐 meta 主题色与默认态）。
 applySkin(readSkin());
@@ -41,18 +43,74 @@ const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',cate
 filtersOpen:false,
 // 改进建议卡的两个视图：待处理（open）/ 已处理（archived，留底回看）。
 // 历史查询条件常驻在卡片里；切页签、切栏目都不清掉，方便连续翻同一个关键词。
-improveTab:'open',improveQuery:{keyword:'',module:'',month:''}};
+improveTab:'open',improveQuery:{keyword:'',module:'',month:''},
+// 资源中心 · 工厂资源的筛选条件（只在本页有效，不进 URL，避免与行情筛选串味）。
+factoryQuery:'',factoryProvince:'',factoryIncomplete:false,factoryPage:1};
 let data={products:[],quotes:[],leads:[]};
 let busy=false;
 let sessionStore;
 try { sessionStore = sessionStorage; } catch {}
 const settingsAccess = createSettingsAccess(sessionStore, location.pathname);
 state.settingsView = 'sources';
-// 资源中心（2026-12-02 / 1202-01）：用户要求「在行情总览右边新增一个板块，回头把代码发给你生成内容」。
-// 所以这里只建骨架与入口，不放任何编造的示例条目——空态写清楚「内容待接入」，
-// 拿到资料后再按现有版式（panel + 卡片）往里填，避免先塞占位数据再被当成真内容。
+// 资源中心（2026-12-02）：工厂资源的展示与采集状态。
+// 字段与 factory-collector/website/migration-001.sql 一列不差，这里只负责显示与筛选，
+// 不改任何字段含义，也不新增业务字段——以后整表导进另一个网站时不需要再做映射。
+// 数据由 GitHub Actions 每天 03:30（北京时间）采集、验签、入库；页面是只读的。
+const FACTORY_PAGE_SIZE = 20;
+
+// 北京时间戳：资源中心只需要年月日时分，秒没有意义。
+function bjStamp(iso) {
+ const t = Date.parse(iso);
+ if (Number.isNaN(t)) return '';
+ const d = new Date(t + 8 * 3600 * 1000);
+ const p = (n) => String(n).padStart(2, '0');
+ return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+
+function factoryRow(row) {
+ const kind = factorySourceKind(row.source_url);
+ const missing = factoryMissing(row);
+ const link = /^https?:\/\//i.test(row.source_url || '')
+  ? `<a href="${esc(row.source_url)}" target="_blank" rel="noopener noreferrer nofollow" title="${esc(row.source_url)}">${esc(SOURCE_LABEL[kind])}</a>`
+  : `<span class="subtle">${esc(SOURCE_LABEL[kind])}</span>`;
+ const verify = row.verify_status === 'verified'
+  ? '<span class="factory-badge ok">已核实</span>'
+  : '<span class="factory-badge todo">待核实</span>';
+ return `<tr><td><div class="product-name">${esc(row.name || '未填名称')}</div><div class="product-spec">${row.credit_code ? esc(row.credit_code) : '未提供信用代码'}</div></td><td>${esc([row.province, row.city].filter(Boolean).join(' ') || '未填')}<div class="product-spec">${esc(String(row.address || '').slice(0, 28)) || '未填地址'}</div></td><td class="factory-products" title="${esc(row.products || '')}">${esc(row.products || '未填')}</td><td>${esc(row.contact_name || '—')}<div class="product-spec">${esc(row.contact_phone || '')}</div></td><td>${link}</td><td>${verify}${missing.length ? `<div class="factory-missing">缺 ${missing.map((f) => FACTORY_FIELDS.find(([k]) => k === f)?.[1] || f).join('、')}</div>` : ''}</td></tr>`;
+}
+
+// 结果区单独渲染：搜索时只换这一块，输入框不会失焦（整页 render 会把焦点丢掉）。
+function factoryResultsHtml() {
+ const rows = filterFactories(data.factories || [], {
+  keyword: state.factoryQuery, province: state.factoryProvince, onlyIncomplete: state.factoryIncomplete,
+ });
+ if (!rows.length) {
+  return `<div class="factory-none">${(data.factories || []).length ? '没有符合条件的工厂，试试放宽搜索或取消「只看资料不全」。' : '还没有工厂数据：自动采集每天 03:30 运行，跑完第一批后这里就会出现记录。'}</div>`;
+ }
+ const pages = Math.max(1, Math.ceil(rows.length / FACTORY_PAGE_SIZE));
+ const page = Math.min(Math.max(1, state.factoryPage), pages);
+ const slice = rows.slice((page - 1) * FACTORY_PAGE_SIZE, page * FACTORY_PAGE_SIZE);
+ return `<div class="table-wrap"><table class="factory-table"><thead><tr><th>工厂</th><th>地区</th><th>主营产品</th><th>联系人</th><th>来源</th><th>核实</th></tr></thead><tbody>${slice.map(factoryRow).join('')}</tbody></table></div><div class="pagination"><span>共 ${rows.length} 家${state.factoryIncomplete ? ' · 只看资料不全' : ''}</span><div><button class="btn small" data-factory-page="-1" ${page <= 1 ? 'disabled' : ''}>上一页</button><span>${page} / ${pages}</span><button class="btn small" data-factory-page="1" ${page >= pages ? 'disabled' : ''}>下一页</button></div></div>`;
+}
+
 function resources() {
- return `<section class="panel resource-panel" data-resource-root><div class="panel-head"><h2>资源中心</h2><span class="minor">资料与工具的统一入口</span></div><div class="resource-empty"><p class="resource-empty-title">板块已就位，内容待接入</p><p class="subtle">入口在顶部「行情总览」右侧，地址是 <code>#resources</code>。把资料清单或页面代码发过来，我按现有版式生成卡片：标题、一句说明、来源链接。</p><p class="subtle resource-empty-note">在你确认内容之前，这里保持空态，不放占位条目，也不影响行情、数据中心与系统设置的任何数据。</p></div><div class="resource-slot" data-resource-slot></div></section>`;
+ if (data.factoryError) {
+  return `<section class="panel resource-panel" data-resource-root><div class="panel-head"><h2>资源中心</h2><span class="minor">工厂资源</span></div><div class="resource-empty"><p class="resource-empty-title">工厂资源库还没建好</p><p class="subtle">页面已经接上，但数据库里还没有 <code>factory_resources</code> 表。执行一次 <code>supabase/migrations/20261202_factory_resources.sql</code>，这里就会开始显示数据；在那之前只显示这段提示，不影响行情、数据中心与系统设置。</p><p class="subtle resource-empty-note">数据库返回：${esc(String(data.factoryError).slice(0, 140))}</p></div></section>`;
+ }
+ const rows = data.factories || [];
+ const stat = factoryStats(rows);
+ const last = lastCollectedAt({ batches: data.batches || [], factories: rows });
+ const provinces = provincesOf(rows).map((x) => x.name);
+ const cards = [['工厂总数', stat.total, '家'], ['待核实', stat.unverified, '家'], ['资料不全', stat.incomplete, '家'], ['覆盖省份', stat.provinces, '个']]
+  .map(([label, value, unit]) => `<div class="factory-stat"><span>${label}</span><strong>${value}<small>${unit}</small></strong></div>`).join('');
+ const tools = `<div class="factory-tools"><label class="search">${icon('search',15)}<input type="search" id="factory-search" value="${esc(state.factoryQuery)}" placeholder="搜工厂名、产品、地区、联系人" aria-label="搜索工厂"></label><select data-factory="province" aria-label="按省份筛选">${options(provinces, state.factoryProvince, '全部省份')}</select><label class="factory-check"><input type="checkbox" data-factory="incomplete" ${state.factoryIncomplete ? 'checked' : ''}> 只看资料不全</label><span class="subtle factory-hint">资料来自公开网页，标注「待核实」的请以来源原文与 SC 证号为准</span></div>`;
+ return `<section class="panel resource-panel" data-resource-root><div class="panel-head"><h2>资源中心</h2><span class="minor">工厂资源 · 每日 03:30 自动采集</span><div class="heading-actions"><button class="btn small" data-factory-reload>${icon('refresh',13)}刷新</button></div></div><div class="settings-body"><div class="factory-stats">${cards}</div><p class="subtle factory-note">${last ? `最近一次采集：${bjStamp(last)}（北京时间）` : '还没有采集记录'} · 自动采集每天北京时间 03:30 运行；「待核实」表示来自公开网页、尚未人工核对。</p>${tools}<div data-factory-results>${factoryResultsHtml()}</div></div></section>`;
+}
+
+// 只重绘结果区：搜索框在结果区外，重绘整页会让正在输入的内容丢焦点。
+function refreshFactoryResults() {
+ const box = document.querySelector('[data-factory-results]');
+ if (box) box.innerHTML = factoryResultsHtml();
 }
 
 function readRoute() {
@@ -917,6 +975,8 @@ document.addEventListener('click',event=>{
  if(el.dataset.home !== undefined) {event.preventDefault();goHome();return;}
  // 风格调改：点哪个就全站切哪个，选择只记在本机；重绘一次让卡片的选中态跟上。
  if(el.dataset.skinChoice) {const next=applySkin(el.dataset.skinChoice);render();toast(`已切换到「${skinLabel(next)}」`);return;}
+ if(el.dataset.factoryPage){state.factoryPage=Math.max(1,state.factoryPage+Number(el.dataset.factoryPage));refreshFactoryResults();return;}
+ if(el.dataset.factoryReload!==undefined){execute(async()=>{data=await store.reload();render();toast('已刷新工厂资源');},el);return;}
  if(el.dataset.page) {if(el.dataset.page==='overview'){goHome();return;}location.hash=el.dataset.page;return;}
  if(el.dataset.settingsView) {state.pageNumber=1;location.hash=`settings/${el.dataset.settingsView}`;return;}
  if(el.dataset.category!==undefined){changeValue({category:el.dataset.category,product:''});return;}
@@ -1083,6 +1143,12 @@ document.addEventListener('change',event=>{
   });
   event.target.value='';return;
  }
+ const factoryField=event.target.dataset.factory;
+ if(factoryField){
+  if(factoryField==='incomplete')state.factoryIncomplete=event.target.checked;
+  else state.factoryProvince=event.target.value;
+  state.factoryPage=1;refreshFactoryResults();return;
+ }
  const filter=event.target.dataset.filter;
  if(filter==='leadCategory'){state.leadKind='';state.page='settings';state.settingsView='sources';location.hash='settings';}
  if(filter==='leadUse'){changeValue({leadUse:event.target.value});return;}
@@ -1090,6 +1156,7 @@ document.addEventListener('change',event=>{
  if(filter)changeValue(filter==='category'?{category:event.target.value,product:''}:{[filter]:['days','leadRange'].includes(filter)?Number(event.target.value):event.target.value});
 });
 let searchTimer;
+let factorySearchTimer;
 // 历史查询只重绘结果区：整页 render 会让正在打字的输入框失焦，连打两个字都做不到。
 function applyImproveQuery(event){
  const field=event.target?.dataset?.improveQuery;
@@ -1104,6 +1171,17 @@ function applyImproveQuery(event){
 }
 document.addEventListener('input',event=>{
  if(applyImproveQuery(event))return;
+ // 工厂搜索：防抖 250ms、只换结果区，并保持光标位置，连续打字不会被打断。
+ if(event.target.id==='factory-search'){
+  const value=event.target.value;
+  clearTimeout(factorySearchTimer);
+  factorySearchTimer=setTimeout(()=>{
+   state.factoryQuery=value;state.factoryPage=1;refreshFactoryResults();
+   const input=document.querySelector('#factory-search');
+   if(input&&document.activeElement!==input){input.focus();input.setSelectionRange(value.length,value.length);}
+  },250);
+  return;
+ }
  if(event.target.id==='search'){const value=event.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.search=value;state.pageNumber=1;render();const input=document.querySelector('#search');input.focus();input.setSelectionRange(value.length,value.length);},250);}
 });
 document.addEventListener('change',applyImproveQuery);

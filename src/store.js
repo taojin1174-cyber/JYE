@@ -62,6 +62,10 @@ export const store={
     const roleTask=request('/rest/v1/rpc/member_role',{method:'POST',body:{}}).then(value=>({value}),error=>({error}));
     const baseTask=Promise.all([readAll('products','name'),readAll('quotes','created_at'),readAll('collection_items','fetched_at'),readAll('deletion_requests','created_at')]);
     baseTask.catch(()=>{}); // 下面有提前返回的分支，避免出现未处理的拒绝
+    // 工厂资源库（2026-12-02）：资源中心用。表可能还没建（用户要跑一次迁移），
+    // 失败不能连累行情与设置，因此单独捕获，页面按「未建表」提示，不当成整页错误。
+    const factoryTask=readFactories().then(rows=>({rows}),error=>({error}));
+    const batchTask=readAll('collect_batches','id').then(rows=>({rows:rows.slice(-20)}),error=>({error}));
     const profileRows=await profileTask;
     this.member=profileRows[0];this.role=this.member?.role;
     if(!this.member?.active){this.clearSession();throw new Error('账号未获授权或已停用，请联系管理员');}
@@ -74,9 +78,12 @@ export const store={
     const extrasTask=this.role==='admin'?Promise.all([readRecent('management_audit','created_at',200),readAll('members','created_at'),loadImprovements()]):Promise.resolve([[],[this.member],{open:[],archived:[]}]);
     extrasTask.catch(()=>{});
     const [products,quotes,leads,deletionRequests]=await baseTask;
+    const [factoryRes,batchRes]=await Promise.all([factoryTask,batchTask]);
     const [audit,members,notes]=await extrasTask;
     // 待处理与已归档分开存：卡片默认只显示待处理，历史是留底查询，不参与「复制并清空」。
-    data={products,quotes,leads,deletionRequests,audit,members,improvements:notes.open,improveHistory:notes.archived};return viewData();
+    data={products,quotes,leads,deletionRequests,audit,members,improvements:notes.open,improveHistory:notes.archived,
+      factories:factoryRes.rows||[],batches:batchRes.rows||[],
+      factoryError:factoryRes.error?String(factoryRes.error.message||factoryRes.error):''};return viewData();
   },
   // 写库成功后不再让用户干等一次全量重读（跨境链路 5～12 秒）。
   // 先把结果落到内存、界面立即更新，再在后台静默同步一次，补上数据库生成的字段。
@@ -479,6 +486,17 @@ async function readAll(table,order){
   throw new Error('数据量超出单次读取上限，请缩小时间范围后重试');
 }
 // 只取最近的 N 行：日志类表（审计）历史越长越拖慢每次读库，界面也只展示最近 100 条。
+// 工厂资源只取页面要显示的列：整表 30 列里有一半（沟通记录、备注、评分）本页不用，
+// 跨境链路上少传一半字段，登录后第一屏就快一截。
+const FACTORY_COLUMNS='id,name,province,city,address,credit_code,contact_name,contact_phone,products,certifications,capacity,verify_status,data_origin,source_url,collected_at,last_checked_at';
+async function readFactories(){
+ const rows=[];
+ for(let offset=0;;offset+=1000){
+  const page=await request(`/rest/v1/factory_resources?select=${FACTORY_COLUMNS}&order=id.asc&limit=1000&offset=${offset}`);
+  rows.push(...page);
+  if(page.length<1000)return rows;
+ }
+}
 async function readRecent(table,order,limit){return request(`/rest/v1/${table}?select=*&order=${order}.desc&limit=${limit}`);}
 // 改进建议的本机兜底：云端表未建、或网络不通时，先存在这台设备上，不丢记录。
 const IMPROVE_KEY='hqt-improve-v1';

@@ -17,7 +17,11 @@
     "archive": "node scripts/sync-archive.mjs",
     "summary": "node scripts/source-summary.mjs",
     "backup": "node scripts/backup-cloud.mjs",
-    "backup:git": "node scripts/local-git-backup.mjs"
+    "backup:git": "node scripts/local-git-backup.mjs",
+    "factory:collect": "node automation/factory-collector/collect.mjs",
+    "factory:ingest": "node scripts/factory-ingest.mjs",
+    "factory:enrich": "node scripts/factory-enrich.mjs",
+    "factory:test": "node --test automation/factory-collector/test.mjs"
   },
   "engines": {
     "node": ">=22"

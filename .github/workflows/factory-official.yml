@@ -15,7 +15,7 @@ name: factory-official
 # 不在系统品类里的，一律丢弃并写进日志的「丢弃明细」，不入库、不写「其他」。
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: {}
   schedule:
     - cron: '10 21 * * *'
 

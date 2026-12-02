@@ -1,0 +1,53 @@
+name: factory-export
+
+# 工厂资源导出（给另一个网站导入用）
+#
+# 为什么每周一次：工厂库变化慢（每天新增个位数），每周一份足够；产物存 Artifacts 90 天，
+# 需要时从运行记录里下载，不写进仓库、不发布到任何公开地址。
+#
+# 想立刻要一份：Actions → factory-export → Run workflow。约 1 分钟。
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 最多导出多少家（0 = 全量）
+        default: '0'
+  schedule:
+    - cron: '40 20 * * 0'   # 每周一 04:40（北京时间）
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-export
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+
+      - name: Export
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EXPORT_LIMIT: ${{ inputs.limit || '0' }}
+          EXPORT_DIR: exports
+        run: node scripts/factory-export.mjs
+
+      # 产物只在这里保留：下载需要仓库权限，链接不公开，90 天后自动清理。
+      - name: Upload export
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: factory-export-${{ github.run_id }}
+          path: exports
+          retention-days: 90

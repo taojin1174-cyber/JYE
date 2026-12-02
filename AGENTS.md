@@ -246,3 +246,5 @@ D:\YPSP【2026】\【云端网站】\01-行情跳动\
 - **补齐**：`factory-enrich.mjs` 只补空字段；`license` 里的信用代码、`name_norm`、`city` 本地可补，其余回读 `source_url` 且逐字段核对原文。
 - **页面**：只读。搜索/省份/只看资料不全三个筛选项在 `state.factory*`，只重绘 `[data-factory-results]`，不整页 render（否则输入框丢焦点）。
 - **配置**：一次性步骤见 `automation/factory-collector/配置清单.md`；密钥全部走 GitHub Secrets，仓库是公开的，任何密钥不得入库。
+- **对外通道（2026-12-03 定）**：GitHub 只是采集执行器，**不是数据源**——前端任何场景都不得直连 GitHub 取数据（静态站放不下令牌）。第二个网站读 Supabase 的 `factory_public` 视图（18 列白名单，不含联系人/电话/地址/信用代码），默认只给 `authenticated`，要给匿名必须人工 `grant`。整表导出走 `scripts/factory-export.mjs` → Actions Artifacts（需仓库权限下载，90 天）。设计与密钥分域见 `automation/factory-collector/数据通道与安全设计.md`。
+- **新增字段的规矩**：只往基表加列并给默认值；要对外就必须同时改 `factory_public`，不加进视图即视为内部字段。`schema_version` 当前 `factory-1`，改契约才升版。

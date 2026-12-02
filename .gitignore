@@ -26,3 +26,6 @@ data/*
 
 # 线索离线页：内嵌完整线索数据，不发布、不进仓库
 leads.html
+
+# 工厂库导出产物（含联系方式，只在 Actions Artifacts 保留，不进仓库）
+exports/

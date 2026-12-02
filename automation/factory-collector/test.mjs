@@ -145,6 +145,17 @@ test('匹配：同名但有一方省为空 → 疑似重复，绝不自动合并
   assert.equal(web.decideMatch(cand({ province: '' }), { factories: [f] }).decision, 'suspected_duplicate');
 });
 
+test('匹配：存量缺省份、候选带着省份 → 判同一家并补齐，不再挂起', () => {
+  const f = row({ id: 5, name: '重庆市涪陵榨菜集团股份有限公司' });
+  const r = web.decideMatch(cand({ name: '重庆市涪陵榨菜集团股份有限公司', province: '重庆', city: '涪陵区' }), { factories: [f] });
+  assert.deepEqual([r.decision, r.factory_id, r.reason], ['same', 5, 'name_fill_region']);
+});
+
+test('匹配：一方缺省份但地址对得上 → 判同一家（原先会挂成疑似重复）', () => {
+  const f = row({ id: 6, name: '美味食品有限公司', address: '重庆市涪陵区江北街道二渡村一组' });
+  assert.equal(web.decideMatch(cand({ address: '涪陵区江北街道二渡村一组' }), { factories: [f] }).decision, 'same');
+});
+
 test('匹配：同名但两个不同的信用代码 → 是两个主体，按新工厂', () => {
   const other = '91330100716105852F';
   const f = row({ id: 3, name: '美味食品有限公司', province: '广东', credit_code: other });

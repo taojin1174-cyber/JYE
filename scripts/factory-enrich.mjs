@@ -103,16 +103,49 @@ async function aiExtract(text) {
 
 const FIELDS = ['city', 'address', 'credit_code', 'contact_name', 'contact_phone', 'products', 'certifications', 'capacity'];
 
+// 原页补不出来时，允许按企业名重新搜一次。Tavily 免费额度有限，给这一条通道单独设预算，
+// 不与采集器共用计数（采集器自己按 monthly_search_cap 记）。
+const TAVILY_KEY = process.env.TAVILY_API_KEY || '';
+let searchBudget = Number(process.env.ENRICH_SEARCH_BUDGET || 8);
+const SEARCH_EXCLUDE = ['tianyancha.com', 'qcc.com', 'qixin.com', 'aiqicha.baidu.com',
+  'gsxt.gov.cn', 'creditchina.gov.cn', 'zhihu.com', 'tieba.baidu.com'];
+
+/** 按企业名搜「联系电话 地址」，返回可能含企业信息的页面，最多 3 个。 */
+async function searchUrls(name, region) {
+  if (!TAVILY_KEY || searchBudget <= 0) return [];
+  searchBudget -= 1;
+  try {
+    const res = await fetch('https://api.tavily.com/search', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${TAVILY_KEY}` },
+      body: JSON.stringify({
+        query: `${name} ${region || ''} 联系电话 地址`.trim(),
+        search_depth: 'basic', max_results: 5, include_answer: false, exclude_domains: SEARCH_EXCLUDE,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const urls = (data.results || []).map((r) => r?.url).filter(Boolean);
+    // 只读前 3 个，优先企业官网：名录站、新闻稿往往本身就是空的
+    return urls.slice(0, 3);
+  } catch { return []; }
+}
+
 async function main() {
-  // 需要补的行：来源网址在、且关键字段有空。按「缺口多」优先，补一批就停。
-  const rows = await request('/rest/v1/factory_resources?select=*&source_url=neq.&order=last_checked_at.asc.nullsfirst&limit=200');
+  // 候选：来源网址在、且关键字段有空。先按「最久没查」取一批保证轮转不饿死，
+  // 再在批内按缺口多的优先 —— 缺电话又缺地址的排在只缺一项的前面。
+  const GAP_FIELDS = ['contact_phone', 'address', 'city', 'credit_code', 'products'];
+  const gapOf = (r) => GAP_FIELDS.filter((f) => !String(r[f] || '').trim()).length;
+  const rows = await request('/rest/v1/factory_resources?select=*&source_url=neq.&order=last_checked_at.asc.nullsfirst&limit=400');
   const targets = rows
-    .filter((r) => ['city', 'address', 'credit_code', 'products', 'certifications'].some((f) => !String(r[f] || '').trim()))
+    .filter((r) => gapOf(r) > 0)
+    .sort((a, b) => gapOf(b) - gapOf(a))
     .slice(0, LIMIT);
   log(`模型：${AI.label} · ${AI.model}${NETWORK && AI_KEY ? '' : '（未配置密钥或已关闭网络，只做本地回填）'}`);
-  log(`待补 ${targets.length} 家（候选池 ${rows.length} 家）`);
+  log(`待补 ${targets.length} 家（候选池 ${rows.length} 家）｜重新搜索预算 ${TAVILY_KEY ? searchBudget : 0} 次`);
 
-  let filled = 0, checked = 0;
+  let filled = 0, checked = 0, searched = 0;
   for (const row of targets) {
     const patch = {};
     // 1. 本地回填，零成本先做
@@ -141,17 +174,47 @@ async function main() {
           }
         }
       }
+      // 3. 原页仍缺电话或地址 → 按企业名重新搜一次，换个来源继续补
+      const missPhone = !String(row.contact_phone || patch.contact_phone || '').trim();
+      const missAddr = !String(row.address || patch.address || '').trim();
+      if ((missPhone || missAddr) && searchBudget > 0) {
+        const before = searchBudget;
+        for (const url of await searchUrls(row.name, row.province || row.city)) {
+          if (url === row.source_url) continue;
+          const text = await fetchText(url);
+          if (!text) continue;
+          const rec = buildFactoryRecord(await aiExtract(text), text, {
+            source_type: 'official_site', source_url: url, collected_at: today(),
+          });
+          if (rec) {
+            for (const f of FIELDS) {
+              const next = String(rec[f] || '').trim();
+              const cur = String(row[f] || patch[f] || '').trim();
+              if (next && !cur) patch[f] = next;
+            }
+          }
+          if (String(row.contact_phone || patch.contact_phone || '').trim()
+            && String(row.address || patch.address || '').trim()) break;
+        }
+        if (searchBudget < before) searched += 1;
+      }
+    }
+    // 新补进来的地址要能反推出省份/城市，否则库里还是「有地址没地区」
+    if (patch.address && (!row.province || !row.city)) {
+      const region = deriveRegion(patch.address);
+      if (!row.province && region.province && !patch.province) patch.province = region.province;
+      if (!row.city && region.city && !patch.city) patch.city = region.city;
     }
     patch.last_checked_at = today();
     await patchFactory(row.id, patch);
     for (const [f, v] of Object.entries(patch)) {
-      if (f === 'last_checked_at' || f === 'name_norm' || f === 'province') continue;
+      if (f === 'last_checked_at' || f === 'name_norm') continue;
       await logFill(row.id, f, '', v, row.source_url || '');
       filled += 1;
     }
     checked += 1;
   }
-  log(`完成：检查 ${checked} 家，补 ${filled} 个字段`);
+  log(`完成：检查 ${checked} 家，补 ${filled} 个字段，重新搜索 ${searched} 家`);
 }
 
 main().catch((error) => { console.error('补齐失败：', String(error?.message || error).slice(0, 300)); process.exit(1); });

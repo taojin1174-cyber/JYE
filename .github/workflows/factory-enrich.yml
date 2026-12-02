@@ -1,17 +1,22 @@
 name: factory-enrich
 
-# 工厂资料补齐（每周一次）
-# 时间：每周六 20:10 UTC = 周日 04:10（北京时间）。放在采集之后，先攒数据再补缺口。
+# 工厂资料补齐（每天一次）
+# 时间：每天 20:10 UTC = 次日 04:10（北京时间）。紧跟在 03:30 的采集之后：先攒数据，再把缺口补上。
 # 只补空字段，不覆盖人工内容；补的每一笔都写 collect_change_log，可回滚。
+# 每家先读原来源页；原页仍缺电话或地址时，按企业名重新搜一次换个来源（每轮预算 8 次搜索）。
+# 库变大后不必调大 limit：排序取「最久没查」的一批，天然轮转，一轮天数 = 库容量 / limit。
 
 on:
   workflow_dispatch:
     inputs:
       limit:
         description: 本次最多检查多少家
-        default: '15'
+        default: '40'
+      budget:
+        description: 本次允许多少次重新搜索
+        default: '8'
   schedule:
-    - cron: '10 20 * * 6'
+    - cron: '10 20 * * *'
 
 permissions:
   contents: read
@@ -43,5 +48,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ENRICH_PROVIDER: ${{ vars.AI_PROVIDER }}
-          ENRICH_LIMIT: ${{ inputs.limit || '15' }}
+          ENRICH_LIMIT: ${{ inputs.limit || '40' }}
+          ENRICH_SEARCH_BUDGET: ${{ inputs.budget || '8' }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
         run: node scripts/factory-enrich.mjs

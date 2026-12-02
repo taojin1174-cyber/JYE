@@ -146,6 +146,8 @@ const addressSimilar = (a, b) => {
 function regionRelation(a, b) {
   if (a.province && b.province && a.province !== b.province) return 'diff';
   if (a.city && b.city && a.city !== b.city) return 'diff';
+  // 城市相同即可确认同一地区，不必再要求省份齐全（很多源页只写“涪陵区”不写省份）
+  if (a.city && b.city && a.city === b.city) return 'same';
   if (!a.province || !b.province) return 'unknown';
   return 'same';
 }
@@ -180,8 +182,15 @@ export function decideMatch(cand, { exclusions = [], factories = [] }) {
     if (cand.credit_code && f.credit_code && f.credit_code !== cand.credit_code) continue; // 两个不同的法人主体
     const rel = regionRelation(cand, f);
     if (rel === 'diff') continue;                                                          // 同名不同地区：不合并
-    if (rel === 'unknown') { suspect ??= { factory_id: f.id, reason: 'name_same_region_unknown' }; continue; }
-    if (addressSimilar(cand.address, f.address)) return { decision: 'same', factory_id: f.id, reason: 'name_region_address' };
+    if (addressSimilar(cand.address, f.address)) return { decision: 'same', factory_id: f.id, reason: 'name_address' };
+    if (rel === 'unknown') {
+      // 地区不明，但存量缺的那部分正好由候选补上 → 判同一家，走「只补空字段」。
+      // 不这样处理就会一路卡在「疑似重复」，缺省份的老记录永远补不上（20261202 涪陵榨菜即此情形）。
+      const fillsRegion = (!f.province && cand.province) || (!f.city && cand.city);
+      if (fillsRegion) return { decision: 'same', factory_id: f.id, reason: 'name_fill_region' };
+      suspect ??= { factory_id: f.id, reason: 'name_same_region_unknown' };
+      continue;
+    }
     suspect ??= { factory_id: f.id, reason: 'name_same_address_differs' };
   }
   if (suspect) return { decision: 'suspected_duplicate', ...suspect };

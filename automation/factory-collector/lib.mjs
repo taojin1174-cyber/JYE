@@ -258,8 +258,14 @@ export function pickKeywords(cfg, cursor, n) {
   const C = cfg.categories, R = cfg.regions, T = cfg.search.templates;
   const N = C.length * R.length * T.length;
   if (!N || n <= 0) return { items: [], cursor: cursor || 0, total: N };
-  let stride = 7919;
-  while (gcd(stride, N) !== 1) stride += 2;
+  // 步长要让每一条依次换品类、换省份、换模板（各 +1），否则连续几次搜索会全落在同一品类：
+  // 原先固定 7919，组合总数涨到 7936 后 7919 逼近 N，取模后退化成「连续取」，一天搜的全是一个品类。
+  // 同时必须与 N 互质，才能保证一个周期内不重复。
+  let stride = (R.length * T.length + T.length + 1) % N;
+  if (stride <= 1 || gcd(stride, N) !== 1) {
+    stride = 3;
+    while (stride < N && gcd(stride, N) !== 1) stride += 2;
+  }
   const count = Math.min(n, N);
   const items = [];
   for (let i = 0; i < count; i++) {

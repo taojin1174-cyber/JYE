@@ -17,7 +17,11 @@ import { roleNames, permissionNames, defaultPermissions } from './permissions.js
 // 全站风格：默认（松绿行情）/ APPLE 风。只换外观，不动逻辑。
 import { readSkin, applySkin, skinLabel, skinTiles } from './skin.js';
 // 资源中心 · 工厂资源：字段与 factory_resources 表一致，这里只做展示派生。
-import { factoryStats, filterFactories, factoryMissing, factorySourceKind, provincesOf, lastCollectedAt, SOURCE_LABEL, FACTORY_FIELDS } from './factory-view.js';
+import {
+ factorySourceKind, lastCollectedAt, SOURCE_LABEL,
+ factoryCategory, factoryRating, factoryOem, factoryQuality, factoryRegion, factoryDetailFields,
+ filterResourceRows, resourceFacets, resourceStats, paginateRows, RESOURCE_PAGE_SIZE,
+} from './factory-view.js';
 
 // 首屏把已保存的风格落地（index.html 的内联脚本已先设过一次，这里补齐 meta 主题色与默认态）。
 applySkin(readSkin());
@@ -45,7 +49,7 @@ filtersOpen:false,
 // 历史查询条件常驻在卡片里；切页签、切栏目都不清掉，方便连续翻同一个关键词。
 improveTab:'open',improveQuery:{keyword:'',module:'',month:''},
 // 资源中心 · 工厂资源的筛选条件（只在本页有效，不进 URL，避免与行情筛选串味）。
-factoryQuery:'',factoryProvince:'',factoryIncomplete:false,factoryPage:1};
+rcQuery:'',rcCategory:'',rcProvince:'',rcCity:'',rcRating:'',rcOem:'',rcQuick:'',rcPage:1};
 let data={products:[],quotes:[],leads:[]};
 let busy=false;
 let sessionStore;
@@ -56,7 +60,7 @@ state.settingsView = 'sources';
 // 字段与 factory-collector/website/migration-001.sql 一列不差，这里只负责显示与筛选，
 // 不改任何字段含义，也不新增业务字段——以后整表导进另一个网站时不需要再做映射。
 // 数据由 GitHub Actions 每天 03:30（北京时间）采集、验签、入库；页面是只读的。
-const FACTORY_PAGE_SIZE = 20;
+const FACTORY_PAGE_SIZE = RESOURCE_PAGE_SIZE; // 与参考页一致：每页 24 家
 
 // 北京时间戳：资源中心只需要年月日时分，秒没有意义。
 function bjStamp(iso) {
@@ -67,50 +71,171 @@ function bjStamp(iso) {
  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 }
 
-function factoryRow(row) {
- const kind = factorySourceKind(row.source_url);
- const missing = factoryMissing(row);
- const link = /^https?:\/\//i.test(row.source_url || '')
-  ? `<a href="${esc(row.source_url)}" target="_blank" rel="noopener noreferrer nofollow" title="${esc(row.source_url)}">${esc(SOURCE_LABEL[kind])}</a>`
-  : `<span class="subtle">${esc(SOURCE_LABEL[kind])}</span>`;
- const verify = row.verify_status === 'verified'
-  ? '<span class="factory-badge ok">已核实</span>'
-  : '<span class="factory-badge todo">待核实</span>';
- return `<tr><td><div class="product-name">${esc(row.name || '未填名称')}</div><div class="product-spec">${row.credit_code ? esc(row.credit_code) : '未提供信用代码'}</div></td><td>${esc([row.province, row.city].filter(Boolean).join(' ') || '未填')}<div class="product-spec">${esc(String(row.address || '').slice(0, 28)) || '未填地址'}</div></td><td class="factory-products" title="${esc(row.products || '')}">${esc(row.products || '未填')}</td><td>${esc(row.contact_name || '—')}<div class="product-spec">${esc(row.contact_phone || '')}</div></td><td>${link}</td><td>${verify}${missing.length ? `<div class="factory-missing">缺 ${missing.map((f) => FACTORY_FIELDS.find(([k]) => k === f)?.[1] || f).join('、')}</div>` : ''}</td></tr>`;
+function rcOption(value, label, current) {
+ return `<option value="${esc(value)}"${String(current || '') === String(value) ? ' selected' : ''}>${esc(label)}</option>`;
 }
 
-// 结果区单独渲染：搜索时只换这一块，输入框不会失焦（整页 render 会把焦点丢掉）。
-function factoryResultsHtml() {
- const rows = filterFactories(data.factories || [], {
-  keyword: state.factoryQuery, province: state.factoryProvince, onlyIncomplete: state.factoryIncomplete,
- });
+function rcSelect(id, aria, emptyLabel, rows, current) {
+ return `<select id="${id}" data-rc-filter="${id.replace('resource-', '')}" aria-label="${esc(aria)}">${rcOption('', emptyLabel, current)}${rows.map((x) => rcOption(x.name || x.value, `${x.name || x.value}（${x.count}）`, current)).join('')}</select>`;
+}
+
+// 卡片：字段与参考页一一对应。表里没有的列（工厂编码、最新沟通）不编造，缺就按参考页的写法显示「待补充」。
+function resourceCard(row) {
+ const q = factoryQuality(row);
+ const rating = factoryRating(row);
+ const oem = factoryOem(row);
+ const id = esc(String(row.id ?? ''));
+ const oemTag = oem === 'yes' ? '<span class="oem-yes">明确可代工</span>'
+  : oem === 'no' ? '<span class="oem-no">暂不代工</span>' : '<span class="oem-pending">待确认</span>';
+ const region = factoryRegion(row);
+ return `<article class="resource-card" data-rc-detail="${id}">
+    <div class="resource-card-top"><div>
+      <button type="button" class="resource-card-name" data-rc-detail="${id}">${esc(row.name || '未填名称')}</button>
+      ${row.credit_code ? `<div class="resource-card-code">${esc(row.credit_code)}</div>` : ''}
+    </div><div class="resource-tags">${rating ? `<span class="rating-${rating}">${rating}级</span>` : ''}${oemTag}</div></div>
+    <div class="resource-product">${esc(row.products || '主营产品待补充')}</div>
+    <div class="resource-meta"><span>${esc(region || '地区待补充')} · ${esc(factoryCategory(row))}</span><span>${esc(row.contact_phone || '电话待补充')}</span></div>
+    <div class="resource-card-bottom"><span>${esc(row.contact_name || '联系人待补充')} · 完整度 ${q.score}%</span><button type="button" class="button secondary small" data-rc-edit="${id}">编辑</button></div>
+  </article>`;
+}
+
+function resourceListHtml() {
+ const rows = resourceRowsFiltered();
  if (!rows.length) {
-  return `<div class="factory-none">${(data.factories || []).length ? '没有符合条件的工厂，试试放宽搜索或取消「只看资料不全」。' : '还没有工厂数据：自动采集每天 03:30 运行，跑完第一批后这里就会出现记录。'}</div>`;
+  const needLogin = store.cloud && !store.role;
+  const empty = (data.factories || []).length
+   ? '没有找到匹配工厂<span>可调整关键词或筛选条件。</span>'
+   : needLogin
+    ? '登录后才能读取工厂资料<span>工厂库含联系电话与联系人，只对已登录账号开放；先登录，这里就会显示。</span>'
+    : '工厂资料库还没有内容<span>自动采集每天北京时间 03:30 运行，跑完第一批后这里就会出现记录。</span>';
+  return `<div class="resource-empty"><b>${empty.split('<span>')[0]}</b><span>${empty.split('<span>')[1] || ''}</span></div>`;
  }
- const pages = Math.max(1, Math.ceil(rows.length / FACTORY_PAGE_SIZE));
- const page = Math.min(Math.max(1, state.factoryPage), pages);
- const slice = rows.slice((page - 1) * FACTORY_PAGE_SIZE, page * FACTORY_PAGE_SIZE);
- return `<div class="table-wrap"><table class="factory-table"><thead><tr><th>工厂</th><th>地区</th><th>主营产品</th><th>联系人</th><th>来源</th><th>核实</th></tr></thead><tbody>${slice.map(factoryRow).join('')}</tbody></table></div><div class="pagination"><span>共 ${rows.length} 家${state.factoryIncomplete ? ' · 只看资料不全' : ''}</span><div><button class="btn small" data-factory-page="-1" ${page <= 1 ? 'disabled' : ''}>上一页</button><span>${page} / ${pages}</span><button class="btn small" data-factory-page="1" ${page >= pages ? 'disabled' : ''}>下一页</button></div></div>`;
+ return paginateRows(rows, state.rcPage).rows.map(resourceCard).join('');
+}
+
+function resourcePagerHtml() {
+ const rows = resourceRowsFiltered();
+ const { page, pageCount } = paginateRows(rows, state.rcPage);
+ if (pageCount <= 1) return '';
+ const from = Math.max(1, page - 2);
+ const to = Math.min(pageCount, page + 2);
+ let html = `<button ${page === 1 ? 'disabled' : ''} data-rc-page="${page - 1}">上一页</button>`;
+ for (let n = from; n <= to; n += 1) html += `<button class="${n === page ? 'active' : ''}" data-rc-page="${n}">${n}</button>`;
+ html += `<button ${page === pageCount ? 'disabled' : ''} data-rc-page="${page + 1}">下一页</button><span>第 ${page} / ${pageCount} 页</span>`;
+ return html;
+}
+
+// 筛选只在前端内存里做：工厂表远不到需要分页查询的量级，本地筛选点一下就有结果，不用等网络。
+function resourceRowsFiltered() {
+ return filterResourceRows(data.factories || [], {
+  keyword: state.rcQuery, category: state.rcCategory, province: state.rcProvince,
+  city: state.rcCity, rating: state.rcRating, oem: state.rcOem,
+ });
+}
+
+function resourceFilterNote() {
+ const labels = [];
+ if (state.rcQuery.trim()) labels.push(`关键词：“${state.rcQuery.trim()}”`);
+ if (state.rcCategory) labels.push(`品类：${state.rcCategory}`);
+ if (state.rcProvince) labels.push(`地区：${state.rcProvince}`);
+ if (state.rcCity) labels.push(`城市：${state.rcCity.split('|')[1] || state.rcCity}`);
+ if (state.rcRating) labels.push(`评级：${state.rcRating === 'unrated' ? '未评级' : `${state.rcRating}级`}`);
+ if (state.rcOem) labels.push(`代工：${{ yes: '明确可代工', pending: '待确认', no: '暂不代工' }[state.rcOem] || state.rcOem}`);
+ return labels.length ? `当前条件 · ${labels.join(' / ')}` : '';
+}
+
+function resourceStatsHtml(stat) {
+ const quick = (key, label, value, title) => `<div class="resource-stat-action${state.rcQuick === key ? ' active' : ''}" data-rc-quick="${key}" role="button" tabindex="0" title="${esc(title)}"><small>${label}</small><strong id="${key === 'all' ? 'resource-stat-total' : key === 'grade-a' ? 'resource-stat-grade-a' : 'resource-stat-oem'}">${value}</strong></div>`;
+ return `<div class="resource-stats">${quick('all', '工厂资料', stat.total, '查看全部工厂')}${quick('grade-a', 'A 级工厂', stat.gradeA, '筛选 A 级工厂')}${quick('oem-yes', '明确可代工', stat.oem, '筛选明确可代工工厂')}<div><small>当前结果</small><strong id="resource-stat-results">${stat.matching}</strong></div></div>`;
 }
 
 function resources() {
  if (data.factoryError) {
-  return `<section class="panel resource-panel" data-resource-root><div class="panel-head"><h2>资源中心</h2><span class="minor">工厂资源</span></div><div class="resource-empty"><p class="resource-empty-title">工厂资源库还没建好</p><p class="subtle">页面已经接上，但数据库里还没有 <code>factory_resources</code> 表。执行一次 <code>supabase/migrations/20261202_factory_resources.sql</code>，这里就会开始显示数据；在那之前只显示这段提示，不影响行情、数据中心与系统设置。</p><p class="subtle resource-empty-note">数据库返回：${esc(String(data.factoryError).slice(0, 140))}</p></div></section>`;
+  return `<section class="resource-center" data-resource-root><div class="resource-empty"><b>工厂资源库还没建好</b><span>数据库里还没有 <code>factory_resources</code> 表。执行一次 <code>supabase/migrations/20261202_factory_resources.sql</code>，这里就会开始显示数据；在那之前不影响行情、数据中心与系统设置。</span><span>数据库返回：${esc(String(data.factoryError).slice(0, 140))}</span></div></section>`;
  }
  const rows = data.factories || [];
- const stat = factoryStats(rows);
- const last = lastCollectedAt({ batches: data.batches || [], factories: rows });
- const provinces = provincesOf(rows).map((x) => x.name);
- const cards = [['工厂总数', stat.total, '家'], ['待核实', stat.unverified, '家'], ['资料不全', stat.incomplete, '家'], ['覆盖省份', stat.provinces, '个']]
-  .map(([label, value, unit]) => `<div class="factory-stat"><span>${label}</span><strong>${value}<small>${unit}</small></strong></div>`).join('');
- const tools = `<div class="factory-tools"><label class="search">${icon('search',15)}<input type="search" id="factory-search" value="${esc(state.factoryQuery)}" placeholder="搜工厂名、产品、地区、联系人" aria-label="搜索工厂"></label><select data-factory="province" aria-label="按省份筛选">${options(provinces, state.factoryProvince, '全部省份')}</select><label class="factory-check"><input type="checkbox" data-factory="incomplete" ${state.factoryIncomplete ? 'checked' : ''}> 只看资料不全</label><span class="subtle factory-hint">资料来自公开网页，标注「待核实」的请以来源原文与 SC 证号为准</span></div>`;
- return `<section class="panel resource-panel" data-resource-root><div class="panel-head"><h2>资源中心</h2><span class="minor">工厂资源 · 每日 03:30 自动采集</span><div class="heading-actions"><button class="btn small" data-factory-reload>${icon('refresh',13)}刷新</button></div></div><div class="settings-body"><div class="factory-stats">${cards}</div><p class="subtle factory-note">${last ? `最近一次采集：${bjStamp(last)}（北京时间）` : '还没有采集记录'} · 自动采集每天北京时间 03:30 运行；「待核实」表示来自公开网页、尚未人工核对。</p>${tools}<div data-factory-results>${factoryResultsHtml()}</div></div></section>`;
+ const facets = resourceFacets(rows);
+ const filtered = resourceRowsFiltered();
+ return `<section class="resource-center" data-resource-root>
+  <header class="resource-actions">
+    <h1><span class="center-brand-title"><img src="./favicon.svg" alt="" width="36" height="36"><span>资源中心</span></span></h1>
+    <div class="resource-toolbar" role="group" aria-label="资源中心操作">
+      <button type="button" class="button primary" data-rc-action="new">手动录入</button>
+      <button type="button" class="button" data-rc-action="import">导入 Excel</button>
+      <button type="button" class="button" data-rc-action="dedupe">去重整理</button>
+      <button type="button" class="button" data-rc-action="export">导出筛选结果</button>
+      <button type="button" class="button" data-rc-action="template">下载导入模板</button>
+    </div>
+  </header>
+  <div class="card resource-filter-panel">
+    <div class="resource-search-bar">
+      <div class="resource-search-box"><span>⌕</span><input id="resource-search" aria-label="搜索产品、工艺或工厂名称" type="search" placeholder="搜索产品、工艺或工厂名称" value="${esc(state.rcQuery)}"></div>
+      ${rcSelect('resource-category', '标准大类', '全部标准大类', facets.categories, state.rcCategory)}
+      ${rcSelect('resource-province', '地区或省份', '全部地区 / 省份', facets.provinces, state.rcProvince)}
+      ${rcSelect('resource-city', '城市', '全部城市', facets.cities.filter((x) => !state.rcProvince || x.value.startsWith(`${state.rcProvince}|`)), state.rcCity)}
+      ${rcSelect('resource-rating', '评级', '全部评级', [{ name: 'A', count: '' }, { name: 'B', count: '' }, { name: 'C', count: '' }, { name: 'unrated', count: '' }].map((x) => ({ name: x.name, value: x.name, count: '' })), state.rcRating)}
+      ${rcSelect('resource-oem', '代工状态', '全部代工状态', [{ name: 'yes', value: 'yes' }, { name: 'pending', value: 'pending' }, { name: 'no', value: 'no' }], state.rcOem)}
+      <button class="work-filter-reset" data-rc-action="reset">重置</button>
+    </div>
+    <div class="resource-result-note" id="resource-result-note" role="status">${esc(resourceFilterNote())}</div>
+  </div>
+  ${resourceStatsHtml(resourceStats(rows, filtered.length))}
+  <div class="card resource-workspace">
+    <div class="resource-list" id="resource-list">${resourceListHtml()}</div>
+    <div class="resource-pager" id="resource-pager">${resourcePagerHtml()}</div>
+  </div>
+</section>`;
 }
 
-// 只重绘结果区：搜索框在结果区外，重绘整页会让正在输入的内容丢焦点。
+// 只重绘结果区：搜索框在结果区外，整页 render 会让正在输入的内容丢焦点。
 function refreshFactoryResults() {
- const box = document.querySelector('[data-factory-results]');
- if (box) box.innerHTML = factoryResultsHtml();
+ const rows = resourceRowsFiltered();
+ const list = document.querySelector('#resource-list');
+ if (list) list.innerHTML = resourceListHtml();
+ const pager = document.querySelector('#resource-pager');
+ if (pager) pager.innerHTML = resourcePagerHtml();
+ const results = document.querySelector('#resource-stat-results');
+ if (results) results.textContent = String(rows.length);
+ const note = document.querySelector('#resource-result-note');
+ if (note) note.textContent = resourceFilterNote();
+ document.querySelectorAll('.resource-stat-action').forEach((el) => el.classList.toggle('active', el.dataset.rcQuick === state.rcQuick));
+}
+
+// 详情弹窗：结构与参考页一致，字段由 factory-view 统一给出（空值不渲染空行）。
+function resourceDetailDialog(row) {
+ const fields = factoryDetailFields(row);
+ const host = document.querySelector('.resource-center');
+ if (!host || !row) return;
+ document.querySelector('#resource-detail-modal')?.remove();
+ const source = row.source_sheet || SOURCE_LABEL[factorySourceKind(row.source_url)] || '自动采集';
+ host.insertAdjacentHTML('beforeend', `<div class="modal-overlay show" id="resource-detail-modal"><div class="modal resource-detail-modal">
+   <div class="modal-title"><span>🏭 ${esc(row.name || '未填名称')}</span><span class="modal-close" data-rc-close="detail">✕</span></div>
+   <div class="resource-detail-sub">${esc(row.credit_code || '未设工厂编码')} · 来源：${esc(source)}</div>
+   <div class="resource-detail-grid">${fields.map(([label, value]) => `<div><small>${esc(label)}</small><p>${esc(value)}</p></div>`).join('')}</div>
+   <div class="modal-footer"><button class="btn" data-rc-close="detail">关闭</button></div>
+ </div></div>`);
+}
+// 导出与模板都走本地 CSV（Excel 可直接打开）：静态站没有服务端，不为了一个导出加接口。
+function exportResourceCsv() {
+ const rows = resourceRowsFiltered();
+ if (!rows.length) { toast('当前筛选没有可导出的工厂'); return; }
+ const header = ['工厂名称', '省份/地区', '城市', '工厂地址', '信用代码', '联系人', '联系电话', '主营产品', '标准大类', '体系认证', '生产许可证', '月/年产能', '工厂规模', '厂房面积', '人员数量', 'MOQ', '交货周期', '报价区间', '代工状态', '评级', '资料完整度', '来源', '来源链接', '采集时间'];
+ const lines = rows.map((r) => {
+  const q = factoryQuality(r);
+  return [r.name, r.province, r.city, r.address, r.credit_code, r.contact_name, r.contact_phone, r.products,
+   factoryCategory(r), r.certifications, r.license, r.capacity, r.scale, r.area, r.personnel, r.moq,
+   r.lead_time, r.price_range, { yes: '明确可代工', no: '暂不代工', pending: '待确认' }[factoryOem(r)],
+   factoryRating(r) || '未评级', `${q.score}%`, r.source_sheet, r.source_url, r.collected_at];
+ });
+ download(`\uFEFF${[header, ...lines].map((r) => r.map(csvCell).join(',')).join('\r\n')}`, `工厂资源库-${dayString()}.csv`);
+ toast(`已导出 ${rows.length} 家工厂`);
+}
+
+function downloadResourceTemplate() {
+ const header = ['工厂编码', '工厂名称', '省份/地区', '城市', '详细地址', '产品大类', '主营产品', '对接人姓名', '对接人电话', '代工状态', '体系认证', '生产许可证', '月/年产能', '最小起订量(MOQ)', '常规交货周期', '报价区间', '最新沟通情况', '备注'];
+ const sample = ['', '示例：某某食品有限公司', '广东', '佛山', '南海区某某路 1 号', '腌腊肉制品', '腊肠、腊肉', '张经理', '13800000000', '可代工 / OEM', 'HACCP', 'SC10444060500001', '年产 5000 吨', '500 kg', '15 天', '待询价', '', ''];
+ download(`\uFEFF${[header, sample].map((r) => r.map(csvCell).join(',')).join('\r\n')}`, '工厂资料导入模板.csv');
+ toast('模板已下载，可用 Excel 打开填写');
 }
 
 function readRoute() {
@@ -969,14 +1094,26 @@ document.addEventListener('click',event=>{
  // 改进建议面板打开时，点页面空白处收起；点在面板或悬浮球内部不处理。
  const notePanel=document.querySelector('[data-note-panel]');
  if(notePanel&&!notePanel.hidden&&!event.target.closest?.('[data-note-root]'))toggleNotePanel(false);
- const el=event.target.closest('button,a'); if(!el)return;
+ let el=event.target.closest('button,a');
+ // 统计卡是 div、卡片是 article（参考页整块可点），不在 button/a 里，单独兜一层。
+ if(!el){el=event.target.closest?.('[data-rc-quick]')||event.target.closest?.('[data-rc-detail]');if(!el)return;}
  // 「肉价通」与「行情总览」都回到首页默认视图：清掉当前品类 / 规格 / 筛选项。
  // 注意用 !== undefined 判断：空属性值取出来是空串，用真值判断会漏掉。
  if(el.dataset.home !== undefined) {event.preventDefault();goHome();return;}
  // 风格调改：点哪个就全站切哪个，选择只记在本机；重绘一次让卡片的选中态跟上。
  if(el.dataset.skinChoice) {const next=applySkin(el.dataset.skinChoice);render();toast(`已切换到「${skinLabel(next)}」`);return;}
- if(el.dataset.factoryPage){state.factoryPage=Math.max(1,state.factoryPage+Number(el.dataset.factoryPage));refreshFactoryResults();return;}
- if(el.dataset.factoryReload!==undefined){execute(async()=>{data=await store.reload();render();toast('已刷新工厂资源');},el);return;}
+ if(el.dataset.rcPage){state.rcPage=Math.max(1,Number(el.dataset.rcPage)||1);refreshFactoryResults();return;}
+ if(el.dataset.rcQuick){const q=el.dataset.rcQuick;state.rcQuick=q;state.rcPage=1;
+  state.rcRating=q==='grade-a'?'A':'';state.rcOem=q==='oem-yes'?'yes':'';
+  render();return;}
+ if(el.dataset.rcDetail){const row=(data.factories||[]).find(r=>String(r.id)===String(el.dataset.rcDetail));if(row)resourceDetailDialog(row);return;}
+ if(el.dataset.rcClose){document.querySelector('#resource-detail-modal')?.remove();return;}
+ if(el.dataset.rcEdit){toast('本站只读：编辑请在「美而美研发平台」的资源中心操作');return;}
+ if(el.dataset.rcAction){const act=el.dataset.rcAction;
+  if(act==='export'){exportResourceCsv();return;}
+  if(act==='template'){downloadResourceTemplate();return;}
+  if(act==='reset'){Object.assign(state,{rcQuery:'',rcCategory:'',rcProvince:'',rcCity:'',rcRating:'',rcOem:'',rcQuick:'',rcPage:1});render();return;}
+  toast('本站只读：录入、导入与去重请在「美而美研发平台」的资源中心操作');return;}
  if(el.dataset.page) {if(el.dataset.page==='overview'){goHome();return;}location.hash=el.dataset.page;return;}
  if(el.dataset.settingsView) {state.pageNumber=1;location.hash=`settings/${el.dataset.settingsView}`;return;}
  if(el.dataset.category!==undefined){changeValue({category:el.dataset.category,product:''});return;}
@@ -1143,11 +1280,16 @@ document.addEventListener('change',event=>{
   });
   event.target.value='';return;
  }
- const factoryField=event.target.dataset.factory;
- if(factoryField){
-  if(factoryField==='incomplete')state.factoryIncomplete=event.target.checked;
-  else state.factoryProvince=event.target.value;
-  state.factoryPage=1;refreshFactoryResults();return;
+ const rcField=event.target.dataset.rcFilter;
+ if(rcField){
+  const value=event.target.value;
+  state.rcPage=1;state.rcQuick='';
+  if(rcField==='category')state.rcCategory=value;
+  else if(rcField==='province'){state.rcProvince=value;state.rcCity='';render();return;}
+  else if(rcField==='city')state.rcCity=value;
+  else if(rcField==='rating')state.rcRating=value;
+  else if(rcField==='oem')state.rcOem=value;
+  refreshFactoryResults();return;
  }
  const filter=event.target.dataset.filter;
  if(filter==='leadCategory'){state.leadKind='';state.page='settings';state.settingsView='sources';location.hash='settings';}
@@ -1172,14 +1314,10 @@ function applyImproveQuery(event){
 document.addEventListener('input',event=>{
  if(applyImproveQuery(event))return;
  // 工厂搜索：防抖 250ms、只换结果区，并保持光标位置，连续打字不会被打断。
- if(event.target.id==='factory-search'){
+ if(event.target.id==='resource-search'){
   const value=event.target.value;
   clearTimeout(factorySearchTimer);
-  factorySearchTimer=setTimeout(()=>{
-   state.factoryQuery=value;state.factoryPage=1;refreshFactoryResults();
-   const input=document.querySelector('#factory-search');
-   if(input&&document.activeElement!==input){input.focus();input.setSelectionRange(value.length,value.length);}
-  },250);
+  factorySearchTimer=setTimeout(()=>{state.rcQuery=value;state.rcPage=1;state.rcQuick='';refreshFactoryResults();},220);
   return;
  }
  if(event.target.id==='search'){const value=event.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{state.search=value;state.pageNumber=1;render();const input=document.querySelector('#search');input.focus();input.setSelectionRange(value.length,value.length);},250);}

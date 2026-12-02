@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   factoryMissing, isFactoryComplete, factorySourceKind, factoryStats,
   filterFactories, provincesOf, lastCollectedAt, SOURCE_LABEL,
+  factoryRating, factoryCategory, factoryOem, factoryQuality, filterResourceRows,
+  resourceFacets, resourceStats, paginateRows, factoryDetailFields,
 } from '../src/factory-view.js';
 
 const rows = [
@@ -51,4 +53,92 @@ test('省份按出现次数降序，最近采集时间取最大值', () => {
   assert.equal(p[0].n, 2);
   assert.equal(lastCollectedAt({ factories: rows }), '2026-12-02T01:00:00.000Z');
   assert.equal(lastCollectedAt({ factories: [] }), '');
+});
+
+// ---------- 资源中心（与美而美研发平台同版式）的派生口径 ----------
+
+const rcRows = [
+  { id: 1, name: '广东甲食品', province: '广东', city: '佛山', products: '腊肠、腊肉', certifications: 'BRC、HACCP', contact_phone: '13800000001', contact_name: '张经理', oem_status: 'yes' },
+  { id: 2, name: '山东乙食品', province: '山东', city: '潍坊', products: '速冻调理肉串', certifications: 'HACCP', oem_status: 'pending' },
+  { id: 3, name: '河南丙食品', province: '河南', city: '', products: '包子、馒头', certifications: '', oem_status: 'no' },
+  { id: 4, name: '广东丁食品', province: '广东', city: '广州', products: '豆腐、豆干', certifications: 'ISO22000', oem_status: 'yes' },
+];
+
+test('评级按认证推导：A=国际认证，B=HACCP/ISO22000，C=其它，无认证不评级', () => {
+  assert.equal(factoryRating({ certifications: 'BRC、HACCP' }), 'A');
+  assert.equal(factoryRating({ certifications: 'FSSC22000' }), 'A');
+  assert.equal(factoryRating({ certifications: 'HACCP' }), 'B');
+  assert.equal(factoryRating({ certifications: 'ISO22000' }), 'B');
+  assert.equal(factoryRating({ certifications: 'SC' }), 'C');
+  assert.equal(factoryRating({ certifications: '' }), '');
+});
+
+test('标准大类：腊肠归腊味，不能被更宽的肉制品抢走', () => {
+  assert.equal(factoryCategory({ products: '腊肠、腊肉' }), '腊味');
+  assert.equal(factoryCategory({ products: '香肠' }), '腊味');
+  assert.equal(factoryCategory({ products: '速冻调理肉串' }), '调理肉制品');
+  assert.equal(factoryCategory({ products: '包子、馒头' }), '面点');
+  assert.equal(factoryCategory({ products: '豆腐、豆干' }), '豆制品');
+  assert.equal(factoryCategory({ products: '食用油' }), '食用油脂');
+  assert.equal(factoryCategory({ products: '不明产品' }), '未分类');
+});
+
+test('代工状态只认 yes/no，未知一律待确认', () => {
+  assert.equal(factoryOem({ oem_status: 'yes' }), 'yes');
+  assert.equal(factoryOem({ oem_status: 'no' }), 'no');
+  assert.equal(factoryOem({ oem_status: 'pending' }), 'pending');
+  assert.equal(factoryOem({}), 'pending');
+});
+
+test('完整度按原始字段计算，派生项不计入', () => {
+  const full = { province: 'x', address: 'x', contact_name: 'x', contact_phone: 'x', products: 'x', license: 'x', certifications: 'x', capacity: 'x', scale: 'x', area: 'x', personnel: 'x', moq: 'x', lead_time: 'x', price_range: 'x', communication: 'x', notes: 'x' };
+  assert.equal(factoryQuality(full).score, 100);
+  assert.equal(factoryQuality({}).score, 0);
+  const q = factoryQuality({ province: '广东', products: '腊肠' });
+  assert.ok(q.score > 0 && q.score < 100);
+  assert.ok(q.missing.includes('工厂地址'));
+});
+
+test('资源中心筛选：关键词/品类/省份/城市/评级/代工可叠加', () => {
+  assert.equal(filterResourceRows(rcRows, { keyword: '腊肠' }).length, 1);
+  assert.equal(filterResourceRows(rcRows, { province: '广东' }).length, 2);
+  assert.equal(filterResourceRows(rcRows, { city: '广东|广州' }).length, 1);
+  assert.equal(filterResourceRows(rcRows, { category: '面点' }).length, 1);
+  assert.equal(filterResourceRows(rcRows, { rating: 'A' }).length, 1);
+  assert.equal(filterResourceRows(rcRows, { rating: 'unrated' }).length, 1);
+  assert.equal(filterResourceRows(rcRows, { oem: 'yes' }).length, 2);
+  assert.equal(filterResourceRows(rcRows, { province: '广东', oem: 'yes' }).length, 2);
+  assert.equal(filterResourceRows(rcRows, { province: '山东', oem: 'yes' }).length, 0);
+});
+
+test('分面统计给出候选值与条数，常用项在前', () => {
+  const f = resourceFacets(rcRows);
+  assert.equal(f.provinces[0].name, '广东');
+  assert.equal(f.provinces[0].count, 2);
+  assert.equal(f.cities.length, 3);
+  assert.ok(f.categories.some((x) => x.name === '腊味'));
+});
+
+test('分页每页 24 条，页码越界自动收回', () => {
+  const many = Array.from({ length: 50 }, (_, i) => ({ id: i + 1 }));
+  const p1 = paginateRows(many, 1);
+  assert.equal(p1.rows.length, 24);
+  assert.equal(p1.pageCount, 3);
+  assert.equal(paginateRows(many, 99).page, 3);
+  assert.equal(paginateRows(many, 0).page, 1);
+});
+
+test('统计四格：总数、A级、可代工、当前结果', () => {
+  const s = resourceStats(rcRows, 2);
+  assert.equal(s.total, 4);
+  assert.equal(s.gradeA, 1);
+  assert.equal(s.oem, 2);
+  assert.equal(s.matching, 2);
+});
+
+test('详情字段按参考页顺序，空值不渲染', () => {
+  const fields = factoryDetailFields({ province: '广东', products: '腊肠', certifications: 'BRC' });
+  const labels = fields.map(([k]) => k);
+  assert.deepEqual(labels.slice(0, 5), ['地区 / 省份', '系统评级', '资料完整度', '待补充项目', '标准大类']);
+  assert.ok(!labels.includes('工厂地址'), '空字段不应出现在详情里');
 });

@@ -1111,11 +1111,18 @@ test('1202-01 顶栏在行情总览右侧有资源中心，页面为空态骨架
 
   const page = stubDom('#resources');
   await import('../src/app.js?route=1202-01-resources-page');
-  assert.match(page.innerHTML, /<h2>资源中心<\/h2>/);
+  // 2026-12-02 晚：版式改为与美而美研发平台资源中心一致（卡片网格 + 六项筛选 + 四格统计）。
+  assert.match(page.innerHTML, /class="resource-center"/);
+  assert.match(page.innerHTML, /<span>资源中心<\/span>/);
   // 2026-12-02：资源中心接上工厂资源库，空库时给采集说明，不放假条目。
-  assert.match(page.innerHTML, /工厂资源/);
-  assert.match(page.innerHTML, /data-factory-results/, '结果区要独立，搜索时不重绘整页');
-  assert.match(page.innerHTML, /还没有工厂数据/);
+  assert.match(page.innerHTML, /工厂资料库还没有内容/);
+  assert.match(page.innerHTML, /id="resource-list"/, '结果区要独立，搜索时不重绘整页');
+  assert.match(page.innerHTML, /id="resource-search"/, '搜索框与参考页同位置');
+  assert.match(page.innerHTML, /class="resource-stats"/, '四格统计：工厂资料 / A级 / 可代工 / 当前结果');
+  assert.match(page.innerHTML, /data-rc-filter="category"/, '标准大类筛选');
+  assert.match(page.innerHTML, /data-rc-filter="province"/, '省份筛选');
+  assert.match(page.innerHTML, /data-rc-filter="rating"/, '评级筛选');
+  assert.match(page.innerHTML, /data-rc-action="export"/, '导出筛选结果');
   assert.match(page.innerHTML, /03:30/, '把自动采集时间写在页面上');
   assert.doesNotMatch(page.innerHTML, /toggle-filters/, '资源中心页不该带总览的筛选区');
 });

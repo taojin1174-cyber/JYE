@@ -79,7 +79,7 @@ function rcOption(value, label, current) {
 function rcSelect(id, aria, emptyLabel, rows, current, extra = '') {
  const options = rows.map((x) => {
   const value = String(x.value ?? x.name ?? '');
-  const label = x.label ?? (x.count === undefined || x.count === '' ? String(x.name ?? '') : `${x.name}（${x.count}）`);
+  const label = x.label ?? (Number(x.count) > 0 ? `${x.name}（${x.count}）` : String(x.name ?? ''));
   return rcOption(value, label, current);
  }).join('');
  return `<select id="${id}" data-rc-filter="${id.replace('resource-', '')}" aria-label="${esc(aria)}"${extra}>${rcOption('', emptyLabel, current)}${options}</select>`;

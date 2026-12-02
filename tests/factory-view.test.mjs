@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   factoryMissing, isFactoryComplete, factorySourceKind, factoryStats,
   filterFactories, provincesOf, lastCollectedAt, SOURCE_LABEL,
-  factoryRating, factoryCategory, factoryOem, factoryQuality, filterResourceRows,
+  factoryRating, factoryCategory, factoryOem, factoryQuality, filterResourceRows, FACTORY_CATEGORIES,
   resourceFacets, resourceStats, paginateRows, factoryDetailFields,
 } from '../src/factory-view.js';
 
@@ -73,14 +73,29 @@ test('评级按认证推导：A=国际认证，B=HACCP/ISO22000，C=其它，无
   assert.equal(factoryRating({ certifications: '' }), '');
 });
 
-test('标准大类：腊肠归腊味，不能被更宽的肉制品抢走', () => {
+test('标准大类：只归到参考页那 14 类，腊肠不能被更宽的肉制品抢走', () => {
   assert.equal(factoryCategory({ products: '腊肠、腊肉' }), '腊味');
   assert.equal(factoryCategory({ products: '香肠' }), '腊味');
+  assert.equal(factoryCategory({ products: '火腿肠' }), '肉制品');
+  assert.equal(factoryCategory({ products: '速冻水饺' }), '饺子');
+  assert.equal(factoryCategory({ products: '包子、馒头' }), '包点');
+  assert.equal(factoryCategory({ products: '挂面、米粉' }), '面点');
   assert.equal(factoryCategory({ products: '速冻调理肉串' }), '调理肉制品');
-  assert.equal(factoryCategory({ products: '包子、馒头' }), '面点');
   assert.equal(factoryCategory({ products: '豆腐、豆干' }), '豆制品');
-  assert.equal(factoryCategory({ products: '食用油' }), '食用油脂');
-  assert.equal(factoryCategory({ products: '不明产品' }), '未分类');
+  assert.equal(factoryCategory({ products: '鱼丸、虾滑' }), '水产制品');
+  assert.equal(factoryCategory({ products: '毛肚、黄喉' }), '火锅食材');
+  assert.equal(factoryCategory({ products: '咸鸭蛋' }), '蛋制品');
+  assert.equal(factoryCategory({ products: '蛋糕、面包' }), '烘焙糕点');
+  assert.equal(factoryCategory({ products: '酱油、豆瓣酱' }), '调味品');
+  // 分不到 14 类里任何一类的，一律进「其他」，不再出现「未分类」「食用油脂」这类参考页没有的名字。
+  assert.equal(factoryCategory({ products: '食用油' }), '其他');
+  assert.equal(factoryCategory({ products: '不明产品' }), '其他');
+  assert.deepEqual(
+    [...new Set(['陈皮普洱', '食用油', '不明产品'].map((p) => factoryCategory({ products: p })))],
+    ['其他'],
+  );
+  // 下拉 14 项一个不多一个不少，顺序与参考页一致。
+  assert.deepEqual(FACTORY_CATEGORIES, ['腊味', '饺子', '包点', '面点', '调理肉制品', '肉制品', '豆制品', '预制菜', '水产制品', '蛋制品', '烘焙糕点', '火锅食材', '调味品', '其他']);
 });
 
 test('代工状态只认 yes/no，未知一律待确认', () => {
@@ -103,7 +118,8 @@ test('资源中心筛选：关键词/品类/省份/城市/评级/代工可叠加
   assert.equal(filterResourceRows(rcRows, { keyword: '腊肠' }).length, 1);
   assert.equal(filterResourceRows(rcRows, { province: '广东' }).length, 2);
   assert.equal(filterResourceRows(rcRows, { city: '广东|广州' }).length, 1);
-  assert.equal(filterResourceRows(rcRows, { category: '面点' }).length, 1);
+  assert.equal(filterResourceRows(rcRows, { category: '包点' }).length, 1);
+  assert.equal(filterResourceRows(rcRows, { category: '腊味' }).length, 1);
   assert.equal(filterResourceRows(rcRows, { rating: 'A' }).length, 1);
   assert.equal(filterResourceRows(rcRows, { rating: 'unrated' }).length, 1);
   assert.equal(filterResourceRows(rcRows, { oem: 'yes' }).length, 2);
@@ -116,7 +132,12 @@ test('分面统计给出候选值与条数，常用项在前', () => {
   assert.equal(f.provinces[0].name, '广东');
   assert.equal(f.provinces[0].count, 2);
   assert.equal(f.cities.length, 3);
-  assert.ok(f.categories.some((x) => x.name === '腊味'));
+  // 14 类全部列出、顺序固定；没有数据的类是 0 条，不从下拉里消失。
+  assert.equal(f.categories.length, 14);
+  assert.equal(f.categories[0].name, '腊味');
+  assert.equal(f.categories[0].count, 1);
+  assert.equal(f.categories.find((x) => x.name === '肉制品').count, 0);
+  assert.equal(f.categories[13].name, '其他');
 });
 
 test('分页每页 24 条，页码越界自动收回', () => {

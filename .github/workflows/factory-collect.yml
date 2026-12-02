@@ -12,8 +12,8 @@ on:
   workflow_dispatch:
     inputs:
       searches:
-        description: 本次搜索次数上限（试运行 10，稳定后 20）
-        default: '12'
+        description: 本次搜索次数上限（每次约 10 条结果，20 次 ≈ 200 个候选页）
+        default: '20'
   schedule:
     - cron: '30 19 * * *'
 

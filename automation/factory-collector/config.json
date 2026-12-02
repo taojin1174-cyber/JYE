@@ -104,7 +104,9 @@
     "供应链",
     "商贸",
     "贸易",
-    "销售有限"
+    "销售有限",
+    "信息科技",
+    "网络科技"
   ],
   "priority_domains": [],
   "directory_domains": [
@@ -139,10 +141,10 @@
     "tieba.baidu.com"
   ],
   "limits": {
-    "max_searches_per_run": 16,
-    "monthly_search_cap": 600,
-    "max_pages_per_run": 56,
-    "max_ai_calls_per_run": 56,
+    "max_searches_per_run": 20,
+    "monthly_search_cap": 700,
+    "max_pages_per_run": 70,
+    "max_ai_calls_per_run": 70,
     "max_cost_usd_per_run": null,
     "extra_pages_per_site": 2,
     "max_text_chars": 9000,

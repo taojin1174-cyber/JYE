@@ -61,7 +61,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: factory-official-${{ github.run_id }}
-          path: .factory-inbox/batches
+          # ingest 会把处理过的批次挪到 processed/，只传 batches 会永远"没找到文件"
+          path: |
+            .factory-inbox/batches
+            .factory-inbox/processed
           retention-days: 7
           if-no-files-found: ignore
           include-hidden-files: true

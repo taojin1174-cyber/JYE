@@ -332,6 +332,9 @@ export async function run({ sources, env = process.env, inboxDir = '.factory-inb
   if (stats.warnings.length) log(`提示 ${stats.warnings.length} 条：${stats.warnings.slice(0, 3).join('；')}`);
   const dropText = Object.entries(stats.dropped).map(([k, v]) => `${k} ${v}`).join('｜');
   if (dropText) log(`丢弃明细：${dropText}`);
+  if (stats.errors.length) {
+    log(`错误 ${stats.errors.length} 条：${stats.errors.slice(0, 6).map((e) => `${e.stage}=${e.message}`).join('；')}`);
+  }
 
   // 分片写批次：每批 ≤200，单独签名
   const createdAt = now.toISOString();

@@ -1,0 +1,37 @@
+name: factory-official-probe
+
+# 一次性/临时诊断：从 GitHub Actions（境外）探测各省市场监管局站点能否访问。
+# 只在需要挑数据源时手动跑，不参与定时任务，不写库、不读密钥。
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+
+      - name: Probe provincial sites
+        run: node automation/factory-collector/official/probe.mjs
+
+      - name: Keep result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: probe-result-${{ github.run_id }}
+          path: probe-result.json
+          retention-days: 7
+          if-no-files-found: ignore

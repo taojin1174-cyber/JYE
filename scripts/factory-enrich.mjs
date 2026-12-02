@@ -11,10 +11,13 @@
 import {
   buildFactoryRecord, deriveRegion, normalizeName, stripHtml, validateCreditCode,
 } from '../automation/factory-collector/lib.mjs';
+import { callAI, resolveProvider } from '../automation/factory-collector/ai-client.mjs';
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
+// 与采集器共用同一套模型通道：默认 Gemini 免费层（$0），可用 ENRICH_PROVIDER 切 groq / anthropic。
+const AI = resolveProvider({ provider: process.env.ENRICH_PROVIDER || 'gemini', model: process.env.ENRICH_MODEL || '' });
+const AI_KEY = process.env[AI.keyEnv] || '';
 const LIMIT = Number(process.env.ENRICH_LIMIT || 12);
 const NETWORK = process.env.ENRICH_NETWORK !== '0';
 
@@ -82,19 +85,14 @@ async function fetchText(url) {
 }
 
 async function aiExtract(text) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({
-      model: process.env.ENRICH_MODEL || 'claude-haiku-5-5', max_tokens: 700,
-      system: '你是信息提取器。只从 <page_text> 内逐字摘取，只输出 JSON。找不到的字段输出空字符串，禁止推测。',
-      messages: [{ role: 'user', content: `<page_text>\n${text.replaceAll('</page_text>', '')}\n</page_text>` }],
-    }),
-    signal: AbortSignal.timeout(60000),
+  const out = await callAI({
+    cfg: { provider: AI.name, model: AI.model, max_tokens: 700 },
+    env: process.env,
+    system: '你是信息提取器。只从 <page_text> 内逐字摘取，只输出 JSON。找不到的字段输出空字符串，禁止推测。',
+    user: `<page_text>\n${text.replaceAll('</page_text>', '')}\n</page_text>`,
+    log,
   });
-  if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}`);
-  const j = await res.json();
-  const raw = (j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+  const raw = out.text;
   const a = raw.indexOf('{'), b = raw.lastIndexOf('}');
   if (a < 0 || b <= a) return null;
   try { return JSON.parse(raw.slice(a, b + 1)); } catch { return null; }
@@ -108,6 +106,7 @@ async function main() {
   const targets = rows
     .filter((r) => ['city', 'address', 'credit_code', 'products', 'certifications'].some((f) => !String(r[f] || '').trim()))
     .slice(0, LIMIT);
+  log(`模型：${AI.label} · ${AI.model}${NETWORK && AI_KEY ? '' : '（未配置密钥或已关闭网络，只做本地回填）'}`);
   log(`待补 ${targets.length} 家（候选池 ${rows.length} 家）`);
 
   let filled = 0, checked = 0;

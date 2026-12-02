@@ -7,6 +7,7 @@ import {
   buildFactoryRecord, classifyUrl, estimateCostUsd, findLinks, isSafeUrl, normalizeName, parseRobots,
   pickKeywords, priorityOf, robotsAllows, sha256Hex, signString, stripHtml,
 } from './lib.mjs';
+import { callAI, resolveProvider } from './ai-client.mjs';
 
 const SYSTEM_PROMPT = [
   '你是信息提取器。只从 <page_text> 标签内的文字里逐字摘取信息，只输出一个 JSON 对象，不要输出任何其他文字。',
@@ -66,10 +67,20 @@ function parseAiJson(txt) {
 export async function run({
   cfg, env = process.env, fetchImpl = fetch, inboxDir = 'inbox', now = new Date(), log = console.log, sleepFn = sleep,
 }) {
-  for (const k of ['TAVILY_API_KEY', 'ANTHROPIC_API_KEY', 'SIGNING_PRIVATE_KEY']) {
-    if (!env[k]) throw new Error(`缺少环境变量 ${k}`);
+  // provider 决定需要哪个密钥。默认 gemini（免费层，$0），也支持 groq / anthropic。
+  // 需要临时切换时不必改代码：在仓库 Variables 里设 AI_PROVIDER / AI_MODEL 即可。
+  const wantProvider = env.AI_PROVIDER || cfg.ai.provider;
+  const ai = resolveProvider({
+    ...cfg.ai,
+    provider: wantProvider,
+    // 换了 provider 又没指定型号时，退回该 provider 的默认型号，避免把 Gemini 的型号名发给 Anthropic
+    model: env.AI_MODEL || (String(wantProvider).toLowerCase() === String(cfg.ai.provider).toLowerCase() ? cfg.ai.model : undefined),
+  });
+  const baseKeys = ['TAVILY_API_KEY', 'SIGNING_PRIVATE_KEY'];
+  for (const k of [...baseKeys, ai.keyEnv]) {
+    if (!env[k]) throw new Error(`缺少环境变量 ${k}（provider=${ai.name} 需要 ${ai.keyEnv}）`);
   }
-  const secrets = ['TAVILY_API_KEY', 'ANTHROPIC_API_KEY', 'SIGNING_PRIVATE_KEY'].map((k) => env[k]);
+  const secrets = [...baseKeys, ai.keyEnv].map((k) => env[k]).filter(Boolean);
   const scrub = (s) => { let t = String(s ?? ''); for (const x of secrets) t = t.split(x).join('***'); return t.slice(0, 200); };
   const L = cfg.limits;
   const todayStr = now.toISOString().slice(0, 10);
@@ -94,6 +105,7 @@ export async function run({
     ai_calls: 0, ai_input_tokens: 0, ai_output_tokens: 0, tavily_credits: 0, est_cost_usd: null, errors: [],
   };
   const addError = (stage, e) => { if (stats.errors.length < 50) stats.errors.push({ stage, message: scrub(e?.message ?? e) }); };
+  log(`模型：${ai.label} · ${ai.model}`);
   const ua = `FactoryCollectorBot/1.0${cfg.contact ? ` (+${cfg.contact})` : ''}`;
   const withTimeout = (ms) => AbortSignal.timeout(ms);
 
@@ -187,21 +199,19 @@ export async function run({
   };
 
   async function aiExtract(text) {
-    const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: cfg.ai.model, max_tokens: cfg.ai.max_tokens, system: SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: `<page_text>\n${text.replaceAll('</page_text>', '')}\n</page_text>` }],
-      }),
-      signal: withTimeout(60000),
-    });
     stats.ai_calls++;
-    if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}`);
-    const j = await res.json();
-    stats.ai_input_tokens += j.usage?.input_tokens || 0;
-    stats.ai_output_tokens += j.usage?.output_tokens || 0;
-    return parseAiJson((j.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(''));
+    const out = await callAI({
+      cfg: cfg.ai,
+      env,
+      system: SYSTEM_PROMPT,
+      user: `<page_text>\n${text.replaceAll('</page_text>', '')}\n</page_text>`,
+      fetchImpl,
+      sleepFn,
+      log,
+    });
+    stats.ai_input_tokens += out.inputTokens;
+    stats.ai_output_tokens += out.outputTokens;
+    return parseAiJson(out.text);
   }
 
   const factories = [];

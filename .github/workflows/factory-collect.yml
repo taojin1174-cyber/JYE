@@ -52,7 +52,12 @@ jobs:
       - name: Collect
         env:
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          # 默认走 Gemini 免费层（$0，无需绑卡）。provider 由 config.json 决定；
+          # 要临时切换，在仓库 Variables 里设 AI_PROVIDER（gemini / groq / anthropic）即可，无需改代码。
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           SIGNING_PRIVATE_KEY: ${{ secrets.SIGNING_PRIVATE_KEY }}
           SEARCHES_LIMIT: ${{ inputs.searches || '20' }}
           INBOX_DIR: .factory-inbox

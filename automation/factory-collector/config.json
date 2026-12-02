@@ -142,14 +142,15 @@
     "max_text_chars": 9000,
     "page_timeout_ms": 15000,
     "max_page_bytes": 1500000,
-    "page_delay_ms": 1500,
+    "page_delay_ms": 3000,
     "search_delay_ms": 1100,
     "seen_ttl_days": 90
   },
   "ai": {
-    "model": "claude-haiku-5-5",
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
     "max_tokens": 700,
-    "price_per_mtok_in_usd": null,
-    "price_per_mtok_out_usd": null
+    "price_per_mtok_in_usd": 0,
+    "price_per_mtok_out_usd": 0
   }
 }

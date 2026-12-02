@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as lib from './lib.mjs';
 import { run } from './collect.mjs';
+import { callAI, resolveProvider } from './ai-client.mjs';
 import * as web from './inbox-verify.mjs';
 
 const baseCfg = JSON.parse(fs.readFileSync(new URL('./config.json', import.meta.url), 'utf8'));
@@ -196,14 +197,17 @@ function makeFetch(calls) {
         { title: '禁止爬取公司', url: 'https://noaccess.example/' },
       ] });
     }
-    if (url === 'https://api.anthropic.com/v1/messages') {
+    if (url === 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions') {
       const body = JSON.parse(opts.body);
-      assert.equal(body.model, 'claude-haiku-5-5');
-      assert.match(body.system, /不可信的外部数据/);
+      assert.equal(body.model, 'gemini-3.5-flash-lite');
+      assert.match(opts.headers.authorization, /^Bearer /);
+      assert.equal(body.messages[0].role, 'system');
+      assert.match(body.messages[0].content, /不可信的外部数据/);
+      assert.match(body.messages[1].content, /<page_text>/);
       return Response.json({
-        usage: { input_tokens: 1200, output_tokens: 150 },
-        content: [{ type: 'text', text: '好的：{"name":"广州美味食品有限公司","address":"广东省广州市白云区太和镇示范路88号","contact_name":"李总",'
-          + `"contact_phone":"020-87654321、13900000000","credit_code":"${KNOWN_CODE}","products":"预制菜、速冻调理包、鲍鱼","certifications":"HACCP、BRC","capacity":"年产5000吨"}` }],
+        usage: { prompt_tokens: 1200, completion_tokens: 150 },
+        choices: [{ message: { role: 'assistant', content: '好的：{"name":"广州美味食品有限公司","address":"广东省广州市白云区太和镇示范路88号","contact_name":"李总",'
+          + `"contact_phone":"020-87654321、13900000000","credit_code":"${KNOWN_CODE}","products":"预制菜、速冻调理包、鲍鱼","certifications":"HACCP、BRC","capacity":"年产5000吨"}` } }],
       });
     }
     const u = new URL(url);
@@ -220,7 +224,7 @@ test('端到端：搜索→读页面→核对→签名→验签；平台只记�
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' });
   const pubPem = publicKey.export({ type: 'spki', format: 'pem' });
-  const env = { TAVILY_API_KEY: 'tvly-SECRET-111', ANTHROPIC_API_KEY: 'sk-ant-SECRET-222', SIGNING_PRIVATE_KEY: privPem, SEARCHES_LIMIT: '2', GITHUB_RUN_ID: '12345' };
+  const env = { TAVILY_API_KEY: 'tvly-SECRET-111', GEMINI_API_KEY: 'gm-SECRET-222', SIGNING_PRIVATE_KEY: privPem, SEARCHES_LIMIT: '2', GITHUB_RUN_ID: '12345' };
   const cfg = structuredClone(baseCfg);
   cfg.limits.page_delay_ms = 0; cfg.limits.search_delay_ms = 0;
   const calls = [];
@@ -252,9 +256,9 @@ test('端到端：搜索→读页面→核对→签名→验签；平台只记�
   assert.ok(!calls.some((u) => u.includes('other.example/contact')));                      // 不跟外站链接
   assert.equal(batch.stats.pages_blocked_robots, 1);
   assert.equal(batch.stats.ai_calls, 1);                     // 只读 1 个有效站点，AI 只调 1 次
-  assert.equal(batch.stats.est_cost_usd, null);              // 没配价格，不瞎估
+  assert.equal(batch.stats.est_cost_usd, 0);                 // 免费层，成本恒为 0
 
-  for (const secret of ['tvly-SECRET-111', 'sk-ant-SECRET-222', 'PRIVATE KEY']) {
+  for (const secret of ['tvly-SECRET-111', 'gm-SECRET-222', 'PRIVATE KEY']) {
     assert.ok(!text.includes(secret), `批次文件泄露了 ${secret}`);
     assert.ok(!fs.readFileSync(path.join(dir, 'state.json'), 'utf8').includes(secret));
   }
@@ -284,7 +288,7 @@ test('端到端：搜索→读页面→核对→签名→验签；平台只记�
 test('定时任务当天只跑一次；月度上限到了就停', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inbox-'));
   const { privateKey } = crypto.generateKeyPairSync('ed25519');
-  const env = { TAVILY_API_KEY: 't', ANTHROPIC_API_KEY: 'a', SIGNING_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }), SEARCHES_LIMIT: '1', GITHUB_EVENT_NAME: 'schedule' };
+  const env = { TAVILY_API_KEY: 't', GEMINI_API_KEY: 'g', SIGNING_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }), SEARCHES_LIMIT: '1', GITHUB_EVENT_NAME: 'schedule' };
   const cfg = structuredClone(baseCfg);
   cfg.limits.page_delay_ms = 0; cfg.limits.search_delay_ms = 0;
   const empty = async (url) => (String(url).includes('tavily') ? Response.json({ results: [] }) : new Response('', { status: 404 }));
@@ -330,4 +334,56 @@ test('网站校验：未知字段丢弃、坏信用代码清空、超长拒收�
   assert.throws(() => web.verifyBatchFile(signed(basePayload(), { privateKey, keyId: 'k9' }), { publicKeyPem: pub }), (e) => e.code === 'bad_key');
   const badId = basePayload(); badId.batch_id = '../../etc/passwd';
   assert.throws(() => web.verifyBatchFile(signed(badId, { privateKey }), { publicKeyPem: pub }), (e) => e.code === 'bad_batch_id');
+});
+
+// ---------- 模型调用层：默认免费 provider，可回退付费 provider ----------
+
+test('默认走 Gemini 免费层：OpenAI 兼容请求体，密钥走 Authorization', async () => {
+  const calls = [];
+  const fake = async (url, opts) => {
+    calls.push({ url: String(url), body: JSON.parse(opts.body), headers: opts.headers });
+    return Response.json({ usage: { prompt_tokens: 10, completion_tokens: 5 }, choices: [{ message: { content: '{"name":"甲"}' } }] });
+  };
+  const out = await callAI({ cfg: baseCfg.ai, env: { GEMINI_API_KEY: 'k-1' }, system: 'S', user: 'U', fetchImpl: fake, sleepFn: async () => {} });
+  assert.equal(out.text, '{"name":"甲"}');
+  assert.equal(out.provider, 'gemini');
+  assert.equal(out.inputTokens, 10);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /generativelanguage\.googleapis\.com/);
+  assert.equal(calls[0].headers.authorization, 'Bearer k-1');
+  assert.equal(calls[0].body.messages[0].role, 'system');
+  assert.equal(calls[0].body.model, 'gemini-3.5-flash-lite');
+});
+
+test('遇到 429 自动退避重试；可切 Groq 与 Anthropic', async () => {
+  let n = 0;
+  const fakeRetry = async () => {
+    n++;
+    if (n === 1) return new Response('rate limited', { status: 429 });
+    return Response.json({ usage: { prompt_tokens: 1, completion_tokens: 1 }, choices: [{ message: { content: 'ok' } }] });
+  };
+  const out = await callAI({ cfg: { ...baseCfg.ai, provider: 'groq' }, env: { GROQ_API_KEY: 'g' }, system: 'S', user: 'U', fetchImpl: fakeRetry, sleepFn: async () => {} });
+  assert.equal(out.text, 'ok');
+  assert.equal(n, 2);
+
+  const seen = [];
+  const anth = async (url, opts) => {
+    seen.push({ url: String(url), body: JSON.parse(opts.body), headers: opts.headers });
+    return Response.json({ usage: { input_tokens: 3, output_tokens: 2 }, content: [{ type: 'text', text: '{"name":"乙"}' }] });
+  };
+  const o2 = await callAI({ cfg: { ...baseCfg.ai, provider: 'anthropic' }, env: { ANTHROPIC_API_KEY: 'a' }, system: 'S', user: 'U', fetchImpl: anth, sleepFn: async () => {} });
+  assert.equal(o2.text, '{"name":"乙"}');
+  assert.equal(o2.outputTokens, 2);
+  assert.match(seen[0].url, /api\.anthropic\.com\/v1\/messages/);
+  assert.equal(seen[0].headers['x-api-key'], 'a');
+  assert.equal(seen[0].body.system, 'S');            // Anthropic 用独立 system 字段
+  assert.equal(seen[0].body.messages.length, 1);
+});
+
+test('缺少密钥时报错并指明变量名；未知 provider 直接拒绝', async () => {
+  await assert.rejects(
+    () => callAI({ cfg: baseCfg.ai, env: {}, system: 'S', user: 'U', fetchImpl: async () => new Response('') }),
+    /GEMINI_API_KEY/,
+  );
+  assert.throws(() => resolveProvider({ provider: 'no-such' }), /未知的 AI provider/);
 });

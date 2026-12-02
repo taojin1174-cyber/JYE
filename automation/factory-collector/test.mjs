@@ -404,3 +404,39 @@ test('只有 Anthropic 密钥时自动回退，不因缺 GEMINI_API_KEY 中断',
   const free = await callAI({ cfg: baseCfg.ai, env: { GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a' }, system: 'S', user: 'U', fetchImpl: fake, sleepFn: async () => {} });
   assert.equal(free.provider, 'gemini');
 });
+
+test('批内归并：同名不同来源页合成一条，字段取并集', () => {
+  const mk = (o) => ({ name: '重庆市涪陵榨菜集团股份有限公司', name_norm: '重庆市涪陵榨菜集团', province: '', city: '', address: '', credit_code: '', contact_name: '', contact_phone: '', products: '', certifications: '', capacity: '', source_url: '', ...o });
+  const list = [
+    mk({ contact_name: '赵平', certifications: 'HACCP', products: '榨菜', source_url: 'http://news.example/a' }),
+    mk({ province: '重庆', city: '涪陵', address: '涪陵区二渡村一组', credit_code: '91500102208552322T', contact_phone: '023-88516507', products: '榨菜、泡菜、萝卜', source_url: 'http://stock.example/b' }),
+  ].map((payload) => ({ name: payload.name, name_norm: payload.name_norm, province: payload.province, city: payload.city, address: payload.address, credit_code: payload.credit_code, source_url: payload.source_url, payload }));
+
+  const { list: out, merged } = web.mergeBatchCandidates(list);
+  assert.equal(out.length, 1);
+  assert.equal(merged, 1);
+  assert.equal(out[0].province, '重庆');                      // 后一条补齐省份
+  assert.equal(out[0].credit_code, '91500102208552322T');
+  assert.equal(out[0].payload.contact_name, '赵平');           // 前一条独有的字段不丢
+  assert.equal(out[0].payload.contact_phone, '023-88516507');
+  assert.equal(out[0].payload.certifications, 'HACCP');
+  assert.equal(out[0].payload.products, '榨菜、泡菜、萝卜');   // 更完整的表述胜出
+  assert.equal(out[0].source_url, 'http://news.example/a');    // 来源保留最早一条
+});
+
+test('批内归并：同名不同省不合并，不同公司不合并', () => {
+  const mk = (name, province) => ({ name, name_norm: web.normalizeName(name), province, city: '', address: '', credit_code: '', source_url: '', payload: { name, province } });
+  const { list: out, merged } = web.mergeBatchCandidates([
+    mk('某某食品有限公司', '山东'),
+    mk('某某食品有限公司', '河南'),
+    mk('另一家食品有限公司', '山东'),
+  ]);
+  assert.equal(out.length, 3);
+  assert.equal(merged, 0);
+});
+
+test('批内归并：同名但信用代码不同，视为两家', () => {
+  const mk = (code) => ({ name: '甲食品有限公司', name_norm: web.normalizeName('甲食品有限公司'), province: '福建', city: '', address: '', credit_code: code, source_url: '', payload: { name: '甲食品有限公司', province: '福建', credit_code: code } });
+  const { list: out } = web.mergeBatchCandidates([mk('91350100MA000001X'), mk('91350100MA000002Y')]);
+  assert.equal(out.length, 2);
+});

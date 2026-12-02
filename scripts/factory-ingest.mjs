@@ -11,7 +11,9 @@
 //     与已有工厂内容不一致的字段一律进 collect_pending_changes，绝不覆盖人工内容。
 import fs from 'node:fs';
 import path from 'node:path';
-import { verifyBatchFile, decideMatch, planFieldUpdates, normalizeName } from '../automation/factory-collector/inbox-verify.mjs';
+import {
+  verifyBatchFile, decideMatch, planFieldUpdates, normalizeName, mergeBatchCandidates,
+} from '../automation/factory-collector/inbox-verify.mjs';
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -142,6 +144,9 @@ async function main() {
       });
     }
 
+    // 同一批里不同来源页可能抽到同一家公司，先归并再提交，避免一次采集插出重复行。
+    const { list: mergedCandidates, merged: mergedInBatch } = mergeBatchCandidates(candidates);
+
     const result = await request('/rest/v1/rpc/apply_factory_batch', {
       method: 'POST',
       body: {
@@ -153,12 +158,12 @@ async function main() {
           keywords: JSON.stringify(batch.keywords),
           stats: JSON.stringify({
             ...batch.stats,
-            candidate_count: candidates.length,
+            candidate_count: mergedCandidates.length,
             excluded_count: batch.factories.length - candidates.length - (batch._declined || 0),
             warnings: batch.warnings || [],
           }),
           leads: JSON.stringify(batch.leads),
-          candidates,
+          candidates: mergedCandidates,
         },
       },
     });
@@ -174,7 +179,8 @@ async function main() {
     totalConflict += result?.conflicts || 0;
     totalSkipped += result?.skipped || 0;
     done += 1;
-    log(`批次 ${batch.batch_id}：新增 ${result?.inserted || 0} 家｜补空 ${result?.filled || 0} 项｜待确认 ${result?.conflicts || 0} 项｜跳过 ${result?.skipped || 0} 条`);
+    log(`批次 ${batch.batch_id}：新增 ${result?.inserted || 0} 家｜补空 ${result?.filled || 0} 项｜待确认 ${result?.conflicts || 0} 项｜跳过 ${result?.skipped || 0} 条`
+      + (mergedInBatch ? `｜批内合并 ${mergedInBatch} 条` : ''));
     markDone(item.file);
   }
 

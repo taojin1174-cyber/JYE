@@ -193,6 +193,51 @@ export const AUTO_WRITABLE_FIELDS = [
   'province', 'city', 'address', 'credit_code', 'contact_name', 'contact_phone', 'products', 'certifications', 'capacity',
 ];
 
+/** 同名且省份不冲突，即视为同一家：不同来源网页常一个带省份、一个不带。 */
+export function sameEntityInBatch(a, b) {
+  if (a.credit_code && b.credit_code) return a.credit_code === b.credit_code;
+  const pa = String(a.province || '').trim();
+  const pb = String(b.province || '').trim();
+  if (pa && pb && pa !== pb) return false; // 同名不同省：两家不同的厂
+  return true;                             // 有一边省份未知：宁合不拆
+}
+
+function mergeInto(earlier, later) {
+  for (const field of AUTO_WRITABLE_FIELDS) {
+    const current = String(earlier.payload[field] ?? '').trim();
+    const incoming = String(later.payload[field] ?? '').trim();
+    if (!incoming) continue;
+    if (!current) earlier.payload[field] = incoming;
+    else if (incoming.length > current.length) earlier.payload[field] = incoming;
+  }
+  for (const field of ['province', 'city', 'address', 'credit_code']) {
+    const incoming = String(later[field] ?? '').trim();
+    if (incoming && !String(earlier[field] || '').trim()) earlier[field] = incoming;
+  }
+  if (String(later.source_url || '') && !earlier.source_url) earlier.source_url = later.source_url;
+  return earlier;
+}
+
+/**
+ * 批内归并。库里的记录能判重，但同一批尚未提交的候选彼此看不见，
+ * 同一家公司会被不同来源页各插一条。这里按名归并，字段取并集。
+ * 返回 { list, merged }，merged 为被合并掉的条数。
+ */
+export function mergeBatchCandidates(list) {
+  const out = [];
+  const seen = new Map(); // name_norm → out 中已收录的条目
+  let merged = 0;
+  for (const item of list) {
+    const nn = normalizeName(item.name);
+    const same = (seen.get(nn) || []).find((x) => sameEntityInBatch(x.payload || {}, item.payload || {}));
+    if (same) { mergeInto(same, item); merged += 1; continue; }
+    out.push(item);
+    if (!seen.has(nn)) seen.set(nn, []);
+    seen.get(nn).push(item);
+  }
+  return { list: out, merged };
+}
+
 /**
  * 对“同一家”的已有工厂，决定每个字段怎么处理（纯函数）。
  * existing：主表这一行；cand：候选。返回 { fill: {字段: 值}, conflicts: [{field, current, proposed}] }

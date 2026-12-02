@@ -334,21 +334,25 @@ function marketToolbar() {
  // 这里只留「摘要 + 五个下拉 + 搜索 + 重置」，展开时才出现，页面首屏不给它留一行空白。
  return `<div class="market-toolbar open"><div class="market-bar"><p class="filter-summary">${esc(filterSummary())}</p><div class="filters market-filters" id="market-filters"><select aria-label="品类" data-filter="category">${options(categories(),state.category,'全部品类')}</select><select aria-label="产品规格" data-filter="product">${productOptionsHtml(list)}</select>${provinceSelect()}${periodSelect()}${basisSelect()}<label class="search">${icon('search',15)}<input aria-label="搜索供应商或地区" placeholder="搜索供应商、地区…" value="${esc(state.search)}" id="search"></label><button class="text-btn reset-filters" data-action="reset-filters">重置</button></div></div></div>`;
 }
-// 品类卡片既是概览也是入口：点一下就把品类 / 规格、走势和下面的报价表一起切过去，
-// 原来表格里的「去比价」按钮和两页之间的跳转都不再需要。
+// 品类条（2026-12-02 / 1202-01 改版）：原来只放鹅/鸡/鸭三张「代表规格」卡，
+// 用户要看的是「各品类白条现在多少钱」——猪 7 元/市斤、鸡 6 元/市斤这种一眼可比的口径。
+// 因此改成一排：所有品类各一格，格子里是该品类**白条（整只）**的样本均价，颜色区分品类，
+// 一行横向排列，窄屏左右滑动也不换行；点一格就把筛选项切到该品类。
+// 口径要点：只在同品类内部平均，白条不与部位混算；某品类没有白条样本时退回该品类全部规格均价，
+// 并在角标明示「全规格」，不让人把部位价当成整只价。
 function categoryCards() {
- const CARD_HIDDEN = new Set(['猪']);
- const cardCats = state.category === '*' ? categories() : state.category ? [state.category] : CORE_CATS;
- const representatives = cardCats.filter(c => !CARD_HIDDEN.has(c)).map(c => {
-  const list = visibleProducts().filter(p => p.category === c);
-  if (!list.length) return null;
-  return list.map(p => ({ p, count: stats(p.id).count })).sort((a, b) => b.count - a.count || (a.p.id < b.p.id ? -1 : 1))[0].p;
- }).filter(Boolean);
- if (!representatives.length) return '';
- return `<div class="cards">${representatives.map(p => {
-  const s = stats(p.id);
-  return `<button class="price-card ${state.product === p.id ? 'selected' : ''}" data-pick="${esc(p.id)}" aria-pressed="${state.product === p.id}" title="只看这个规格：走势和下方报价表一起切换"><div class="card-head"><span><span class="category-dot">${esc(p.category)}</span>${esc(p.name)}</span><span class="tag ${p.state==='鲜品'?'fresh':'frozen'}">${esc(p.state)}</span></div><div class="card-sub">${esc(p.spec)}</div><div class="card-price"><strong>${moneyJin(s.average)}</strong>${s.average==null?'':`<span>${UNIT_LABEL}</span>`}</div><div class="card-bottom">${deltaFor(p.id)}<span>${s.count} 条已入库</span></div>${validNote(p.id)}</button>`;
- }).join('')}</div>`;
+ const cats = categories();
+ const cells = cats.map(c => {
+  const rows = latestQuotes(data.quotes, { ...queryOptions(''), category: c, products: visibleProducts(), source: state.source, includeUnconfirmedSpecs: false });
+  const white = rows.filter(q => isWholeCarcass(product(q.product_id) || {}));
+  const use = white.length ? white : rows;
+  const s = summarize(use);
+  const whole = white.length > 0;
+  const note = !s.count ? '暂无白条报价' : `${s.count} 条${whole ? '白条' : ' · 全规格'}`;
+  return `<button class="price-card cat-card" data-cat="${esc(c)}" aria-pressed="false" title="${esc(c)} · ${whole ? '白条（整只）' : '该品类暂无白条报价，按全部规格平均'} · ${s.average == null ? '无有效样本' : `${moneyJin(s.average)} 元/市斤`} · ${s.count} 条有效样本"><span class="cat-label">${esc(c)}</span><span class="cat-price">${s.average == null ? '<i>—</i>' : moneyJin(s.average)}<small>元/市斤</small></span><span class="cat-meta">${esc(note)}</span></button>`;
+ }).join('');
+ if (!cells) return '';
+ return `<div class="cards">${cells}</div>`;
 }
 // 统计条只在选中了具体规格时出现：不同规格不能合成一个均价，没选规格就不给汇总数字。
 function summaryStrip(s) {
@@ -906,6 +910,8 @@ document.addEventListener('click',event=>{
  if(el.dataset.page) {if(el.dataset.page==='overview'){goHome();return;}location.hash=el.dataset.page;return;}
  if(el.dataset.settingsView) {state.pageNumber=1;location.hash=`settings/${el.dataset.settingsView}`;return;}
  if(el.dataset.category!==undefined){changeValue({category:el.dataset.category,product:''});return;}
+ // 1202-01：品类条一格 = 一个品类。点它等于把筛选行的品类切过去（规格回到默认白条）。
+ if(el.dataset.cat){changeValue({category:el.dataset.cat,product:''});return;}
  if(el.dataset.pick){const id=el.dataset.pick;state.product=id;state.category=product(id)?.category||'';state.pageNumber=1;rememberAllSpecs(state.category,false);render();return;}
  if(el.dataset.comparable){state.pageNumber=1;render();comparableDialog(el.dataset.comparable);return;}
  if(el.dataset.lead){quickConvertDialog(data.leads.find(l=>l.id===el.dataset.lead));return;}

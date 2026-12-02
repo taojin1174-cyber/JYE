@@ -343,14 +343,19 @@ test('访问密码配置只含盐与派生值，且迭代次数达标', () => {
   assert.match(accessLock.verifier, /^[0-9a-f]{64}$/);
 });
 
-test('行情总览不展示猪卡片，默认只放鹅鸡鸭三张卡', async () => {
-  const overview = stubDom('#overview');
-  await import('../src/app.js?route=no-pig-card');
-  const cards = overview.innerHTML.match(/<button class="price-card/g) || [];
-  // 2026-11-18 起默认只看主力三类，羊等其余品类点标签才出现。
-  assert.equal(cards.length, 3, '默认应只有鹅 / 鸡 / 鸭三张卡');
-  assert.doesNotMatch(overview.innerHTML, /category-dot">猪</);
-  assert.doesNotMatch(overview.innerHTML.slice(0, overview.innerHTML.indexOf('产品参考均价')), /category-dot">羊</, '羊默认不进卡片');
+// 2026-12-02（1202-01）：品类卡改成「全品类白条均价条」——猪也要在，且一行排开。
+test('1202-01 总览顶部按品类列白条均价，猪在内且一行排开', async () => {
+  const app = stubDom('#overview');
+  await import('../src/app.js?route=1202-01-cat-strip');
+  const html = app.innerHTML;
+  const cards = html.slice(html.indexOf('<div class="cards">'), html.indexOf('class="panel chart-panel"'));
+  assert.match(cards, /data-cat="猪"/, '猪要有自己的格子');
+  assert.match(cards, /data-cat="鸡"/);
+  assert.match(cards, /data-cat="鹅"/);
+  // 一格 = 一个品类，不再拿某个代表规格当卡片主体。
+  assert.doesNotMatch(cards, /class="card-price"><strong>/, '不再是单品价格卡');
+  assert.match(cards, /class="cat-price"/, '每格都要有品类均价');
+  assert.match(cards, /元\/市斤/, '单位统一元/市斤');
 
   const settings = stubDom('#settings');
   await import('../src/app.js?route=lead-use-filter');
@@ -394,10 +399,11 @@ test('过期报价退出均价与最近入库，卡片标出有效至与剩余�
   const overviewApp = stubDom('#overview', { storage });
   await import('../src/app.js?route=validity-note');
   const html = overviewApp.innerHTML;
-  const price = html.match(/class="card-price"><strong>([\d.]+)<\/strong>/)?.[1];
-  assert.equal(price, '5.00', '卡片均价只应统计未过期报价，且按元/市斤展示（10 元/kg = 5 元/斤）');
-  assert.match(html, /card-valid/, '卡片底部应给出有效期提示');
-  assert.match(html, /有效至 \d{2}-\d{2} · 剩 \d+ 天/, '提示里应写明到期日与剩余天数');
+  // 2026-12-02（1202-01）：品类条给的是「该品类白条均价」，单价仍只统计未过期样本。
+  const strip = html.slice(html.indexOf('<div class="cards">'), html.indexOf('class="panel chart-panel"'));
+  const price = strip.match(/class="cat-price">([\d.]+)<small>元\/市斤/)?.[1];
+  assert.equal(price, '5.00', '品类均价只应统计未过期报价，且按元/市斤展示（10 元/kg = 5 元/斤）');
+  assert.match(strip, /1 条白条/, '只要一条有效样本，过期那条不计入');
   assert.doesNotMatch(html, /最近入库/, '最近入库已移到系统设置，总览页不再出现');
 
   // 最近入库移到「系统设置 → 基础设置」，默认折叠，展开后仍只含未过期报价。
@@ -492,21 +498,20 @@ test('总览：卡片只出鹅鸡鸭三类，顺序为筛选 → 卡片 → 走�
   assert.doesNotMatch(html.slice(html.indexOf('</header>'), cardsAt), /data-action="toggle-filters"/,
     '筛选按钮不应再出现在下方卡片里');
 
-  // 卡片区只放主力三类
+  // 2026-12-02（1202-01）：品类条列出全部品类，每格是该品类白条均价，不再按规格出一张卡。
   const cards = html.slice(cardsAt, chartAt);
-  assert.match(cards, /白条鹅/);
-  assert.match(cards, /清远鸡/);
-  assert.match(cards, /白条鸭/);
-  assert.doesNotMatch(cards, /羊肉/, '羊默认不进卡片');
-  assert.doesNotMatch(cards, /鲜鸡蛋/, '蛋品默认不进卡片');
+  for (const c of ['鹅', '鸡', '鸭', '羊', '蛋品']) assert.match(cards, new RegExp(`data-cat="${c}"`), `${c} 应有自己的格子`);
+  assert.match(cards, /class="cat-price">26\.00/, '羊：52 元/kg = 26 元/市斤');
+  assert.match(cards, /class="cat-price">4\.50/, '蛋品没有白条报价，退回全部规格均价：9 元/kg = 4.50 元/市斤');
+  assert.match(cards, /全规格/, '退回全部规格时要在角标里说明，不能让人当成整只价');
 
   // 报价表默认跟随筛选行的「全部品类」，与控件一致
   const table = html.slice(tableAt);
   assert.match(table, /羊肉/, '筛选为全部品类时，羊的报价应出现在明细里');
   assert.match(table, /鲜鸡蛋/, '筛选为全部品类时，蛋品的报价也应出现');
 
-  // 点卡片 = 品类与规格一起切过去，走势和报价表同步
-  app.__click({ pick: 'lamb' });
+  // 点品类格子 = 把筛选切到该品类，规格回到默认白条，走势和报价表同步
+  app.__click({ cat: '羊' });
   // 参数区收起时下拉不渲染，改看筛选按钮 title 里的当前条件——它就是收起态唯一能看懂的凭据。
   assert.match(app.innerHTML, /title="当前条件：羊 · 羊肉/, '点卡片应把品类与规格一起切过去');
   assert.doesNotMatch(app.innerHTML, /鲜鸡蛋/, '切到羊之后报价表只剩羊');

@@ -142,9 +142,10 @@ function dbStamp(){
 // 主导航只留两页（2026-11-28）：采购比价并入行情总览，报价审核收进「系统设置」。
 function header() {
  // 2026-12-02（1202-05）：报价不再人工审核，顶栏不再挂「待确认」角标。
- // 2026-12-01 需求 1201-01：筛选按钮放到右上角原身份文字的位置，顶栏不再显示「管理员」等身份文字。
+ // 2026-12-01 需求 1201-01 / 1201-02：筛选按钮放在右上角；顶栏不再显示「管理员」「团队工作台」这类模式与身份文字。
+ // 当前是共享数据库还是本机演示，改由「系统设置 · 基础设置 · 数据备份」里的「数据保存位置」交代，不再占顶栏。
  // 页签留在顶栏中部；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
- return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}</button>`).join('')}</nav></div><div class="top-actions"><span class="mode">${store.cloud?'团队工作台':'正式版'}</span>${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
+ return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}</button>`).join('')}</nav></div><div class="top-actions">${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
 }
 // 总览页只留「筛选」，位置在顶栏右上角（原身份文字处）。
 // 录入报价 / 导出数据 属于维护动作，已在「系统设置」页；看行情时不被录入类按钮分散注意力。

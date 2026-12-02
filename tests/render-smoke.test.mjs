@@ -1076,3 +1076,17 @@ test('基础设置底部标出前端版本，便于分辨缓存里的旧代码',
   await import('../src/app.js?route=build-stamp&v=abc123def456');
   assert.match(app.innerHTML, /前端版本 abc123def456/);
 });
+
+// 2026-12-01（1201-02）：顶栏不再出现「团队工作台 / 正式版 / 管理员」这类模式与身份文字。
+// 顶栏只留品牌、两个页签，右侧是筛选（总览）或数据库时间（设置）。
+test('1201-02 顶栏不显示团队工作台、正式版与管理员身份文字', async () => {
+  for (const hash of ['#overview', '#settings']) {
+    const app = stubDom(hash);
+    await import(`../src/app.js?route=1201-02-${encodeURIComponent(hash)}`);
+    const bar = app.innerHTML.slice(0, app.innerHTML.indexOf('</header>'));
+    assert.doesNotMatch(bar, /团队工作台|正式版|管理员|编辑人员|只读/, '顶栏不应再出现模式或身份文字');
+    assert.match(bar, /肉价通/, '品牌仍在');
+    assert.match(bar, /行情总览/);
+    assert.match(bar, /系统设置/);
+  }
+});

@@ -182,8 +182,15 @@ const CATEGORY_RULES = [
   ['调味品', /调味|酱料|豆瓣|酱油|味精|鸡精|食醋|香辛料|底料|汤料/],
 ];
 
+// 官方 SC 名单带出来的记录，products 以「类名｜明细」开头（例：腊味｜腌腊肉制品：腊肠）。
+// 这是按许可证编号判定的，比关键词可靠，所以优先采信；普通记录不含"｜"，走下面的规则。
+const OFFICIAL_CATEGORY = /^([^｜|]{2,6})[｜|]/;
+
 export function factoryCategory(row = {}) {
-  const text = `${row.products || ''} ${row.name || ''} ${row.source_sheet || ''}`;
+  const raw = String(row.products || '');
+  const marked = OFFICIAL_CATEGORY.exec(raw);
+  if (marked && FACTORY_CATEGORIES.includes(marked[1]) && marked[1] !== '其他') return marked[1];
+  const text = `${raw} ${row.name || ''} ${row.source_sheet || ''}`;
   for (const [name, re] of CATEGORY_RULES) if (re.test(text)) return name;
   return '其他';
 }

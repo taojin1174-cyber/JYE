@@ -73,6 +73,15 @@ test('评级按认证推导：A=国际认证，B=HACCP/ISO22000，C=其它，无
   assert.equal(factoryRating({ certifications: '' }), '');
 });
 
+test('官方 SC 名单的品类标注优先于关键词：明细里出现糕点也不能把预制菜改判', () => {
+  // 官方名单的 products 以「类名｜…」开头，类名是按许可证编号判的，比关键词可靠
+  assert.equal(factoryCategory({ products: '预制菜｜方便食品：烘烤类糕点:酥类' }), '预制菜');
+  assert.equal(factoryCategory({ products: '腊味｜腌腊肉制品：腊肠' }), '腊味');
+  assert.equal(factoryCategory({ products: '水产制品｜干制水产品' }), '水产制品');
+  // 没有标注的照旧走关键词，别把普通记录也当成官方标注
+  assert.equal(factoryCategory({ products: '速冻水饺' }), '饺子');
+});
+
 test('标准大类：只归到参考页那 14 类，腊肠不能被更宽的肉制品抢走', () => {
   assert.equal(factoryCategory({ products: '腊肠、腊肉' }), '腊味');
   assert.equal(factoryCategory({ products: '香肠' }), '腊味');

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "defaults": {
+    "delay_ms": 1500,
+    "timeout_ms": 30000,
+    "max_bytes": 5000000,
+    "max_details": 3,
+    "respect_robots": true
+  },
+  "sources": [
+    {
+      "id": "henan-province",
+      "label": "河南省市场监管局 · 行政许可获证单位名单",
+      "province": "河南",
+      "list_url": "https://scjg.henan.gov.cn/zw/zfxxgk/xxgkml/xzxk/",
+      "detail_link_include": [
+        "行政许可获证单位"
+      ],
+      "max_details": 5,
+      "attachment_include": [
+        "食品",
+        "生产许可"
+      ],
+      "attachment_ext": [
+        "xlsx"
+      ],
+      "note": "省级月度公告，附件 2 是「食品、食品添加剂生产许可获证企业名单」，字段含信用代码、生产地址、类别名称、品种明细、证书编号"
+    },
+    {
+      "id": "sd-yanggu",
+      "label": "山东阳谷县 · 食品生产许可结果",
+      "province": "山东",
+      "list_url": "http://www.yanggu.gov.cn/site_ygxxzspjabj/channel_x_7256_16282/",
+      "detail_link_include": [
+        "食品生产许可结果"
+      ],
+      "max_details": 3,
+      "mode": "html",
+      "note": "县级月度结果表，直接是页面内表格：单位名称 / 生产许可证编号 / 地址 / 食品类别"
+    }
+  ]
+}

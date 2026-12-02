@@ -90,7 +90,9 @@ test('关键词轮换：一个完整周期不重复、全覆盖；相邻两次�
   const all = lib.pickKeywords(baseCfg, 0, total).items.map((i) => i.query);
   assert.equal(new Set(all).size, total);
   const first = lib.pickKeywords(baseCfg, 0, 20);
-  assert.ok(new Set(first.items.map((i) => i.category)).size >= 15);
+  // 品类数随业务调整（2026-12-02 收窄到资源中心那 13 类）：一轮能覆盖几个就覆盖几个，
+  // 但不得少于「品类数」与「本轮次数」中的较小者，否则说明步长退化成了连续取。
+  assert.equal(new Set(first.items.map((i) => i.category)).size, Math.min(20, baseCfg.categories.length));
   const second = lib.pickKeywords(baseCfg, first.cursor, 20);
   const overlap = second.items.filter((i) => first.items.some((j) => j.query === i.query));
   assert.equal(overlap.length, 0);

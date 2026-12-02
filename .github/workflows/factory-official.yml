@@ -1,0 +1,67 @@
+name: factory-official
+
+# 官方 SC 名单采集（省/市/县市场监管局「食品生产许可获证企业名单」）
+#
+# 为什么单独一条工作流：
+#   · 每天 03:30 的 factory-collect 是「搜索 + AI 抽字段」，量少、字段靠推断；
+#     这里是官方公示，按许可证编号判品类，有信用代码和生产地址，进的是同一张表；
+#   · 两者写同一个批次格式（factory-batch/1），走同一个验签 → 判重 → 入库通道，
+#     所以重复的企业不会出现两条，官方数据只会把搜索采集的空字段补上。
+#
+# 时间：每天北京时间 05:10（UTC 21:10）。放在 03:30 采集、04:10 补齐之后，
+# 避免三个任务同时抢 Actions 并发；名单本身是月度的，多跑一次只是做增量补漏。
+#
+# 只保留资源中心那 13 个标准大类。乳制品、饮料、糖果、食品添加剂、酱腌菜等
+# 不在系统品类里的，一律丢弃并写进日志的「丢弃明细」，不入库、不写「其他」。
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '10 21 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-official
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+
+      # 抓公告列表 → 找「食品…生产许可」附件 → 解析 → 按 SC 编号归类 → 写批次
+      - name: Collect official lists
+        env:
+          SIGNING_PRIVATE_KEY: ${{ secrets.SIGNING_PRIVATE_KEY }}
+          INBOX_DIR: .factory-inbox
+        run: node automation/factory-collector/official/collect-official.mjs
+
+      - name: Ingest to database
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FACTORY_INBOX_PUBKEY: ${{ secrets.FACTORY_INBOX_PUBKEY }}
+          INBOX_DIR: .factory-inbox
+        run: node scripts/factory-ingest.mjs
+
+      - name: Keep batch files for troubleshooting
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: factory-official-${{ github.run_id }}
+          path: .factory-inbox/batches
+          retention-days: 7
+          if-no-files-found: ignore
+          include-hidden-files: true

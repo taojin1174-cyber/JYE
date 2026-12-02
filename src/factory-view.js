@@ -187,8 +187,9 @@ export function factoryQuality(row = {}) {
   return { score: Math.round((filled / QUALITY_FIELDS.length) * 100), missing, filled, total: QUALITY_FIELDS.length };
 }
 
+/** 详情弹窗里的「地区 / 省份」：参考页这一格只显示省份；没有省份时退到城市，不留空行。 */
 export function factoryRegion(row = {}) {
-  return [row.province, row.city].map((v) => String(v || '').trim()).filter(Boolean).join(' · ');
+  return String(row.province || row.city || '').trim();
 }
 
 /** 详情弹窗用的键值对，空值直接去掉（参考页同样是 filter 掉空字段再渲染）。 */

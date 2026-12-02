@@ -1,5 +1,18 @@
-/* 资源中心样式：与美而美研发平台 taste.yhsp.ltd/resource-center 的 factory-resource-center.css 一致，
-   仅去掉全局 body 背景规则，避免影响行情总览等其它页面。选择器与数值未做改动。 */
+/* 资源中心样式：原样照搬美而美研发平台 taste.yhsp.ltd/resource-center 的 factory-resource-center.css，
+   选择器与数值均未改动。下面的 body 背景规则只在资源中心挂载时命中（:has），其它页面不受影响。 */
+body:has(main .resource-center) { background:#f8f9f8; }
+/* 参考页的外层容器是 main.container（宽 min(1460px,100%)、内边距 34px 左右 54px），
+   肉价通的外壳是 main.shell（1280px、无左右内边距）。只在资源中心这一页把外壳换成参考页的尺寸，
+   卡片栏宽、左右留白才和参考页一致；行情总览、系统设置仍用原外壳。 */
+body:has(main .resource-center) main.shell {
+  max-width:none;
+  width:min(1460px,100%);
+  margin:0 auto;
+  padding:34px clamp(18px,4vw,54px) 54px;
+}
+/* 参考页在窄屏把容器内边距收到 16px / 12px，这里跟它一致。 */
+@media (max-width:900px) { body:has(main .resource-center) main.shell { padding:25px 16px 40px; } }
+@media (max-width:600px) { body:has(main .resource-center) main.shell { padding:21px 12px 32px; } }
 
 .resource-center {
   --resource-surface:#fff;
@@ -16,9 +29,6 @@
   display:grid;
   min-width:0;
   grid-template-columns:minmax(0,1fr);
-  padding:16px;
-  border-radius:12px;
-  background:var(--resource-background);
   gap:16px;
   color:var(--resource-ink);
 }

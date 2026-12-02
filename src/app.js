@@ -19,7 +19,7 @@ import { readSkin, applySkin, skinLabel, skinTiles } from './skin.js';
 // 资源中心 · 工厂资源：字段与 factory_resources 表一致，这里只做展示派生。
 import {
  factorySourceKind, lastCollectedAt, SOURCE_LABEL,
- factoryCategory, factoryRating, factoryOem, factoryQuality, factoryRegion, factoryDetailFields,
+ factoryCategory, factoryRating, factoryOem, factoryQuality, factoryDetailFields,
  filterResourceRows, resourceFacets, resourceStats, paginateRows, RESOURCE_PAGE_SIZE,
 } from './factory-view.js';
 
@@ -75,11 +75,31 @@ function rcOption(value, label, current) {
  return `<option value="${esc(value)}"${String(current || '') === String(value) ? ' selected' : ''}>${esc(label)}</option>`;
 }
 
-function rcSelect(id, aria, emptyLabel, rows, current) {
- return `<select id="${id}" data-rc-filter="${id.replace('resource-', '')}" aria-label="${esc(aria)}">${rcOption('', emptyLabel, current)}${rows.map((x) => rcOption(x.name || x.value, `${x.name || x.value}（${x.count}）`, current)).join('')}</select>`;
+// 下拉项：参考页对品类 / 省份带条数（名称（n）），评级与代工状态是固定文案、不带条数，城市只显示市名。
+function rcSelect(id, aria, emptyLabel, rows, current, extra = '') {
+ const options = rows.map((x) => {
+  const value = String(x.value ?? x.name ?? '');
+  const label = x.label ?? (x.count === undefined || x.count === '' ? String(x.name ?? '') : `${x.name}（${x.count}）`);
+  return rcOption(value, label, current);
+ }).join('');
+ return `<select id="${id}" data-rc-filter="${id.replace('resource-', '')}" aria-label="${esc(aria)}"${extra}>${rcOption('', emptyLabel, current)}${options}</select>`;
 }
 
-// 卡片：字段与参考页一一对应。表里没有的列（工厂编码、最新沟通）不编造，缺就按参考页的写法显示「待补充」。
+// 评级 / 代工状态的选项文案与参考页一字不差（参考页这两项没有条数，也没有 title 之外的解释）。
+const RATING_OPTIONS = [
+ { value: 'A', label: 'A 级 · 国际认证' },
+ { value: 'B', label: 'B 级 · HACCP' },
+ { value: 'C', label: 'C 级 · 其他认证' },
+ { value: 'unrated', label: '未评级 · 缺认证依据' },
+];
+const OEM_OPTIONS = [
+ { value: 'yes', label: '明确可代工' },
+ { value: 'pending', label: '待确认' },
+ { value: 'no', label: '暂不代工' },
+];
+const RATING_HINT = 'A级：BRC/FDA/FSSC/SQF；B级：HACCP；C级：其他有效认证';
+
+// 卡片：结构与参考页一字不差。表里没有的列（工厂编码、最新沟通）不编造，缺就按参考页的写法显示「待补充」。
 function resourceCard(row) {
  const q = factoryQuality(row);
  const rating = factoryRating(row);
@@ -87,14 +107,15 @@ function resourceCard(row) {
  const id = esc(String(row.id ?? ''));
  const oemTag = oem === 'yes' ? '<span class="oem-yes">明确可代工</span>'
   : oem === 'no' ? '<span class="oem-no">暂不代工</span>' : '<span class="oem-pending">待确认</span>';
- const region = factoryRegion(row);
+ // 参考页的这一行是「省 · 标准大类」，不是「省 · 市」。
+ const location = [row.province, factoryCategory(row)].map((v) => String(v || '').trim()).filter(Boolean).join(' · ');
  return `<article class="resource-card" data-rc-detail="${id}">
     <div class="resource-card-top"><div>
       <button type="button" class="resource-card-name" data-rc-detail="${id}">${esc(row.name || '未填名称')}</button>
       ${row.credit_code ? `<div class="resource-card-code">${esc(row.credit_code)}</div>` : ''}
-    </div><div class="resource-tags">${rating ? `<span class="rating-${rating}">${rating}级</span>` : ''}${oemTag}</div></div>
-    <div class="resource-product">${esc(row.products || '主营产品待补充')}</div>
-    <div class="resource-meta"><span>${esc(region || '地区待补充')} · ${esc(factoryCategory(row))}</span><span>${esc(row.contact_phone || '电话待补充')}</span></div>
+    </div><div class="resource-tags"><span class="rating-${rating || 'unrated'}">${rating ? `${rating}级` : '未评级'}</span>${oemTag}</div></div>
+    <div class="resource-product">${esc(row.products || factoryCategory(row) || '主营产品待补充')}</div>
+    <div class="resource-meta"><span>${esc(location || '地区与品类待补充')}</span><span>${esc(row.contact_phone || '电话待补充')}</span></div>
     <div class="resource-card-bottom"><span>${esc(row.contact_name || '联系人待补充')} · 完整度 ${q.score}%</span><button type="button" class="button secondary small" data-rc-edit="${id}">编辑</button></div>
   </article>`;
 }
@@ -172,9 +193,9 @@ function resources() {
       <div class="resource-search-box"><span>⌕</span><input id="resource-search" aria-label="搜索产品、工艺或工厂名称" type="search" placeholder="搜索产品、工艺或工厂名称" value="${esc(state.rcQuery)}"></div>
       ${rcSelect('resource-category', '标准大类', '全部标准大类', facets.categories, state.rcCategory)}
       ${rcSelect('resource-province', '地区或省份', '全部地区 / 省份', facets.provinces, state.rcProvince)}
-      ${rcSelect('resource-city', '城市', '全部城市', facets.cities.filter((x) => !state.rcProvince || x.value.startsWith(`${state.rcProvince}|`)), state.rcCity)}
-      ${rcSelect('resource-rating', '评级', '全部评级', [{ name: 'A', count: '' }, { name: 'B', count: '' }, { name: 'C', count: '' }, { name: 'unrated', count: '' }].map((x) => ({ name: x.name, value: x.name, count: '' })), state.rcRating)}
-      ${rcSelect('resource-oem', '代工状态', '全部代工状态', [{ name: 'yes', value: 'yes' }, { name: 'pending', value: 'pending' }, { name: 'no', value: 'no' }], state.rcOem)}
+      ${rcSelect('resource-city', '城市', '全部城市', facets.cities.map((c) => ({ value: c.value, label: c.value.split('|').pop() })), state.rcCity)}
+      ${rcSelect('resource-rating', '评级', '全部评级', RATING_OPTIONS, state.rcRating, ` title="${esc(RATING_HINT)}"`)}
+      ${rcSelect('resource-oem', '代工状态', '全部代工状态', OEM_OPTIONS, state.rcOem)}
       <button class="work-filter-reset" data-rc-action="reset">重置</button>
     </div>
     <div class="resource-result-note" id="resource-result-note" role="status">${esc(resourceFilterNote())}</div>

@@ -6,7 +6,8 @@
 
 // 2026-12-02（1202-04）：账户并入基础设置，新记录统一归到「系统设置 · 基础设置」。
 // 「系统设置 · 账户」仍留在清单里，只为让 12-02 之前的历史记录还能按版块筛出来。
-export const IMPROVE_MODULES = ['行情总览', '系统设置 · 数据中心', '系统设置 · 报价审核', '系统设置 · 基础设置', '系统设置 · 账户'];
+// 资源中心（2026-12-02）独立成一个版块：它是单独的页面，混进「行情总览」会让建议归错地方。
+export const IMPROVE_MODULES = ['行情总览', '资源中心', '系统设置 · 数据中心', '系统设置 · 报价审核', '系统设置 · 基础设置', '系统设置 · 账户'];
 
 // 2026-12-02 用户要求：已处理最多留 20 条，新的进来就覆盖最旧的，不做长期备份。
 // 20 条滚动够回溯最近几批改版，又不会把本机存储和云端表越堆越大。
@@ -17,6 +18,7 @@ const SETTINGS_VIEWS = { sources: '数据中心', review: '报价审核', genera
 // page / view 取自 app.js 的 state；productName 是当前选中规格的产品名（没选就空）。
 export function improveSpot(page, view, { category = '', productName = '' } = {}) {
  if (page === 'settings') return { module: `系统设置 · ${SETTINGS_VIEWS[view] || '数据中心'}`, context: '' };
+ if (page === 'resources') return { module: '资源中心', context: '' };
  const context = [category, productName].filter(x => x && String(x).trim()).join(' · ');
  return { module: '行情总览', context };
 }

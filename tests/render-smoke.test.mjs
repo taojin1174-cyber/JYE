@@ -1095,3 +1095,34 @@ test('1201-02 顶栏不显示团队工作台、正式版与管理员身份文字
     assert.match(bar, /系统设置/);
   }
 });
+
+
+// 2026-12-02（1202-01）：行情总览右侧新增「资源中心」，内容未接入前只给空态，不放占位数据。
+test('1202-01 顶栏在行情总览右侧有资源中心，页面为空态骨架', async () => {
+  const app = stubDom('#overview');
+  await import('../src/app.js?route=1202-01-resources-nav');
+  const bar = app.innerHTML.slice(0, app.innerHTML.indexOf('</header>'));
+  const order = [...bar.matchAll(/data-page="([a-z]+)"/g)].map(m => m[1]);
+  assert.deepEqual(order, ['overview', 'resources', 'settings'], '资源中心应紧挨行情总览右侧');
+
+  const page = stubDom('#resources');
+  await import('../src/app.js?route=1202-01-resources-page');
+  assert.match(page.innerHTML, /<h2>资源中心<\/h2>/);
+  assert.match(page.innerHTML, /内容待接入/);
+  assert.match(page.innerHTML, /data-resource-slot/, '留出内容注入位，拿到资料后直接往里填');
+  assert.doesNotMatch(page.innerHTML, /toggle-filters/, '资源中心页不该带总览的筛选区');
+});
+
+// 2026-12-02（1202-02）：品类条不再用左侧彩色竖线（用户反馈「太 AI」），改为极浅同色底 + 统一细边框。
+test('1202-02 品类卡不带左侧彩色竖线', async () => {
+  const app = stubDom('#overview');
+  await import('../src/app.js?route=1202-02-no-accent-line');
+  assert.match(app.innerHTML, /class="price-card cat-card"/);
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const catRules = css.split('\n').filter(line => line.includes('.cat-card'));
+  assert.ok(catRules.length, '应有品类卡样式');
+  for (const line of catRules) {
+    assert.doesNotMatch(line, /border-left:\s*\d+px\s+solid\s+var\(--cat\)/, `不应再有左侧彩色竖线：${line}`);
+  }
+  assert.match(css, /\.cat-card\{[^}]*background:var\(--cat-soft\)/, '改为浅色底区分品类');
+});

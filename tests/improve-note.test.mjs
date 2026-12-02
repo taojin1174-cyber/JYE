@@ -13,9 +13,12 @@ test('版块自动识别：总览只记版块，系统设置细分到四个视�
   assert.deepEqual(improveSpot('settings', 'account', {}), { module: '系统设置 · 基础设置', context: '' });
   // 未知视图不能让记录丢版块，落回数据中心。
   assert.equal(improveSpot('settings', 'unknown', {}).module, '系统设置 · 数据中心');
+  // 2026-12-02（1202-01）：资源中心是独立页面，记的建议归它自己的版块。
+  assert.deepEqual(improveSpot('resources', 'sources', {}), { module: '资源中心', context: '' });
   // 「系统设置 · 账户」仍留在清单里，只为让 12-02 之前的历史记录还能按版块筛出来。
-  assert.equal(IMPROVE_MODULES.length, 5);
+  assert.equal(IMPROVE_MODULES.length, 6);
   assert.ok(IMPROVE_MODULES.includes('系统设置 · 账户'));
+  assert.ok(IMPROVE_MODULES.includes('资源中心'));
 });
 
 test('版块自动识别：总览带上当前品类与规格，作为这条记录的位置', () => {

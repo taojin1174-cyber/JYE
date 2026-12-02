@@ -48,11 +48,19 @@ let sessionStore;
 try { sessionStore = sessionStorage; } catch {}
 const settingsAccess = createSettingsAccess(sessionStore, location.pathname);
 state.settingsView = 'sources';
+// 资源中心（2026-12-02 / 1202-01）：用户要求「在行情总览右边新增一个板块，回头把代码发给你生成内容」。
+// 所以这里只建骨架与入口，不放任何编造的示例条目——空态写清楚「内容待接入」，
+// 拿到资料后再按现有版式（panel + 卡片）往里填，避免先塞占位数据再被当成真内容。
+function resources() {
+ return `<section class="panel resource-panel" data-resource-root><div class="panel-head"><h2>资源中心</h2><span class="minor">资料与工具的统一入口</span></div><div class="resource-empty"><p class="resource-empty-title">板块已就位，内容待接入</p><p class="subtle">入口在顶部「行情总览」右侧，地址是 <code>#resources</code>。把资料清单或页面代码发过来，我按现有版式生成卡片：标题、一句说明、来源链接。</p><p class="subtle resource-empty-note">在你确认内容之前，这里保持空态，不放占位条目，也不影响行情、数据中心与系统设置的任何数据。</p></div><div class="resource-slot" data-resource-slot></div></section>`;
+}
+
 function readRoute() {
  const route = location.hash.slice(1) || 'overview';
  // 2026-12-02（1202-05）：报价审核整块下线，系统直接核价，旧 #review / #settings/review 落到数据中心。
  // 采购比价已并入行情总览（2026-11-28）；账户并入基础设置（2026-12-02）。
- state.page = ['sources','settings','settings/sources','settings/general','settings/account','settings/review','review'].includes(route) ? 'settings' : route === 'compare' ? 'overview' : route;
+ // 2026-12-02（1202-01）：新增「资源中心」页，位置在行情总览右侧；内容未接入，先保持空态。
+ state.page = ['sources','settings','settings/sources','settings/general','settings/account','settings/review','review'].includes(route) ? 'settings' : route === 'compare' ? 'overview' : route === 'resources' ? 'resources' : route;
  if(state.page === 'settings') state.settingsView = (route === 'settings/general' || route === 'settings/account') ? 'general' : 'sources';
 }
 readRoute();
@@ -145,7 +153,7 @@ function header() {
  // 2026-12-01 需求 1201-01 / 1201-02：筛选按钮放在右上角；顶栏不再显示「管理员」「团队工作台」这类模式与身份文字。
  // 当前是共享数据库还是本机演示，改由「系统设置 · 基础设置 · 数据备份」里的「数据保存位置」交代，不再占顶栏。
  // 页签留在顶栏中部；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
- return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}</button>`).join('')}</nav></div><div class="top-actions">${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
+ return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['resources','资源中心'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}">${label}</button>`).join('')}</nav></div><div class="top-actions">${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
 }
 // 总览页只留「筛选」，位置在顶栏右上角（原身份文字处）。
 // 录入报价 / 导出数据 属于维护动作，已在「系统设置」页；看行情时不被录入类按钮分散注意力。
@@ -156,8 +164,8 @@ function overviewActions() {
  return `<div class="top-actions-main"><button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${open}" aria-controls="market-filters" title="${open ? '收起参数' : `当前条件：${filterSummary()} · 点击展开参数`}">${icon('filter',14)}<span class="filter-label">筛选</span>${count?`<span class="filter-count" title="已选 ${count} 项条件">${count}</span>`:''}<span class="filter-caret">${icon('chevron',12)}</span></button></div>`;
 }
 function render() {
- if(!['overview','settings'].includes(state.page)) state.page='overview';
- app.innerHTML=header()+`<main class="shell${admin()?' has-note':''}">${({overview:overview,settings:settings}[state.page])()}<footer class="footer"><span>北京时间 ${dayString().replaceAll('-','.')} · 报价一律折算为元 / 市斤</span><span>样本参考均价，以实际询价及成交条件为准</span></footer></main>`+noteOrb();
+ if(!['overview','resources','settings'].includes(state.page)) state.page='overview';
+ app.innerHTML=header()+`<main class="shell${admin()?' has-note':''}">${({overview:overview,resources:resources,settings:settings}[state.page])()}<footer class="footer"><span>北京时间 ${dayString().replaceAll('-','.')} · 报价一律折算为元 / 市斤</span><span>样本参考均价，以实际询价及成交条件为准</span></footer></main>`+noteOrb();
 }
 // 改进建议 · 右下角悬浮球（仅管理员）。不占版面、不挡操作，点开只写一句话。
 // 版块自动识别：从哪页记的就归哪页，总览再带上当前品类 / 规格，汇总时才知道说的是哪块。

@@ -825,35 +825,49 @@ html[data-skin="apple"] .health-item{background:var(--ios-group-2,#f2f2f7);borde
 .build-stamp{margin:16px 0 0;font-size:10px;color:var(--muted);text-align:right;letter-spacing:.02em}
 
 /* 2026-12-02（1202-01）：总览顶部改成「全品类白条均价条」——
-   一整排横向排列、窄屏左右滑动不换行，品类之间用左侧色条与彩色标签区分，走势图独占下一行。 */
+   一整排横向排列、窄屏左右滑动不换行，走势图独占下一行。
+   2026-12-02（1202-02）用户反馈左侧彩色竖线「太 AI」，已改为极浅同色底 + 统一细边框，
+   品类靠色块与标签颜色区分，不再用装饰性的边线。 */
 .market-top{grid-template-columns:minmax(0,1fr)}
 .market-top .cards{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px;grid-template-columns:none;scrollbar-width:thin}
 .market-top .cards::-webkit-scrollbar{height:5px}
-.cat-card{--cat:#4a7c59;flex:0 0 auto;min-width:88px;display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-left:3px solid var(--cat);text-align:left}
+.cat-card{--cat:#4a7c59;--cat-soft:#f4f7f5;flex:0 0 auto;min-width:88px;display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:8px;background:var(--cat-soft);text-align:left}
 /* 用 .market-top 前缀压过上面 `.market-top .price-card` 的内边距，条形才会紧凑。 */
-.market-top .cat-card{padding:7px 12px 6px;margin:0}
-.market-top .cat-card:hover{border-color:var(--cat);border-left-color:var(--cat);background:#fff}
+.market-top .cat-card{padding:9px 12px 8px;margin:0}
+.market-top .cat-card:hover{border-color:#c6d2cb;background:var(--cat-soft)}
 .cat-label{font-size:11px;font-weight:600;color:var(--cat);letter-spacing:.04em;line-height:1.4}
 .cat-price{display:flex;align-items:baseline;gap:3px;font-size:19px;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:#22392d;line-height:1.25}
 .cat-price small{font-size:9px;font-weight:400;color:var(--muted);letter-spacing:0}
 .cat-price i{font-style:normal;color:#a9b3ad}
 .cat-meta{font-size:9px;color:#98a29c;line-height:1.5;white-space:nowrap}
-.cat-card[data-cat="猪"]{--cat:#c0564b}
-.cat-card[data-cat="鸡"]{--cat:#c08a2e}
-.cat-card[data-cat="鸭"]{--cat:#4f7d9c}
-.cat-card[data-cat="鹅"]{--cat:#7f6796}
-.cat-card[data-cat="羊"]{--cat:#8a6b4f}
-.cat-card[data-cat="牛"]{--cat:#5f7a55}
-.cat-card[data-cat="蛋品"]{--cat:#b08a3a}
-.cat-card[data-cat="豆制品"]{--cat:#6f9080}
-.cat-card[data-cat="腊味/干货"]{--cat:#a2664f}
-.cat-card[data-cat="面点"]{--cat:#9a7d5a}
-.cat-card[data-cat="调理肉制品"]{--cat:#a15f6b}
-.cat-card[data-cat="食用油脂"]{--cat:#a89040}
-.cat-card[data-cat="汤羹"]{--cat:#6d8a9a}
-html[data-skin="apple"] .cat-card{border:var(--ios-hairline) solid var(--ios-sep,rgba(60,60,67,.12));border-left:3px solid var(--cat);border-radius:var(--ios-r-control,10px);background:#fff}
+.cat-card[data-cat="猪"]{--cat:#c0564b;--cat-soft:#fbf1ef}
+.cat-card[data-cat="鸡"]{--cat:#c08a2e;--cat-soft:#fbf5e9}
+.cat-card[data-cat="鸭"]{--cat:#4f7d9c;--cat-soft:#eff4f8}
+.cat-card[data-cat="鹅"]{--cat:#7f6796;--cat-soft:#f5f1f8}
+.cat-card[data-cat="羊"]{--cat:#8a6b4f;--cat-soft:#f7f2ec}
+.cat-card[data-cat="牛"]{--cat:#5f7a55;--cat-soft:#f1f5ef}
+.cat-card[data-cat="蛋品"]{--cat:#b08a3a;--cat-soft:#faf5e9}
+.cat-card[data-cat="豆制品"]{--cat:#6f9080;--cat-soft:#f1f6f3}
+.cat-card[data-cat="腊味/干货"]{--cat:#a2664f;--cat-soft:#f9f1ee}
+.cat-card[data-cat="面点"]{--cat:#9a7d5a;--cat-soft:#f8f3ed}
+.cat-card[data-cat="调理肉制品"]{--cat:#a15f6b;--cat-soft:#faf0f2}
+.cat-card[data-cat="食用油脂"]{--cat:#a89040;--cat-soft:#f9f6ea}
+.cat-card[data-cat="汤羹"]{--cat:#6d8a9a;--cat-soft:#eff4f7}
+html[data-skin="apple"] .cat-card{border:var(--ios-hairline) solid var(--ios-sep,rgba(60,60,67,.12));border-radius:var(--ios-r-control,12px);background:var(--cat-soft)}
 @media(max-width:760px){
  .market-top .cards{gap:7px;margin-bottom:12px}
  .market-top .cat-card{min-width:80px;padding:7px 10px 6px}
  .cat-price{font-size:17px}
 }
+
+
+/* 2026-12-02（1202-01）：资源中心为空态预留版面，等用户发内容后往里填卡片。
+   空态居中、字距放松，不放占位假数据。 */
+.resource-panel{margin-top:0}
+.resource-empty{padding:46px 20px 42px;text-align:center}
+.resource-empty-title{margin:0 0 10px;font-size:14px;font-weight:600;color:#2c3f35}
+.resource-empty p{margin:0 auto;max-width:520px;line-height:1.9}
+.resource-empty code{background:#f1f5f2;border-radius:4px;padding:1px 5px;font-size:11px;color:#3d4e45}
+.resource-empty-note{margin-top:12px}
+.resource-slot:empty{display:none}
+@media(max-width:760px){.resource-empty{padding:34px 16px 32px}}

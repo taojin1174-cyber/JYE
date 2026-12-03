@@ -214,7 +214,9 @@ export function factoryKind(row = {}) {
   const explicit = String(row.factory_kind || '').trim().toLowerCase();
   if (explicit === 'packaging' || explicit === 'food') return explicit;
   const prefix = /^([^｜|]{1,8})[｜|]/.exec(String(row.products || ''));
-  return prefix && PACKAGING_CATEGORIES.includes(prefix[1]) ? 'packaging' : 'food';
+  // 「其他」两套品类都有，靠它分辨会把食品误判成包材，所以这里必须排除。
+  if (!prefix || prefix[1] === '其他') return 'food';
+  return PACKAGING_CATEGORIES.includes(prefix[1]) ? 'packaging' : 'food';
 }
 
 // 包材按"采购时怎么叫"分类，不按行业统计口径分：买东西的人找的是纸箱、彩盒、卷膜，不是"纸和纸板容器制造业"。

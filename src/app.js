@@ -21,7 +21,7 @@ import {
  factorySourceKind, lastCollectedAt, SOURCE_LABEL,
  factoryCategory, factoryRating, factoryOem, factoryQuality, factoryDetailFields,
  filterResourceRows, resourceFacets, resourceStats, paginateRows, RESOURCE_PAGE_SIZE,
- factoryKind, kindCounts, categoriesOf, categoryOf, FACTORY_KINDS,
+ factoryKind, kindCounts, categoriesOf, categoryOf, FACTORY_KINDS, provinceKey,
 } from './factory-view.js';
 
 // 首屏把已保存的风格落地（index.html 的内联脚本已先设过一次，这里补齐 meta 主题色与默认态）。
@@ -183,6 +183,17 @@ function resourceKindSwitch(all) {
  return `<div class="resource-kind-switch" role="tablist" aria-label="工厂类型">${FACTORY_KINDS.map((k) => `<button type="button" role="tab" data-rc-kind="${k.key}" class="${state.rcKind === k.key ? 'active' : ''}" aria-selected="${state.rcKind === k.key}">${k.label}<span>${counts[k.key] || 0}</span></button>`).join('')}</div>`;
 }
 
+// 城市下拉只列已选省份下的城市：选了广东，就不该在列表里看到贵阳、郑州。
+// 未选省份时给市名带上省份前缀，同名城市（市辖区、安宁市这类）才分得清是哪一个。
+function rcCityOptions(cities, province) {
+ const key = provinceKey(province);
+ const list = key ? cities.filter((c) => provinceKey(String(c.value).split('|')[0]) === key) : cities;
+ return list.map((c) => {
+  const [p, name] = String(c.value).split('|');
+  return { value: c.value, label: key ? name : `${p} · ${name}` };
+ });
+}
+
 function resources() {
  if (data.factoryError) {
   return `<section class="resource-center" data-resource-root><div class="resource-empty"><b>工厂资源库还没建好</b><span>数据库里还没有 <code>factory_resources</code> 表。执行一次 <code>supabase/migrations/20261202_factory_resources.sql</code>，这里就会开始显示数据；在那之前不影响行情、数据中心与系统设置。</span><span>数据库返回：${esc(String(data.factoryError).slice(0, 140))}</span></div></section>`;
@@ -208,7 +219,7 @@ function resources() {
       <div class="resource-search-box"><span>⌕</span><input id="resource-search" aria-label="搜索产品、工艺或工厂名称" type="search" placeholder="搜索产品、工艺或工厂名称" value="${esc(state.rcQuery)}"></div>
       ${rcSelect('resource-category', '标准大类', '全部标准大类', facets.categories, state.rcCategory)}
       ${rcSelect('resource-province', '地区或省份', '全部地区 / 省份', facets.provinces, state.rcProvince)}
-      ${rcSelect('resource-city', '城市', '全部城市', facets.cities.map((c) => ({ value: c.value, label: c.value.split('|').pop() })), state.rcCity)}
+      ${rcSelect('resource-city', '城市', '全部城市', rcCityOptions(facets.cities, state.rcProvince), state.rcCity)}
       ${rcSelect('resource-rating', '评级', '全部评级', RATING_OPTIONS, state.rcRating, ` title="${esc(RATING_HINT)}"`)}
       ${rcSelect('resource-oem', '代工状态', '全部代工状态', OEM_OPTIONS, state.rcOem)}
       <button class="work-filter-reset" data-rc-action="reset">重置</button>
@@ -1144,7 +1155,8 @@ document.addEventListener('click',event=>{
  if(el.dataset.rcPage){state.rcPage=Math.max(1,Number(el.dataset.rcPage)||1);refreshFactoryResults();return;}
  // 食品 / 包材切换：两套品类不通用，必须清掉品类与快捷筛选，关键词与地区保留（同一批人常两边都查）。
  if(el.dataset.rcKind){const next=el.dataset.rcKind==='packaging'?'packaging':'food';
-  if(next!==state.rcKind){state.rcKind=next;state.rcCategory='';state.rcQuick='';state.rcPage=1;try{localStorage.setItem('hqt-rc-kind',next);}catch{}}
+  // 切换食品/包材时清掉城市：另一个类型里往往没有这个市，留着就会筛出 0 条，看着像没数据。
+  if(next!==state.rcKind){state.rcKind=next;state.rcCategory='';state.rcQuick='';state.rcCity='';state.rcPage=1;try{localStorage.setItem('hqt-rc-kind',next);}catch{}}
   render();return;}
  if(el.dataset.rcQuick){const q=el.dataset.rcQuick;state.rcQuick=q;state.rcPage=1;
   state.rcRating=q==='grade-a'?'A':'';state.rcOem=q==='oem-yes'?'yes':'';

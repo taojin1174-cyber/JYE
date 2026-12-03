@@ -301,15 +301,38 @@ export function factoryDetailFields(row = {}, kind = factoryKind(row)) {
   return RESOURCE_DETAIL_FIELDS.map(([key, label]) => [label, map[key]]).filter(([, v]) => String(v ?? '').trim());
 }
 
+/**
+ * 省份只比到「省级」为止：「广东」「广东省」是同一个地区。
+ * 数据来自各省公示，有的写全称有的写简称，不归一化就会在下拉里出现两个广东，
+ * 而且选中其中一个会漏掉另一种写法的全部记录。
+ */
+export function provinceKey(value = '') {
+  return String(value).trim()
+    .replace(/(壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|省|市)$/, '')
+    .trim();
+}
+
+/**
+ * 城市去掉尾缀「市」：广东存「东莞」、贵州存「贵阳市」，不归一化的话同一座城市会占两个选项，
+ * 选中其中一个就把另一半记录筛掉了。只处理 3 字以上，「沙市」这类本身以市结尾的地名不动。
+ */
+export function cityKey(value = '') {
+  const v = String(value).trim();
+  return v.length > 2 ? v.replace(/市$/, '').trim() : v;
+}
+
 /** 资源中心的六项筛选：关键词、标准大类、省份、城市（省份|城市）、评级、代工状态。 */
 export function filterResourceRows(rows = [], { keyword = '', category = '', province = '', city = '', rating = '', oem = '', kind = '' } = {}) {
   const kw = String(keyword).trim().toLowerCase();
   const [cityProvince, cityName] = String(city || '').split('|');
+  const wantedProvince = provinceKey(province);
+  const wantedCityProvince = provinceKey(cityProvince);
   return rows.filter((r) => {
     if (kind && factoryKind(r) !== kind) return false;
-    if (province && String(r.province || '').trim() !== province) return false;
-    if (cityProvince && String(r.province || '').trim() !== cityProvince) return false;
-    if (cityName && String(r.city || '').trim() !== cityName) return false;
+    if (wantedProvince && provinceKey(r.province) !== wantedProvince) return false;
+    // 城市本身带省份（省份|城市），两条条件必须同时成立，避免只按市名跨省误命中。
+    if (wantedCityProvince && provinceKey(r.province) !== wantedCityProvince) return false;
+    if (cityName && cityKey(r.city) !== cityKey(cityName)) return false;
     if (category && categoryOf(kind || factoryKind(r), r) !== category) return false;
     if (rating && (factoryRating(r) || 'unrated') !== rating) return false;
     if (oem && factoryOem(r) !== oem) return false;
@@ -321,29 +344,28 @@ export function filterResourceRows(rows = [], { keyword = '', category = '', pro
 /** 下拉选项的候选值与条数，带 count 提示，常用项排前面。 */
 export function resourceFacets(rows = [], kind = 'food') {
   const list = categoriesOf(kind);
-  const countBy = (pick) => {
-    const map = new Map();
-    for (const r of rows) {
-      const v = String(pick(r) || '').trim();
-      if (v) map.set(v, (map.get(v) || 0) + 1);
-    }
-    return [...map.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'))
-      .map(([name, count]) => ({ name, count }));
-  };
+  // 城市键统一用归一化省份：「广东|广州」与「广东省|广州」合成同一条，避免下拉里重复。
   const cities = new Map();
   for (const r of rows) {
-    const p = String(r.province || '').trim();
-    const c = String(r.city || '').trim();
+    const p = provinceKey(r.province);
+    const c = cityKey(r.city);
     if (!p || !c) continue;
     const key = `${p}|${c}`;
     cities.set(key, (cities.get(key) || 0) + 1);
   }
+  const provinceMap = new Map();
+  for (const r of rows) {
+    const key = provinceKey(r.province);
+    if (!key) continue;
+    provinceMap.set(key, (provinceMap.get(key) || 0) + 1);
+  }
   return {
     // 固定品类全部列出（顺序同参考页），条数为 0 的照样在列表里，筛选时不会“用着用着选项消失”。
     categories: list.map((name) => ({ name, count: rows.filter((r) => categoryOf(kind, r) === name).length })),
-    provinces: countBy((r) => r.province),
-    cities: [...cities.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, count })),
+    provinces: [...provinceMap.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'))
+      .map(([name, count]) => ({ name, count })),
+    cities: [...cities.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh')).map(([value, count]) => ({ value, count })),
   };
 }
 

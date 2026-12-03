@@ -1,6 +1,6 @@
 {
  "schema": "factory-batch/1",
- "batch_id": "20261203T091438Z-xkall13",
+ "batch_id": "20261203T091438Z-xkall13r",
  "created_at": "2026-12-03T09:14:38.488Z",
  "rule_version": "xkall1",
  "keywords": [
@@ -1301,7 +1301,7 @@
    "province": "甘肃",
    "city": "白银",
    "address": "甘肃省白银市白银区建设北路52号",
-   "credit_code": "916204026654235506",
+   "credit_code": "",
    "contact_name": "",
    "contact_phone": "",
    "products": "塑料瓶罐｜食品用塑料包装容器工具等制品 容器, 无汽饮料瓶，接触食品层材质：聚对苯二甲酸乙二醇酯（PET），工序：吹塑",
@@ -1322,7 +1322,7 @@
    "province": "甘肃",
    "city": "白银",
    "address": "甘肃省白银市白银区建设北路52号",
-   "credit_code": "916204026654235506",
+   "credit_code": "",
    "contact_name": "",
    "contact_phone": "",
    "products": "塑料瓶罐｜食品用塑料包装容器工具等制品 容器,油桶，接触食品层材质：聚对苯二甲酸乙二醇酯（PET）；工序：吹塑。**",

@@ -151,6 +151,31 @@ async function main() {
     // 同一批里不同来源页可能抽到同一家公司，先归并再提交，避免一次采集插出重复行。
     const { list: mergedCandidates, merged: mergedInBatch } = mergeBatchCandidates(candidates);
 
+    // collect_candidates 上有 (batch_id, dedupe_key) 唯一约束：同一批里出现同 key 两条，
+    // 整批直接 409 全丢（全国批次的 xkall10 / xkall13 就是这么废掉的）。
+    // 同 key 的成因是同名同省同市、又都没有信用代码的两个厂区——它们确实是两家，
+    // 但一张证一条记录的口径下只能留一条：保留字段更全的，证号合并留痕。
+    const byKey = new Map();
+    let mergedByKey = 0;
+    const score = (x) => ['address', 'products', 'contact_phone', 'contact_name', 'credit_code']
+      .reduce((s, k) => s + (String(x.payload?.[k] || '').trim() ? 1 : 0), 0);
+    for (const c of mergedCandidates) {
+      const hit = byKey.get(c.dedupe_key);
+      if (!hit) { byKey.set(c.dedupe_key, c); continue; }
+      const [keep, extra] = score(c) > score(hit) ? [c, hit] : [hit, c];
+      const certs = [keep.payload?.certifications, extra.payload?.certifications]
+        .map((v) => String(v || '').trim()).filter(Boolean);
+      if (certs.length > 1) {
+        const joined = [...new Set(certs.flatMap((v) => v.split('、')))].join('、').slice(0, 200);
+        keep.payload = { ...keep.payload, certifications: joined };
+        keep.certifications = joined;
+      }
+      byKey.set(c.dedupe_key, keep);
+      mergedByKey += 1;
+    }
+    const dedupedCandidates = [...byKey.values()];
+    if (mergedByKey) log(`批次 ${batch.batch_id}：同 key 收敛 ${mergedByKey} 条`);
+
     // 单批失败不再中断整个任务：29 个批次里坏一个，其余 28 个仍要入库，
     // 失败原因经 ::error:: 注解暴露出来，事后再单独补这一批。
     let result = null;
@@ -166,12 +191,12 @@ async function main() {
             keywords: JSON.stringify(batch.keywords),
             stats: JSON.stringify({
               ...batch.stats,
-              candidate_count: mergedCandidates.length,
+              candidate_count: dedupedCandidates.length,
               excluded_count: batch.factories.length - candidates.length - (batch._declined || 0),
               warnings: batch.warnings || [],
             }),
             leads: JSON.stringify(batch.leads),
-            candidates: mergedCandidates,
+            candidates: dedupedCandidates,
           },
         },
       });

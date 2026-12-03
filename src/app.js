@@ -21,6 +21,7 @@ import {
  factorySourceKind, lastCollectedAt, SOURCE_LABEL,
  factoryCategory, factoryRating, factoryOem, factoryQuality, factoryDetailFields,
  filterResourceRows, resourceFacets, resourceStats, paginateRows, RESOURCE_PAGE_SIZE,
+ factoryKind, kindCounts, categoriesOf, categoryOf, FACTORY_KINDS,
 } from './factory-view.js';
 
 // 首屏把已保存的风格落地（index.html 的内联脚本已先设过一次，这里补齐 meta 主题色与默认态）。
@@ -40,6 +41,8 @@ const icon = (name,size=16) => `<svg width="${size}" height="${size}" viewBox="0
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
+// 资源中心默认看哪一边：记住上次选择，但只认这两个值（乱写的一律回到食品工厂）。
+function readFactoryKind(){try{return localStorage.getItem('hqt-rc-kind')==='packaging'?'packaging':'food';}catch{return 'food';}}
 const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,
 // 2026-11-29 定版二：参数区两端都默认收起。用户要求「行情总览 / 系统设置 / 录入报价 / 导出数据 / 筛选」
 // 五个排在一条带子上，而五个下拉 + 搜索需要约 1000px、五个按钮已占 686px（内容区仅 1280px），
@@ -49,7 +52,8 @@ filtersOpen:false,
 // 历史查询条件常驻在卡片里；切页签、切栏目都不清掉，方便连续翻同一个关键词。
 improveTab:'open',improveQuery:{keyword:'',module:'',month:''},
 // 资源中心 · 工厂资源的筛选条件（只在本页有效，不进 URL，避免与行情筛选串味）。
-rcQuery:'',rcCategory:'',rcProvince:'',rcCity:'',rcRating:'',rcOem:'',rcQuick:'',rcPage:1};
+// rcKind 区分食品工厂 / 包材工厂，两套品类互不通用，所以切类型必须清掉品类条件。
+rcQuery:'',rcCategory:'',rcProvince:'',rcCity:'',rcRating:'',rcOem:'',rcQuick:'',rcPage:1,rcKind:readFactoryKind()};
 let data={products:[],quotes:[],leads:[]};
 let busy=false;
 let sessionStore;
@@ -108,13 +112,13 @@ function resourceCard(row) {
  const oemTag = oem === 'yes' ? '<span class="oem-yes">明确可代工</span>'
   : oem === 'no' ? '<span class="oem-no">暂不代工</span>' : '<span class="oem-pending">待确认</span>';
  // 参考页的这一行是「省 · 标准大类」，不是「省 · 市」。
- const location = [row.province, factoryCategory(row)].map((v) => String(v || '').trim()).filter(Boolean).join(' · ');
+ const location = [row.province, categoryOf(state.rcKind, row)].map((v) => String(v || '').trim()).filter(Boolean).join(' · ');
  return `<article class="resource-card" data-rc-detail="${id}">
     <div class="resource-card-top"><div>
       <button type="button" class="resource-card-name" data-rc-detail="${id}">${esc(row.name || '未填名称')}</button>
       ${row.credit_code ? `<div class="resource-card-code">${esc(row.credit_code)}</div>` : ''}
     </div><div class="resource-tags"><span class="rating-${rating || 'unrated'}">${rating ? `${rating}级` : '未评级'}</span>${oemTag}</div></div>
-    <div class="resource-product">${esc(row.products || factoryCategory(row) || '主营产品待补充')}</div>
+    <div class="resource-product">${esc(row.products || categoryOf(state.rcKind, row) || '主营产品待补充')}</div>
     <div class="resource-meta"><span>${esc(location || '地区与品类待补充')}</span><span>${esc(row.contact_phone || '电话待补充')}</span></div>
     <div class="resource-card-bottom"><span>${esc(row.contact_name || '联系人待补充')} · 完整度 ${q.score}%</span><button type="button" class="button secondary small" data-rc-edit="${id}">编辑</button></div>
   </article>`;
@@ -124,11 +128,13 @@ function resourceListHtml() {
  const rows = resourceRowsFiltered();
  if (!rows.length) {
   const needLogin = store.cloud && !store.role;
-  const empty = (data.factories || []).length
+  const kindLabel = state.rcKind === 'packaging' ? '包材工厂' : '食品工厂';
+  const hasAny = (data.factories || []).some((r) => factoryKind(r) === state.rcKind);
+  const empty = hasAny
    ? '没有找到匹配工厂<span>可调整关键词或筛选条件。</span>'
    : needLogin
-    ? '登录后才能读取工厂资料<span>工厂库含联系电话与联系人，只对已登录账号开放；先登录，这里就会显示。</span>'
-    : '工厂资料库还没有内容<span>自动采集每天北京时间 03:30 运行，跑完第一批后这里就会出现记录。</span>';
+    ? `登录后才能读取${kindLabel}资料<span>工厂库含联系电话与联系人，只对已登录账号开放；先登录，这里就会显示。</span>`
+    : `${kindLabel}资料库还没有内容<span>自动采集每天北京时间 03:30 运行，跑完第一批后这里就会出现记录。</span>`;
   return `<div class="resource-empty"><b>${empty.split('<span>')[0]}</b><span>${empty.split('<span>')[1] || ''}</span></div>`;
  }
  return paginateRows(rows, state.rcPage).rows.map(resourceCard).join('');
@@ -150,7 +156,7 @@ function resourcePagerHtml() {
 function resourceRowsFiltered() {
  return filterResourceRows(data.factories || [], {
   keyword: state.rcQuery, category: state.rcCategory, province: state.rcProvince,
-  city: state.rcCity, rating: state.rcRating, oem: state.rcOem,
+  city: state.rcCity, rating: state.rcRating, oem: state.rcOem, kind: state.rcKind,
  });
 }
 
@@ -167,15 +173,23 @@ function resourceFilterNote() {
 
 function resourceStatsHtml(stat) {
  const quick = (key, label, value, title) => `<div class="resource-stat-action${state.rcQuick === key ? ' active' : ''}" data-rc-quick="${key}" role="button" tabindex="0" title="${esc(title)}"><small>${label}</small><strong id="${key === 'all' ? 'resource-stat-total' : key === 'grade-a' ? 'resource-stat-grade-a' : 'resource-stat-oem'}">${value}</strong></div>`;
- return `<div class="resource-stats">${quick('all', '工厂资料', stat.total, '查看全部工厂')}${quick('grade-a', 'A 级工厂', stat.gradeA, '筛选 A 级工厂')}${quick('oem-yes', '明确可代工', stat.oem, '筛选明确可代工工厂')}<div><small>当前结果</small><strong id="resource-stat-results">${stat.matching}</strong></div></div>`;
+ const label = state.rcKind === 'packaging' ? '包材工厂' : '食品工厂';
+ return `<div class="resource-stats">${quick('all', label, stat.total, `查看全部${label}`)}${quick('grade-a', 'A 级工厂', stat.gradeA, '筛选 A 级工厂')}${quick('oem-yes', '明确可代工', stat.oem, '筛选明确可代工工厂')}<div><small>当前结果</small><strong id="resource-stat-results">${stat.matching}</strong></div></div>`;
+}
+
+// 两个切换按钮：条数直接写在按钮上，另一边的规模一眼可见，不用点进去才发现是空的。
+function resourceKindSwitch(all) {
+ const counts = kindCounts(all);
+ return `<div class="resource-kind-switch" role="tablist" aria-label="工厂类型">${FACTORY_KINDS.map((k) => `<button type="button" role="tab" data-rc-kind="${k.key}" class="${state.rcKind === k.key ? 'active' : ''}" aria-selected="${state.rcKind === k.key}">${k.label}<span>${counts[k.key] || 0}</span></button>`).join('')}</div>`;
 }
 
 function resources() {
  if (data.factoryError) {
   return `<section class="resource-center" data-resource-root><div class="resource-empty"><b>工厂资源库还没建好</b><span>数据库里还没有 <code>factory_resources</code> 表。执行一次 <code>supabase/migrations/20261202_factory_resources.sql</code>，这里就会开始显示数据；在那之前不影响行情、数据中心与系统设置。</span><span>数据库返回：${esc(String(data.factoryError).slice(0, 140))}</span></div></section>`;
  }
- const rows = data.factories || [];
- const facets = resourceFacets(rows);
+ const all = data.factories || [];
+ const rows = all.filter((r) => factoryKind(r) === state.rcKind);
+ const facets = resourceFacets(rows, state.rcKind);
  const filtered = resourceRowsFiltered();
  return `<section class="resource-center" data-resource-root>
   <header class="resource-actions">
@@ -188,6 +202,7 @@ function resources() {
       <button type="button" class="button" data-rc-action="template">下载导入模板</button>
     </div>
   </header>
+  ${resourceKindSwitch(all)}
   <div class="card resource-filter-panel">
     <div class="resource-search-bar">
       <div class="resource-search-box"><span>⌕</span><input id="resource-search" aria-label="搜索产品、工艺或工厂名称" type="search" placeholder="搜索产品、工艺或工厂名称" value="${esc(state.rcQuery)}"></div>
@@ -229,8 +244,9 @@ function resourceDetailDialog(row) {
  if (!host || !row) return;
  document.querySelector('#resource-detail-modal')?.remove();
  const source = row.source_sheet || SOURCE_LABEL[factorySourceKind(row.source_url)] || '自动采集';
+ const icon = factoryKind(row) === 'packaging' ? '📦' : '🏭';
  host.insertAdjacentHTML('beforeend', `<div class="modal-overlay show" id="resource-detail-modal"><div class="modal resource-detail-modal">
-   <div class="modal-title"><span>🏭 ${esc(row.name || '未填名称')}</span><span class="modal-close" data-rc-close="detail">✕</span></div>
+   <div class="modal-title"><span>${icon} ${esc(row.name || '未填名称')}</span><span class="modal-close" data-rc-close="detail">✕</span></div>
    <div class="resource-detail-sub">${esc(row.credit_code || '未设工厂编码')} · 来源：${esc(source)}</div>
    <div class="resource-detail-grid">${fields.map(([label, value]) => `<div><small>${esc(label)}</small><p>${esc(value)}</p></div>`).join('')}</div>
    <div class="modal-footer"><button class="btn" data-rc-close="detail">关闭</button></div>
@@ -240,16 +256,18 @@ function resourceDetailDialog(row) {
 function exportResourceCsv() {
  const rows = resourceRowsFiltered();
  if (!rows.length) { toast('当前筛选没有可导出的工厂'); return; }
- const header = ['工厂名称', '省份/地区', '城市', '工厂地址', '信用代码', '联系人', '联系电话', '主营产品', '标准大类', '体系认证', '生产许可证', '月/年产能', '工厂规模', '厂房面积', '人员数量', 'MOQ', '交货周期', '报价区间', '代工状态', '评级', '资料完整度', '来源', '来源链接', '采集时间'];
+ const header = ['工厂类型', '工厂名称', '省份/地区', '城市', '工厂地址', '信用代码', '联系人', '联系电话', '主营产品', '标准大类', '体系认证', '生产许可证', '月/年产能', '工厂规模', '厂房面积', '人员数量', 'MOQ', '交货周期', '报价区间', '代工状态', '评级', '资料完整度', '来源', '来源链接', '采集时间'];
  const lines = rows.map((r) => {
   const q = factoryQuality(r);
-  return [r.name, r.province, r.city, r.address, r.credit_code, r.contact_name, r.contact_phone, r.products,
-   factoryCategory(r), r.certifications, r.license, r.capacity, r.scale, r.area, r.personnel, r.moq,
+  const kind = factoryKind(r);
+  return [kind === 'packaging' ? '包材工厂' : '食品工厂', r.name, r.province, r.city, r.address, r.credit_code, r.contact_name, r.contact_phone, r.products,
+   categoryOf(kind, r), r.certifications, r.license, r.capacity, r.scale, r.area, r.personnel, r.moq,
    r.lead_time, r.price_range, { yes: '明确可代工', no: '暂不代工', pending: '待确认' }[factoryOem(r)],
    factoryRating(r) || '未评级', `${q.score}%`, r.source_sheet, r.source_url, r.collected_at];
  });
- download(`\uFEFF${[header, ...lines].map((r) => r.map(csvCell).join(',')).join('\r\n')}`, `工厂资源库-${dayString()}.csv`);
- toast(`已导出 ${rows.length} 家工厂`);
+ const kindName = state.rcKind === 'packaging' ? '包材工厂' : '食品工厂';
+ download(`\uFEFF${[header, ...lines].map((r) => r.map(csvCell).join(',')).join('\r\n')}`, `${kindName}资源库-${dayString()}.csv`);
+ toast(`已导出 ${rows.length} 家${kindName}`);
 }
 
 function downloadResourceTemplate() {
@@ -1124,6 +1142,10 @@ document.addEventListener('click',event=>{
  // 风格调改：点哪个就全站切哪个，选择只记在本机；重绘一次让卡片的选中态跟上。
  if(el.dataset.skinChoice) {const next=applySkin(el.dataset.skinChoice);render();toast(`已切换到「${skinLabel(next)}」`);return;}
  if(el.dataset.rcPage){state.rcPage=Math.max(1,Number(el.dataset.rcPage)||1);refreshFactoryResults();return;}
+ // 食品 / 包材切换：两套品类不通用，必须清掉品类与快捷筛选，关键词与地区保留（同一批人常两边都查）。
+ if(el.dataset.rcKind){const next=el.dataset.rcKind==='packaging'?'packaging':'food';
+  if(next!==state.rcKind){state.rcKind=next;state.rcCategory='';state.rcQuick='';state.rcPage=1;try{localStorage.setItem('hqt-rc-kind',next);}catch{}}
+  render();return;}
  if(el.dataset.rcQuick){const q=el.dataset.rcQuick;state.rcQuick=q;state.rcPage=1;
   state.rcRating=q==='grade-a'?'A':'';state.rcOem=q==='oem-yes'?'yes':'';
   render();return;}

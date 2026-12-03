@@ -35,6 +35,32 @@ body:has(main .resource-center) main.shell {
 
 .resource-actions { display:flex; align-items:center; justify-content:space-between; gap:14px; min-width:0; }
 .resource-actions h1 { flex:none; margin:0; font-size:26px; line-height:1.2; }
+
+/* 食品工厂 / 包材工厂：分段控件。按钮上带条数，另一边的规模不用点进去就能看到。
+   justify-self:start 是必须的——.resource-center 是 grid，否则整条会被拉满。 */
+.resource-kind-switch {
+  justify-self:start; display:inline-flex; align-items:center; gap:4px; padding:3px;
+  background:#eef2ef; border:1px solid var(--resource-line); border-radius:10px;
+}
+.resource-kind-switch button {
+  display:inline-flex; align-items:center; gap:7px; min-height:36px; padding:0 15px;
+  border:1px solid transparent; border-radius:7px; background:transparent;
+  color:#3f554a; font-size:14px; font-weight:600; cursor:pointer;
+}
+.resource-kind-switch button:hover:not(.active) { background:#e6ece8; }
+.resource-kind-switch button > span {
+  min-width:22px; padding:1px 6px; border-radius:999px; background:#dde6e0;
+  color:#3d5548; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; text-align:center;
+}
+.resource-kind-switch button.active {
+  background:var(--resource-surface); border-color:#aac7b5; color:var(--resource-accent);
+  box-shadow:0 1px 2px rgba(16,42,30,.06);
+}
+.resource-kind-switch button.active > span { background:var(--resource-accent); color:#fff; }
+@media (max-width:600px) {
+  .resource-kind-switch { display:flex; width:100%; }
+  .resource-kind-switch button { flex:1 1 0; justify-content:center; }
+}
 .resource-toolbar {
   display:flex;
   align-items:center;

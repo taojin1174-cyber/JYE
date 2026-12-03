@@ -488,13 +488,23 @@ async function readAll(table,order){
 // 只取最近的 N 行：日志类表（审计）历史越长越拖慢每次读库，界面也只展示最近 100 条。
 // 工厂资源只取页面要显示的列：整表 30 列里有一半（沟通记录、备注、评分）本页不用，
 // 跨境链路上少传一半字段，登录后第一屏就快一截。
-const FACTORY_COLUMNS='id,name,province,city,address,credit_code,contact_name,contact_phone,products,certifications,capacity,verify_status,data_origin,source_url,collected_at,last_checked_at';
+const FACTORY_COLUMNS='id,name,province,city,address,credit_code,contact_name,contact_phone,products,certifications,capacity,verify_status,data_origin,source_url,collected_at,last_checked_at,factory_kind';
+// 迁移没跑时（factory_kind 列还不存在）退回这一组列：页面照常能开，只是包材分类为空。
+const FACTORY_COLUMNS_LEGACY=FACTORY_COLUMNS.replace(',factory_kind','');
 async function readFactories(){
- const rows=[];
- for(let offset=0;;offset+=1000){
-  const page=await request(`/rest/v1/factory_resources?select=${FACTORY_COLUMNS}&order=id.asc&limit=1000&offset=${offset}`);
-  rows.push(...page);
-  if(page.length<1000)return rows;
+ const read=async(columns)=>{
+  const rows=[];
+  for(let offset=0;;offset+=1000){
+   const page=await request(`/rest/v1/factory_resources?select=${columns}&order=id.asc&limit=1000&offset=${offset}`);
+   rows.push(...page);
+   if(page.length<1000)return rows;
+  }
+ };
+ try{return await read(FACTORY_COLUMNS);}
+ catch(error){
+  // 部署先于数据库迁移是常态：新列不存在时不要整页报错，退回旧列即可。
+  if(!/factory_kind|42703|column .*does not exist/i.test(String(error&&error.message||'')))throw error;
+  return read(FACTORY_COLUMNS_LEGACY);
  }
 }
 async function readRecent(table,order,limit){return request(`/rest/v1/${table}?select=*&order=${order}.desc&limit=${limit}`);}

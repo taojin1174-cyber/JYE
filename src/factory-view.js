@@ -195,6 +195,61 @@ export function factoryCategory(row = {}) {
   return '其他';
 }
 
+// ---------- 工厂类型：食品工厂 / 包材工厂（2026-12-03 用户要求两个入口） ----------
+// 表上只加一列 factory_kind（food / packaging，默认 food），不拆两张表：
+// 两边的字段高度重合（名称、地区、地址、联系人、电话、认证、产能、MOQ），
+// 拆表会让"找一家供应商"变成跨表联合查询，得不偿失。品类清单各自独立。
+export const FACTORY_KINDS = [
+  { key: 'food', label: '食品工厂' },
+  { key: 'packaging', label: '包材工厂' },
+];
+
+/** 老数据没有这一列时一律当食品厂，不让历史记录从界面上消失。 */
+export function factoryKind(row = {}) {
+  return String(row.factory_kind || '').trim().toLowerCase() === 'packaging' ? 'packaging' : 'food';
+}
+
+// 包材按"采购时怎么叫"分类，不按行业统计口径分：买东西的人找的是纸箱、彩盒、卷膜，不是"纸和纸板容器制造业"。
+export const PACKAGING_CATEGORIES = [
+  '纸箱', '彩盒', '软包装', '塑料瓶罐', '玻璃瓶罐', '金属罐',
+  '标签', '吸塑内托', '泡沫缓冲', '收缩膜', '胶带', '纸袋', '其他',
+];
+
+// 同样是"先具体后宽泛"：软包装要先于塑料瓶罐（复合卷膜常被写成"塑料包装"）；
+// 彩盒要先于纸箱（卡盒厂也接外箱）；标签先于其他（不干胶常含"塑料"）。
+const PACKAGING_RULES = [
+  ['软包装', /复合袋|卷膜|软包|自立袋|三边封|四边封|八边封|中封|铝箔袋|镀铝|蒸煮袋|真空袋|包装膜|复合膜|塑塑|纸塑|封口膜|盖膜|肠衣膜/],
+  ['标签', /标签|不干胶|贴纸|标贴|商标|吊牌|套标|热缩标/],
+  ['彩盒', /彩盒|卡盒|纸盒|礼盒|精装盒|手工盒|天地盖|坑盒|展示盒|抽屉盒|书型盒/],
+  ['纸箱', /纸箱|瓦楞|外箱|carton|纸板|蜂窝纸|重型包装|周转箱/],
+  ['吸塑内托', /吸塑|泡壳|内托|塑料托盘|植绒|折边|吸塑盒|托盒/],
+  ['泡沫缓冲', /泡沫|eps|epe|珍珠棉|缓冲|发泡|气柱|气泡袋/],
+  ['收缩膜', /收缩膜|缠绕膜|pe膜|保鲜膜|拉伸膜|热收缩|打包膜/],
+  ['胶带', /胶带|封箱|打包带|捆扎|bopp/],
+  ['玻璃瓶罐', /玻璃瓶|玻璃罐|玻璃|晶白料|钠钙/],
+  ['金属罐', /马口铁|铁罐|金属罐|铝罐|易拉罐|三片罐|两片罐|铝盒|铝箔餐盒|金属盖|皇冠盖/],
+  ['塑料瓶罐', /pet|塑料瓶|塑瓶|瓶坯|hdpe|pp瓶|塑料罐|塑料桶|吹瓶|注塑|中空/],
+  ['纸袋', /纸袋|手提袋|淋膜袋|牛皮纸袋|食品纸袋|方底袋|尖底袋/],
+];
+
+export function packagingCategory(row = {}) {
+  const raw = String(row.products || '');
+  const marked = OFFICIAL_CATEGORY.exec(raw);
+  if (marked && PACKAGING_CATEGORIES.includes(marked[1]) && marked[1] !== '其他') return marked[1];
+  const text = `${raw} ${row.name || ''} ${row.source_sheet || ''}`;
+  for (const [name, re] of PACKAGING_RULES) if (re.test(text)) return name;
+  return '其他';
+}
+
+/** 一套接口两套品类：页面只认 kind，不关心底下是哪张规则表。 */
+export function categoriesOf(kind = 'food') {
+  return kind === 'packaging' ? PACKAGING_CATEGORIES : FACTORY_CATEGORIES;
+}
+
+export function categoryOf(kind, row = {}) {
+  return kind === 'packaging' ? packagingCategory(row) : factoryCategory(row);
+}
+
 /** 完整度：已填的原始字段占全部字段的百分比，与参考页「完整度 80%」同口径。 */
 export function factoryQuality(row = {}) {
   const missing = QUALITY_FIELDS.filter(([k]) => !String(row[k] ?? '').trim()).map(([, label]) => label);
@@ -208,14 +263,14 @@ export function factoryRegion(row = {}) {
 }
 
 /** 详情弹窗用的键值对，空值直接去掉（参考页同样是 filter 掉空字段再渲染）。 */
-export function factoryDetailFields(row = {}) {
+export function factoryDetailFields(row = {}, kind = factoryKind(row)) {
   const q = factoryQuality(row);
   const map = {
     region: factoryRegion(row),
     rating: ratingLabel(row),
     quality: `${q.score}%`,
     missing: q.missing.length ? q.missing.join('、') : '无',
-    category: factoryCategory(row),
+    category: categoryOf(kind, row),
     source_sheet: row.source_sheet,
     products: row.products,
     communication: row.communication,
@@ -237,14 +292,15 @@ export function factoryDetailFields(row = {}) {
 }
 
 /** 资源中心的六项筛选：关键词、标准大类、省份、城市（省份|城市）、评级、代工状态。 */
-export function filterResourceRows(rows = [], { keyword = '', category = '', province = '', city = '', rating = '', oem = '' } = {}) {
+export function filterResourceRows(rows = [], { keyword = '', category = '', province = '', city = '', rating = '', oem = '', kind = '' } = {}) {
   const kw = String(keyword).trim().toLowerCase();
   const [cityProvince, cityName] = String(city || '').split('|');
   return rows.filter((r) => {
+    if (kind && factoryKind(r) !== kind) return false;
     if (province && String(r.province || '').trim() !== province) return false;
     if (cityProvince && String(r.province || '').trim() !== cityProvince) return false;
     if (cityName && String(r.city || '').trim() !== cityName) return false;
-    if (category && factoryCategory(r) !== category) return false;
+    if (category && categoryOf(kind || factoryKind(r), r) !== category) return false;
     if (rating && (factoryRating(r) || 'unrated') !== rating) return false;
     if (oem && factoryOem(r) !== oem) return false;
     if (kw && !factoryHaystack(r).includes(kw)) return false;
@@ -253,7 +309,8 @@ export function filterResourceRows(rows = [], { keyword = '', category = '', pro
 }
 
 /** 下拉选项的候选值与条数，带 count 提示，常用项排前面。 */
-export function resourceFacets(rows = []) {
+export function resourceFacets(rows = [], kind = 'food') {
+  const list = categoriesOf(kind);
   const countBy = (pick) => {
     const map = new Map();
     for (const r of rows) {
@@ -273,8 +330,8 @@ export function resourceFacets(rows = []) {
     cities.set(key, (cities.get(key) || 0) + 1);
   }
   return {
-    // 固定 14 类全部列出（顺序同参考页），条数为 0 的照样在列表里，筛选时不会“用着用着选项消失”。
-    categories: FACTORY_CATEGORIES.map((name) => ({ name, count: rows.filter((r) => factoryCategory(r) === name).length })),
+    // 固定品类全部列出（顺序同参考页），条数为 0 的照样在列表里，筛选时不会“用着用着选项消失”。
+    categories: list.map((name) => ({ name, count: rows.filter((r) => categoryOf(kind, r) === name).length })),
     provinces: countBy((r) => r.province),
     cities: [...cities.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, count })),
   };
@@ -294,4 +351,11 @@ export function resourceStats(rows = [], matching = 0) {
     oem: rows.filter((r) => factoryOem(r) === 'yes').length,
     matching,
   };
+}
+
+/** 两个切换按钮上的条数。切到另一边也能立刻看到那边有多少家，不用点进去才发现是空的。 */
+export function kindCounts(rows = []) {
+  const out = { food: 0, packaging: 0 };
+  for (const r of rows) out[factoryKind(r)] += 1;
+  return out;
 }

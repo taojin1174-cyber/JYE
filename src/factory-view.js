@@ -205,8 +205,16 @@ export const FACTORY_KINDS = [
 ];
 
 /** 老数据没有这一列时一律当食品厂，不让历史记录从界面上消失。 */
+/**
+ * 工厂类型。优先用数据库列；列还没上线时（迁移未执行）回退看产品名前缀——
+ * 采集器给包材写的 products 一定是「包材品类｜明细」，食品写的是「腊味｜明细」，
+ * 两套品类没有交集，所以这个回退不会把食品误判成包材。
+ */
 export function factoryKind(row = {}) {
-  return String(row.factory_kind || '').trim().toLowerCase() === 'packaging' ? 'packaging' : 'food';
+  const explicit = String(row.factory_kind || '').trim().toLowerCase();
+  if (explicit === 'packaging' || explicit === 'food') return explicit;
+  const prefix = /^([^｜|]{1,8})[｜|]/.exec(String(row.products || ''));
+  return prefix && PACKAGING_CATEGORIES.includes(prefix[1]) ? 'packaging' : 'food';
 }
 
 // 包材按"采购时怎么叫"分类，不按行业统计口径分：买东西的人找的是纸箱、彩盒、卷膜，不是"纸和纸板容器制造业"。

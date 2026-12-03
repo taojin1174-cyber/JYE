@@ -140,6 +140,8 @@ async function main() {
         collected_at: f.collected_at || '',
         match_factory_id: match.factory_id ?? null,
         match_reason: match.reason || '',
+        // 入库函数从候选顶层取该值决定 food / packaging（见 20261203_factory_kind.sql）。
+        factory_kind: f.factory_kind || 'food',
         payload: f,
       });
     }

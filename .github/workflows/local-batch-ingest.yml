@@ -1,0 +1,78 @@
+name: local-batch-ingest
+
+# 本地采集器批次入库
+#
+# 用途：笔记本上跑「资源中心本地数据采集器」抓到的官方名单，先在本地落成
+# 未签名批次（本机没有签名私钥），推到这个仓库的 local-batches/ 下，
+# 由这条工作流补签、验签、判重、写库。
+#
+# 为什么不直接在本机写库：service_role 密钥只存在于仓库 Secrets，
+# 本机只有前端公开的匿名密钥，写库会被 RLS 直接拒绝。
+#
+# 触发方式：① 推 local-batches/** 时自动；② 手动 workflow_dispatch。
+# 入库完成后 local-batches/ 里的文件可以删掉（数据已在库里），也可以留着当留痕。
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - 'local-batches/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-batch-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: '22'
+
+      # 结构自检：没有 factory_kind 列就停在这里，不写任何数据
+      - name: Check schema
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/check-factory-kind.mjs
+
+      # 本地批次是明文，这里用 Secrets 里的私钥补签
+      - name: Sign local batches
+        env:
+          SIGNING_PRIVATE_KEY: ${{ secrets.SIGNING_PRIVATE_KEY }}
+          IN_DIR: local-batches
+          OUT_DIR: .factory-inbox/batches
+        run: node scripts/sign-local-batches.mjs
+
+      # 走与线上采集完全相同的一条通道：验签 → 判重 → 入库
+      - name: Ingest to database
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FACTORY_INBOX_PUBKEY: ${{ secrets.FACTORY_INBOX_PUBKEY }}
+          INBOX_DIR: .factory-inbox
+          INGEST_LIMIT: '20'
+        run: node scripts/factory-ingest.mjs
+
+      - name: Keep batch files for troubleshooting
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: local-batch-ingest-${{ github.run_id }}
+          path: |
+            .factory-inbox/batches
+            .factory-inbox/processed
+          retention-days: 7
+          if-no-files-found: ignore
+          include-hidden-files: true

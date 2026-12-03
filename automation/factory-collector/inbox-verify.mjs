@@ -62,6 +62,8 @@ const isIso = (s) => typeof s === 'string' && s.length <= 40 && !Number.isNaN(Da
 const FIELD_MAX = {
   name: 80, province: 20, city: 30, address: 200, credit_code: 18, contact_name: 40,
   contact_phone: 100, products: 500, certifications: 500, capacity: 500,
+  // 工厂类型：食品 / 包材。缺省一律 food，老批次（没有这个字段）行为完全不变。
+  factory_kind: 16,
 };
 const EVIDENCE_MAX = 120;
 const STAT_NUM = [
@@ -88,6 +90,8 @@ export function validateBatch(p) {
       if (v.length > max) { warnings.push(`第 ${i + 1} 条的 ${k} 过长，已清空`); out[k] = ''; } else out[k] = v;
     }
     if (!out.name) { warnings.push(`第 ${i + 1} 条没有名称，已丢弃`); continue; }
+    // 只认 packaging；空或未知值都落到 food，与数据库默认值一致，老批次不受影响。
+    out.factory_kind = out.factory_kind === 'packaging' ? 'packaging' : 'food';
     out.credit_code = out.credit_code.toUpperCase();
     if (out.credit_code && !validateCreditCode(out.credit_code)) { warnings.push(`第 ${i + 1} 条的信用代码不合法，已清空`); out.credit_code = ''; }
     if (typeof f.source_url !== 'string' || f.source_url.length > 500 || !isHttpUrl(f.source_url)) { warnings.push(`第 ${i + 1} 条来源网址不合法，已丢弃`); continue; }

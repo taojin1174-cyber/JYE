@@ -22,7 +22,9 @@ const INBOX = process.env.INBOX_DIR || '.factory-inbox';
 const LIMIT = Number(process.env.INGEST_LIMIT || 5);
 
 const log = (...a) => console.log(...a);
-const fail = (msg) => { console.error(msg); process.exitCode = 1; };
+// 失败信息同时走 ::error:: 注解：workflow 日志要 admin 权限才能下载，
+// 但注解在公开仓库里可读（/check-runs/{id}/annotations），排查时不用等用户截图。
+const fail = (msg) => { console.error(msg); console.error(`::error::${String(msg).replace(/\n/g, ' ')}`); process.exitCode = 1; };
 
 if (!SUPABASE_URL || !SERVICE_KEY) fail('缺少 SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY');
 if (!PUBKEY) fail('缺少 FACTORY_INBOX_PUBKEY（验签公钥）');
@@ -149,26 +151,35 @@ async function main() {
     // 同一批里不同来源页可能抽到同一家公司，先归并再提交，避免一次采集插出重复行。
     const { list: mergedCandidates, merged: mergedInBatch } = mergeBatchCandidates(candidates);
 
-    const result = await request('/rest/v1/rpc/apply_factory_batch', {
-      method: 'POST',
-      body: {
-        p_batch: {
-          batch_id: batch.batch_id,
-          created_at: batch.created_at,
-          rule_version: batch.rule_version,
-          file_sha256: fileSha256,
-          keywords: JSON.stringify(batch.keywords),
-          stats: JSON.stringify({
-            ...batch.stats,
-            candidate_count: mergedCandidates.length,
-            excluded_count: batch.factories.length - candidates.length - (batch._declined || 0),
-            warnings: batch.warnings || [],
-          }),
-          leads: JSON.stringify(batch.leads),
-          candidates: mergedCandidates,
+    // 单批失败不再中断整个任务：29 个批次里坏一个，其余 28 个仍要入库，
+    // 失败原因经 ::error:: 注解暴露出来，事后再单独补这一批。
+    let result = null;
+    try {
+      result = await request('/rest/v1/rpc/apply_factory_batch', {
+        method: 'POST',
+        body: {
+          p_batch: {
+            batch_id: batch.batch_id,
+            created_at: batch.created_at,
+            rule_version: batch.rule_version,
+            file_sha256: fileSha256,
+            keywords: JSON.stringify(batch.keywords),
+            stats: JSON.stringify({
+              ...batch.stats,
+              candidate_count: mergedCandidates.length,
+              excluded_count: batch.factories.length - candidates.length - (batch._declined || 0),
+              warnings: batch.warnings || [],
+            }),
+            leads: JSON.stringify(batch.leads),
+            candidates: mergedCandidates,
+          },
         },
-      },
-    });
+      });
+    } catch (error) {
+      const detail = String(error?.message || error).replace(/\s+/g, ' ').slice(0, 240);
+      fail(`批次 ${batch.batch_id}（${batch.factories.length} 条）入库失败：${detail}`);
+      continue;
+    }
 
     if (result?.duplicate) {
       log(`批次 ${batch.batch_id} 已入库过，跳过`);

@@ -65,7 +65,7 @@ const cases = [
   // 2026-11-28 采购比价并入总览：一页里既有筛选行、品类卡片、走势，也有原来的报价表。
   // 参数区默认收起，首屏只有顶栏一行入口；下拉里的「全部品类」要点筛选才出现。
   // 2026-11-30 需求：录入报价 / 导出数据挪进「系统设置」，总览顶栏只留两个页签 + 筛选。
-  ['overview', ['均价走势', '供货报价', '筛选', '记录改进方案']],
+  ['overview', ['均价走势', '供货报价', '筛选', '改进']],
   ['compare', ['供货报价']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
   // 2026-12-01 风格调改：基础设置顶部一张卡，两个风格点哪个全站切哪个。
@@ -120,16 +120,20 @@ test('1201-02/03 数据中心：来源目录与线索标题默认折叠', async 
   assert.match(html, /class="lead-title-clamp"/, '收起态应显示两行截断标题');
 });
 
-test('改进建议：管理员两页都有右下角悬浮球，面板写明自动归入的版块', async () => {
+test('改进建议：右下角用明确的文字按钮，面板写明自动归入的版块', async () => {
   const app = stubDom('#overview');
   await import('../src/app.js?route=note-orb');
   const html = app.innerHTML;
-  assert.match(html, /class="note-orb"/, '管理员应看到右下角悬浮球');
+  assert.match(html, /class="note-orb"/, '管理员应看到右下角改进入口');
   assert.match(html, /data-action="note-toggle"[^>]*aria-expanded="false"/, '默认收起，且有展开状态');
+  assert.match(html, /aria-controls="improve-note-panel"/, '按钮应控制完整改进面板');
+  assert.match(html, /id="improve-note-panel"/, '面板需要稳定 id 供辅助技术定位');
+  assert.match(html, /class="note-label">改进</, '入口用文字说明用途，不再只放一个猜不透的图标');
+  assert.doesNotMatch(html, /class="note-ring"/, '去掉持续旋转的装饰环');
   assert.match(html, /id="improve-form"/, '点开只留一个输入框和提交');
   // 版块自动识别：总览页记的就归到行情总览，不需要使用者自己选。
   assert.match(html, /class="note-spot"[^>]*>行情总览/);
-  assert.match(html, /data-action="note-history"[^>]*>查历史记录/, '悬浮球直接给历史查询入口，不再让人去设置里翻');
+  assert.match(html, /data-action="note-history"[^>]*>查看全部改进/, '入口直接给历史查询入口，不再让人去设置里翻');
   assert.match(html, /class="shell has-note"/, '页脚要给悬浮球让出位置');
   assert.doesNotMatch(html, /<select[^>]*improve-form|name="module"/, '不再让使用者手选版块');
 });
@@ -855,6 +859,8 @@ test('供货报价表只列产品、供应商与地区、元/市斤价，其余�
   assert.match(table, /一级白条鸭/, '供应商照常显示');
   assert.match(table, /山东 · 聊城市/, '地区与供应商同一格');
   assert.match(table, /2\.10/, '价格按元/市斤显示（4.2 元/kg = 2.1 元/斤）');
+  assert.match(table, /1 个有效样本 · 近 7 天/, '数字旁必须写明当前周期和去重口径');
+  assert.match(table, /同规格、地区、供应商取最新一条/, '表尾说明样本为什么会少于总报价数');
   assert.doesNotMatch(table, /采购条件|报价日 \/ 有效期/, '这两列已移出表格');
   assert.doesNotMatch(table, /tel:/, '联系方式不再出现在表格里');
 });

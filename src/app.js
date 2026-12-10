@@ -195,8 +195,11 @@ function rcCityOptions(cities, province) {
 }
 
 function resources() {
+ if (!data.factoriesLoaded && !data.factoryError) {
+  return `<section class="resource-center" data-resource-root><div class="resource-empty"><b>正在载入工厂资源</b><span>首次进入资源中心需要读取一次工厂库，读取完成后筛选和翻页都在本机完成。</span></div></section>`;
+ }
  if (data.factoryError) {
-  return `<section class="resource-center" data-resource-root><div class="resource-empty"><b>工厂资源库还没建好</b><span>数据库里还没有 <code>factory_resources</code> 表。执行一次 <code>supabase/migrations/20261202_factory_resources.sql</code>，这里就会开始显示数据；在那之前不影响行情、数据中心与系统设置。</span><span>数据库返回：${esc(String(data.factoryError).slice(0, 140))}</span></div></section>`;
+  return `<section class="resource-center" data-resource-root><div class="resource-empty"><b>工厂资源加载失败</b><span>行情总览不受影响。网络恢复后可重新读取工厂库。</span><span>数据库返回：${esc(String(data.factoryError).slice(0, 140))}</span><button class="btn small" data-action="retry-data">重新加载</button></div></section>`;
  }
  const all = data.factories || [];
  const rows = all.filter((r) => factoryKind(r) === state.rcKind);
@@ -761,6 +764,12 @@ function dataHealthCard() {
 }
 
 function sourcesPage() {
+ if (!data.leadsLoaded && !data.leadsError) {
+  return `<section class="panel"><div class="empty">正在读取采集线索与数据中心…</div></section>`;
+ }
+ if (data.leadsError) {
+  return `<section class="panel"><div class="empty">采集线索加载失败：${esc(data.leadsError)}<div style="margin-top:12px"><button class="btn small" data-action="retry-data">重新加载</button></div></div></section>`;
+ }
  // 已入库的线索不消失，沉到列表末尾并标注，方便接着核下一条；忽略 / 删除仍由「已处理」统一管理。
  const allLeads=data.leads||[];
  // 发布时间范围：采集会抓到多年前的行情文章，默认只看近 30 天，更早的折叠起来（不算删除）。
@@ -1291,8 +1300,16 @@ document.addEventListener('click',event=>{
  if(action==='managed-leads')managedLeadsDialog();
  if(action==='manage-categories')categoryDialog();
  if(action==='import-backup')document.querySelector('#import-backup-file')?.click();
- if(action==='export'){if(state.page==='settings')exportForm();else exportData();}
- if(action==='backup')download(store.backup(),`肉价通-完整备份-${dayString()}.json`,'application/json');
+ if(action==='export'){
+  if(state.page==='settings')execute(async()=>{data=await store.loadLeads();exportForm();},el);
+  else exportData();
+ }
+ if(action==='backup')execute(async()=>{
+  data=await store.loadLeads();
+  data=await store.loadFactories();
+  download(store.backup(),`肉价通-完整备份-${dayString()}.json`,'application/json');
+ },el);
+ if(action==='retry-data')execute(async()=>{await loadCurrentPageData({force:true});},el);
  if(action==='lock-access')execute(async()=>{settingsAccess.lock();accessGate.lock();if(store.cloud)await store.logout();dialog.close();accessPage();toast('已退出访问，需重新输入密码');},el);
  if(action==='reset-filters')changeValue({category:'',product:'',province:'',source:'',search:'',basis:'factory',days:7,sort:'price',sortDir:'asc'});
  // 展开 / 收起参数区：只替换参数容器本身，走势图与报价表不重画，避免白闪；
@@ -1403,6 +1420,7 @@ document.addEventListener('submit',event=>{
    form.reset();
    if(!await settingsAccess.unlock(password)) {form.querySelector('input').focus();throw new Error('密码不正确，请重新输入');}
    render();
+   void loadCurrentPageData();
   }
   if(form.id==='improve-form') {
    if(!admin())throw new Error('只有管理员可以记录改进建议');
@@ -1520,7 +1538,7 @@ function accessPage(error='') {
 async function boot() {
  // 入库等写操作先把结果落到内存立即显示，后台再静默同步一次；同步完成时只重绘列表，不动已打开的弹窗。
  store.onRefresh=next=>{data=next;render();};
- try {const result=await store.init();if(result){data=result;render();focusOldAccountLink();/* 首屏先出来，再补白条线索的自动入库，避免和首屏抢跨境链路 */setTimeout(autoImportLeads,800);}else loginPage();}
+ try {const result=await store.init();if(result){data=result;render();focusOldAccountLink();void loadCurrentPageData();}else loginPage();}
  catch(error) {
   if(store.cloud)loginPage(error.message);
   else app.innerHTML=`<div class="error-panel"><h1>暂时无法读取数据</h1><p>${esc(error.message)}</p><button class="btn" onclick="location.reload()">重新打开</button></div>`;
@@ -1574,6 +1592,23 @@ function installZoomReset(){
  document.addEventListener('touchmove',event=>{if(event.touches.length===1) reset();},{passive:true});
 }
 
-window.addEventListener('hashchange',()=>{readRoute();if(store.role){render();syncImprovementsOnce();focusOldAccountLink();}});
+async function loadCurrentPageData({force=false}={}){
+ if(!store.cloud||!store.role)return data;
+ const needLeads=state.page==='settings'&&settingsAccess.isUnlocked()&&state.settingsView==='sources'&&(force||!data.leadsLoaded);
+ const needFactories=state.page==='resources'&&(force||!data.factoriesLoaded);
+ if(!needLeads&&!needFactories)return data;
+ render();
+ if(needLeads){
+  data=await store.loadLeads({force});
+  render();
+  if(data.leadsLoaded)setTimeout(autoImportLeads,0);
+ }
+ if(needFactories){
+  data=await store.loadFactories({force});
+  render();
+ }
+ return data;
+}
+window.addEventListener('hashchange',()=>{readRoute();if(store.role){render();syncImprovementsOnce();focusOldAccountLink();void loadCurrentPageData();}});
 installZoomReset();
 if(accessGate.isUnlocked())await boot();else accessPage();

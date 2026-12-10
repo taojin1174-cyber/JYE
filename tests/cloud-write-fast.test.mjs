@@ -50,6 +50,7 @@ globalThis.fetch = async (input, init = {}) => {
 
 const { store } = await import('../src/store.js');
 await store.login('口令');
+await store.loadLeads();
 
 test('写库成功后立即返回本地结果，不再整库重读第二遍', async () => {
   calls.length = 0;

@@ -58,6 +58,7 @@ globalThis.fetch = async (input, init = {}) => {
 
 const { store } = await import('../src/store.js');
 await store.login('口令');
+await store.loadLeads();
 
 const quote = (id, leadId, productId) => ({
   id, product_id: productId, supplier: '王老板（供货方）', province: '山东', city: '聊城市',

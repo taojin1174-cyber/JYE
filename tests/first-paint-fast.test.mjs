@@ -77,7 +77,11 @@ test('身份校验与基础表同时发出，不互相排队', async () => {
   assert.ok(Math.abs(firstBase - role.at) < 30, 'role 校验同样应并排发出');
 });
 
-test('线索表分页一次并发 4 页', async () => {
+test('首屏不读线索；进入数据中心后分页一次并发 4 页', async () => {
+  assert.equal(clock.filter(c => c.path === '/rest/v1/collection_items').length, 0, '行情首屏不应读取完整线索表');
+  clock.length = 0;
+  calls.length = 0;
+  view = await store.loadLeads();
   const items = clock.filter(c => c.path === '/rest/v1/collection_items');
   const offsets = items.map(c => Number(new URLSearchParams(c.search).get('offset')));
   assert.deepEqual(offsets.slice(0, 4).sort((a, b) => a - b), [0, 1000, 2000, 3000], '第一轮应同时取 4 页');

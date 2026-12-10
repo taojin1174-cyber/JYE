@@ -22,7 +22,16 @@ const decodeRef=ref=>{
 };
 let session;
 try{session=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');}catch{session=null;}
-let data,refreshTask,refreshTimer;
+function emptyData(){
+  return {
+    products:[],quotes:[],leads:[],deletionRequests:[],audit:[],members:[],
+    improvements:[],improveHistory:[],factories:[],batches:[],
+  };
+}
+let data=emptyData(),refreshTask,refreshTimer;
+let leadsLoadTask=null,factoryLoadTask=null;
+let leadsLoaded=false,factoriesLoaded=false;
+let leadsError='',factoryError='';
 const demoMembers=['admin','editor','viewer'].map(role=>({id:`demo-${role}`,email:`${role}@demo.invalid`,display_name:{admin:'演示管理员',editor:'演示录入员工',viewer:'演示只读成员'}[role],role,active:true,...defaultPermissions(role)}));
 export const store={
   cloud,trial:!cloud&&config.localTrial===true,role:cloud?null:'admin',user:null,member:cloud?null:demoMembers[0],discovery:null,requiresPasswordChange:false,improveOffline:false,
@@ -37,6 +46,7 @@ export const store={
       if(!Array.isArray(data?.quotes)||!Array.isArray(data?.products))throw new Error('本机数据格式不正确');
       if(config.localTrial)this.member={id:'local-owner',display_name:'本机操作者',email:'',role:'admin',active:true,...defaultPermissions('admin')};
       data.deletionRequests||=[];data.audit||=[];data.improvements=readLocalImprovements();data.improveHistory=readLocalImproveArchive();data.members=config.localTrial?[this.member]:structuredClone(demoMembers);this.user={id:this.member.id,email:this.member.email};
+      leadsLoaded=true;factoriesLoaded=true;leadsError='';factoryError='';
       await mergeDiscovery();return viewData();
     }
     if(!session)return null;
@@ -55,17 +65,12 @@ export const store={
   },
   async reload(){
     if(!cloud)return viewData();
-    // 跨境链路每次往返 0.5～1 秒，串行几步就等于让用户多等几秒。
-    // 身份查询与四张基础表互不依赖：表能不能看由 RLS 按登录身份判定，不需要客户端先知道 role，
-    // 因此一起发出；审计与成员名单要用 role 决定，等 members 到手后再补，与基础表并发重叠。
+    // 跨境链路每次往返 0.5～1 秒。首屏只读行情必需的数据；完整线索和工厂库
+    // 分别由 loadLeads / loadFactories 在进入对应页面后按需读取。
     const profileTask=request(`/rest/v1/members?id=eq.${encodeURIComponent(this.user.id)}&select=*`);
     const roleTask=request('/rest/v1/rpc/member_role',{method:'POST',body:{}}).then(value=>({value}),error=>({error}));
-    const baseTask=Promise.all([readAll('products','name'),readAll('quotes','created_at'),readAll('collection_items','fetched_at'),readAll('deletion_requests','created_at')]);
+    const baseTask=Promise.all([readAll('products','name'),readAll('quotes','created_at'),readAll('deletion_requests','created_at')]);
     baseTask.catch(()=>{}); // 下面有提前返回的分支，避免出现未处理的拒绝
-    // 工厂资源库（2026-12-02）：资源中心用。表可能还没建（用户要跑一次迁移），
-    // 失败不能连累行情与设置，因此单独捕获，页面按「未建表」提示，不当成整页错误。
-    const factoryTask=readFactories().then(rows=>({rows}),error=>({error}));
-    const batchTask=readAll('collect_batches','id').then(rows=>({rows:rows.slice(-20)}),error=>({error}));
     const profileRows=await profileTask;
     this.member=profileRows[0];this.role=this.member?.role;
     if(!this.member?.active){this.clearSession();throw new Error('账号未获授权或已停用，请联系管理员');}
@@ -77,13 +82,55 @@ export const store={
     // 审计只用于「最近操作」展示（team-ui 取前 100 条），没必要每次翻完整个历史表。
     const extrasTask=this.role==='admin'?Promise.all([readRecent('management_audit','created_at',200),readAll('members','created_at'),loadImprovements()]):Promise.resolve([[],[this.member],{open:[],archived:[]}]);
     extrasTask.catch(()=>{});
-    const [products,quotes,leads,deletionRequests]=await baseTask;
-    const [factoryRes,batchRes]=await Promise.all([factoryTask,batchTask]);
+    const [products,quotes,deletionRequests]=await baseTask;
     const [audit,members,notes]=await extrasTask;
-    // 待处理与已归档分开存：卡片默认只显示待处理，历史是留底查询，不参与「复制并清空」。
-    data={products,quotes,leads,deletionRequests,audit,members,improvements:notes.open,improveHistory:notes.archived,
-      factories:factoryRes.rows||[],batches:batchRes.rows||[],
-      factoryError:factoryRes.error?String(factoryRes.error.message||factoryRes.error):''};return viewData();
+    // 已加载的重数据在普通刷新时保留，不能被只读首屏的空数组覆盖。
+    data={...emptyData(),products,quotes,deletionRequests,audit,members,improvements:notes.open,improveHistory:notes.archived,
+      leads:data.leads||[],factories:data.factories||[],batches:data.batches||[]};return viewData();
+  },
+  // 完整采集线索供数据中心、自动入库和导出使用。只加载一次，并发调用共享同一任务。
+  async loadLeads({force=false}={}){
+    if(!cloud){leadsLoaded=true;return viewData();}
+    if(leadsLoaded&&!force&&!leadsError)return viewData();
+    if(leadsLoadTask)return leadsLoadTask;
+    leadsError='';
+    const task=(async()=>{
+      try{
+        const [leads,batches]=await Promise.all([readAll('collection_items','fetched_at'),readAll('collect_batches','id')]);
+        data.leads=leads;data.batches=batches.slice(-20);
+        await mergeDiscovery();
+        leadsLoaded=true;
+        return viewData();
+      }catch(error){
+        leadsError=String(error?.message||error);
+        return viewData();
+      }finally{
+        leadsLoadTask=null;
+      }
+    })();
+    leadsLoadTask=task;
+    return task;
+  },
+  // 工厂库只在进入资源中心时加载。加载结果保留在内存，筛选和翻页不再请求数据库。
+  async loadFactories({force=false}={}){
+    if(!cloud){factoriesLoaded=true;return viewData();}
+    if(factoriesLoaded&&!force&&!factoryError)return viewData();
+    if(factoryLoadTask)return factoryLoadTask;
+    factoryError='';
+    const task=(async()=>{
+      try{
+        data.factories=await readFactories();
+        factoriesLoaded=true;
+        return viewData();
+      }catch(error){
+        factoryError=String(error?.message||error);
+        return viewData();
+      }finally{
+        factoryLoadTask=null;
+      }
+    })();
+    factoryLoadTask=task;
+    return task;
   },
   // 写库成功后不再让用户干等一次全量重读（跨境链路 5～12 秒）。
   // 先把结果落到内存、界面立即更新，再在后台静默同步一次，补上数据库生成的字段。
@@ -112,7 +159,7 @@ export const store={
     try{return await this.init();}
     catch(error){throw new Error(`已通过口令验证，但数据加载失败：${error.message}`);}
   },
-  clearSession(){session=null;data=null;this.user=null;this.member=null;this.role=null;this.requiresPasswordChange=false;localStorage.removeItem(SESSION_KEY);},
+  clearSession(){session=null;data=emptyData();leadsLoadTask=null;factoryLoadTask=null;leadsLoaded=false;factoriesLoaded=false;leadsError='';factoryError='';this.user=null;this.member=null;this.role=null;this.requiresPasswordChange=false;localStorage.removeItem(SESSION_KEY);},
   async logout(){try{if(cloud&&session)await request('/auth/v1/logout',{method:'POST'});}catch{}finally{this.clearSession();}},
   setDemoRole(role){if(cloud)throw new Error('正式账号不能切换身份');const member=demoMembers.find(m=>m.role===role);if(!member)throw new Error('演示角色无效');this.member=member;this.role=role;this.user={id:member.id,email:member.email};return viewData();},
   // 改进建议：管理员在页面右下角随手记，汇总在「系统设置 · 基础设置」。
@@ -474,17 +521,17 @@ async function pushBackupToCloud(raw){
  }
  return {products:products.length,quotes:inserted,failed};
 }
-// 分页读全量：过去一页读完才发下一页，跨境每页都要重等一次往返。
-// 改成每批 4 页并发：2155 条线索从 2.1 秒降到 1.1 秒左右，多出的空页请求体积可忽略。
+// 分页读全量：每批 4 页并发，避免跨境链路逐页排队。
 const READ_PAGE=1000, READ_BATCH=4, READ_BATCH_MAX=100;
-async function readAll(table,order){
-  const rows=[],pageUrl=offset=>`/rest/v1/${table}?select=*&order=${order}.asc,id.asc&limit=${READ_PAGE}&offset=${offset}`;
-  for(let start=0;start<READ_BATCH_MAX;start+=READ_BATCH){
-    const pages=await Promise.all(Array.from({length:READ_BATCH},(_,i)=>request(pageUrl((start+i)*READ_PAGE))));
-    for(const page of pages){rows.push(...page);if(page.length<READ_PAGE)return rows;}
+async function readPages(table,{select='*',order='id',batch=READ_BATCH,page=READ_PAGE,maxPages=READ_BATCH_MAX}={}){
+  const rows=[],pageUrl=offset=>`/rest/v1/${table}?select=${select}&order=${order}.asc,id.asc&limit=${page}&offset=${offset}`;
+  for(let start=0;start<maxPages;start+=batch){
+    const pages=await Promise.all(Array.from({length:batch},(_,i)=>request(pageUrl((start+i)*page))));
+    for(const part of pages){rows.push(...part);if(part.length<page)return rows;}
   }
   throw new Error('数据量超出单次读取上限，请缩小时间范围后重试');
 }
+async function readAll(table,order){return readPages(table,{order});}
 // 只取最近的 N 行：日志类表（审计）历史越长越拖慢每次读库，界面也只展示最近 100 条。
 // 工厂资源只取页面要显示的列：整表 30 列里有一半（沟通记录、备注、评分）本页不用，
 // 跨境链路上少传一半字段，登录后第一屏就快一截。
@@ -492,14 +539,7 @@ const FACTORY_COLUMNS='id,name,province,city,address,credit_code,contact_name,co
 // 迁移没跑时（factory_kind 列还不存在）退回这一组列：页面照常能开，只是包材分类为空。
 const FACTORY_COLUMNS_LEGACY=FACTORY_COLUMNS.replace(',factory_kind','');
 async function readFactories(){
- const read=async(columns)=>{
-  const rows=[];
-  for(let offset=0;;offset+=1000){
-   const page=await request(`/rest/v1/factory_resources?select=${columns}&order=id.asc&limit=1000&offset=${offset}`);
-   rows.push(...page);
-   if(page.length<1000)return rows;
-  }
- };
+ const read=columns=>readPages('factory_resources',{select:columns,order:'id'});
  try{return await read(FACTORY_COLUMNS);}
  catch(error){
   // 部署先于数据库迁移是常态：新列不存在时不要整页报错，退回旧列即可。
@@ -571,7 +611,11 @@ function viewData(){
  // 价格口径自检：历史里「元/斤当元/kg」「元/kg当元/斤」的误录，在读取时按倍数还原。
  // 只改交给页面的副本，data.quotes 与云端一个字节都不动；原值留在 priceFix 里可回查。
  const units=withUnitAudit(base.quotes,base.products||[]);
- return {...base,quotes:units.quotes,unitAudit:units.audit,prefs:readPrefs()};
+ return {
+  ...base,quotes:units.quotes,unitAudit:units.audit,prefs:readPrefs(),
+  leadsLoaded,factoriesLoaded,leadsLoading:Boolean(leadsLoadTask),factoriesLoading:Boolean(factoryLoadTask),
+  leadsError,factoryError,
+ };
 }
 
 // 几千条报价逐条做一次判定约几毫秒，但页面每次重绘都会取一次数据，没必要重算。

@@ -730,10 +730,10 @@ test('均价走势默认落在最近 7 天真有样本的产品上，不落在�
  assert.match(app.innerHTML, /<rect class="chart-bar"/, '1201-01：均价走势应是柱形图');
  assert.doesNotMatch(app.innerHTML, /<polyline/, '折线不应再出现');
  assert.doesNotMatch(app.innerHTML, /最近 7 天没有可用样本/);
- // 2026-12-02（1202-02）：柱子要够粗，不能细成一条线。
+ // 1210-02：柱子宽度 +5px、圆角加深到 rx="4"。宽度足够立得住，不会细成一条线。
  const barWidth = Number((app.innerHTML.match(/<rect class="chart-bar"[^>]*width="([\d.]+)"/) || [])[1]);
- assert.ok(barWidth >= 40, `柱子宽度应不小于 40（实际 ${barWidth}）`);
- assert.match(app.innerHTML, /<rect class="chart-bar"[^>]*rx="3"/);
+ assert.ok(barWidth >= 45, `柱子宽度应不小于 45（实际 ${barWidth}）`);
+ assert.match(app.innerHTML, /<rect class="chart-bar"[^>]*rx="4"/);
 });
 
 test('窗口内报价全是待核实规格时，均价走势要说明是规格原因，而不是笼统的「暂无」', async () => {

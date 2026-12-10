@@ -11,6 +11,16 @@ const DATA_KEY = config.localTrial ? 'hqt-trial-data-v2' : 'hqt-data-v2';
 
 const snapshot = JSON.parse(readFileSync(new URL('./fixtures/leads.json', import.meta.url), 'utf8'));
 
+// 2026-12-10：让 fixture 日期跟着「今天」走，避免测试数据随时间腐化。
+// published_on / fetched_at 统一改为「今天 − N 天」，N 按原先后顺序循环 0/1/2/3，
+// 保留原来的先后相对关系；断言里的价格、标题不变。
+const today = dayString();
+snapshot.items.forEach((it, i) => {
+  const d = shiftDay(today, -(i % 4));
+  it.published_on = d;
+  it.fetched_at = `${d}T01:00:00.000Z`;
+});
+
 // 最小 DOM 桩：只验证模块能完整启动、4 个 hash 页面都能渲染出正确结构。
 function stubDom(hash, { unlocked = true, data = snapshot, storage = {}, discovery = null } = {}) {
   // 全站访问门：默认按「已解锁」启动，另有一条用例验证未解锁时只显示密码页。
@@ -261,14 +271,14 @@ test('线索表可按标题、标价、地区与发布日期排序', async () =>
     assert.match(app.innerHTML, new RegExp(`<button class="th-sort" type="button" data-lead-sort="${col}"`), `${col} 列应可点击排序`);
   }
 
-  // 默认按发布日期从新到旧：首行是样本里最新的 2026-11-10。
+  // 默认按发布日期从新到旧：首行是样本里最新的今天。
   assert.match(app.innerHTML, /<th aria-sort="descending"><button class="th-sort"[^>]*data-lead-sort="date"/, '发布日期列头应标为降序');
-  assert.match(rows()[0], /2026-11-10/, '默认应按发布日期从新到旧');
+  assert.match(rows()[0], new RegExp(dayString()), '默认应按发布日期从新到旧');
 
-  // 点一次改为从早到晚：首行变成最早的 2026-11-07。
+  // 点一次改为从早到晚：首行变成最早的今天 − 3 天。
   app.__click({ leadSort: 'date' });
   assert.match(app.innerHTML, /<th aria-sort="ascending"><button class="th-sort"[^>]*data-lead-sort="date"/, '点击后应切换为升序');
-  assert.match(rows()[0], /2026-11-07/, '升序时最早的线索应排在第一行');
+  assert.match(rows()[0], new RegExp(shiftDay(dayString(), -3)), '升序时最早的线索应排在第一行');
 
   // 再点一次改为按地区拼音，顺序应与地区拼音升序一致。
   app.__click({ leadSort: 'date' });
@@ -277,7 +287,7 @@ test('线索表可按标题、标价、地区与发布日期排序', async () =>
 
   // 第三次点回到从新到旧。
   app.__click({ leadSort: 'date' });
-  assert.match(rows()[0], /2026-11-10/, '第三次点击应切回从新到旧');
+  assert.match(rows()[0], new RegExp(dayString()), '第三次点击应切回从新到旧');
 });
 
 test('线索表「标价原文」按折算后的元/kg 排序，按只计价的沉底', async () => {
@@ -321,15 +331,15 @@ test('线索表「原文产品 / 标题」可切换升降序', async () => {
 
 test('线索默认只显示近 30 天，更早的折叠但可切到全部时间', async () => {
   // 采集会抓到多年前的行情文章，这类老线索默认不该占据列表。
-  const old = { ...snapshot.items[0], id: 'fixture-old', published_on: '2016-10-20', title: '2016 年历史行情文章' };
+  const old = { ...snapshot.items[0], id: 'fixture-old', published_on: shiftDay(dayString(), -45), title: '45 天前的历史行情文章' };
   const data = { ...snapshot, items: [...snapshot.items, old] };
   const app = stubDom('#settings', { data });
   await import('../src/app.js?route=lead-range');
-  assert.doesNotMatch(app.innerHTML, /2016 年历史行情文章/, '默认不该显示 2016 年的线索');
+  assert.doesNotMatch(app.innerHTML, /45 天前的历史行情文章/, '默认不该显示 45 天前的线索');
   assert.match(app.innerHTML, /折叠 1 条旧线索/, '应提示被折叠的旧线索数量');
   assert.match(app.innerHTML, /data-filter="leadRange"/, '应提供发布时间下拉');
   app.__change({ filter: 'leadRange' }, '0');
-  assert.match(app.innerHTML, /2016 年历史行情文章/, '选「全部时间」后旧线索应重新出现');
+  assert.match(app.innerHTML, /45 天前的历史行情文章/, '选「全部时间」后旧线索应重新出现');
   assert.doesNotMatch(app.innerHTML, /折叠 1 条/, '不再显示折叠提示');
 });
 
@@ -943,7 +953,8 @@ test('1202-02 选定品类后不再渲染品类概览卡', async () => {
 test('1202-03/04 系统设置：顶栏带数据库更新时间，账户并入基础设置', async () => {
   const app = stubDom('#settings', { discovery: snapshot });
   await import('../src/app.js?route=1202-db-stamp');
-  assert.match(app.innerHTML, /class="db-stamp"[^>]*>数据更新 2026-11-11 09:00</, '应显示年月日时分（北京时间）');
+  const today = dayString();
+  assert.match(app.innerHTML, new RegExp(`class="db-stamp"[^>]*>数据更新 ${today}`), '应显示年月日时分（北京时间）');
   assert.equal((app.innerHTML.match(/data-settings-view="/g) || []).length, 2, '栏目应收回到两个：数据中心 / 基础设置');
   assert.doesNotMatch(app.innerHTML, /data-settings-view="account"/, '账户不再单独占栏目');
 

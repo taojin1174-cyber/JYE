@@ -3,6 +3,10 @@
 **任何 AI（Codex / Cursor / Claude Code / Copilot / 其他）接手本仓库前，先读完本文件。**
 这里只写「必须知道、做错就出事」的规矩。操作细节见文末文档索引。
 
+> **接手第一站**：`D:\YPSP【2026】\【云端网站】\01-行情跳动\AI接管说明书\AI接管说明书.md`
+> 那份是按 2026-12-10 实测状态写的自包含说明书，含一个**会阻断部署的现存故障**（8 项测试因日期过期失败）。
+> 本文与它冲突时，以说明书为准。
+
 ---
 
 ## 1. 这是什么
@@ -12,13 +16,13 @@
 | 项 | 值 |
 |---|---|
 | 线上 | https://bbroot01.bbroot.com （GitHub Pages + 自定义域名） |
-| 仓库 | https://github.com/taojin1175-cyber/JYE · 主分支 `main` |
+| 仓库 | https://github.com/taojin1174-cyber/JYE · 主分支 `main` |
 | 前端 | 原生 HTML + CSS + ES Module，**无框架、无打包器**，`src/` 直接跑 |
 | 后端 | 无自建后端。数据全在 Supabase，前端直连 REST |
 | 采集 | GitHub Actions 定时跑 `scripts/discovery.mjs`，写回 Supabase |
 | 运行时 | Node **≥ 22**（`package.json` 已声明 `engines`） |
 | 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`：8 张业务表 + 7 张工厂资源表（`factory_resources`、`collect_*`） |
-| 测试基线 | **237 项**，`npm test` 必须 `# pass 237 / # fail 0`；采集器另有 `npm run factory:test`（20 项） |
+| 测试基线 | **247 项**，`npm test` 应 `# pass 247 / # fail 0`；采集器另有 `npm run factory:test`（**29 项**）。⚠️ 2026-12-10 起有 **8 项**因测试数据日期过期而失败（`tests/fixtures/leads.json` 写死 2026-11-07~11-10，超出默认「近 30 天」窗口），**会阻断 pages 部署**，修法见接管说明书第 2 节 |
 | 站点密码 | 明文不存在任何文件里，只有 PBKDF2 校验值在 `src/access-lock.js`、`src/settings-lock.js` |
 
 ⚠️ **本仓库是公开仓库**。任何密钥、客户信息、供应商联系方式都不得写进任何被 git 跟踪的文件。
@@ -32,7 +36,7 @@ cd <仓库目录>
 npm run check                 # 自检：Node 版本 / 依赖 / .env / 落后远程 / 未提交改动
 git pull --rebase origin main # 先拉，确保和线上一致
 npm ci                        # 首次或依赖变动时
-npm test                      # 基线：184 项全过
+npm test                      # 基线：247 项（当前有 8 项日期腐化失败，见接管说明书第 2 节）
 ```
 
 `npm run check` 换电脑时尤其重要：它会直接告出「落后远程几个提交」「有未提交文件」「缺 .env 哪个键」，比人工 `git status` 更不容易漏。网络差时用 `npm run check -- --no-fetch`。
@@ -111,7 +115,7 @@ npm test                      # 基线：184 项全过
 ## 6. 改完必须做的四步
 
 ```bash
-npm test          # 必须 237 项全过；工厂采集器用 npm run factory:test
+npm test          # 基线 247 项；当前 8 项日期腐化失败待修（接管说明书第 2 节）；采集器用 npm run factory:test
 npm run build     # 全量重建 dist/，自带 scanLeak 自检（查有没有把来源名/网址漏进前端）
 git add -A
 git commit -m "一句话说清改了什么"
@@ -121,7 +125,7 @@ git push origin main
 **推送后 45~90 秒**自动构建并发布。验证：
 
 ```bash
-curl -s "https://api.github.com/repos/taojin1175-cyber/JYE/actions/runs?per_page=1"
+curl -s "https://api.github.com/repos/taojin1174-cyber/JYE/actions/runs?per_page=1"
 curl -s "https://bbroot01.bbroot.com/" | grep -o 'src/app.js?v=[a-z0-9]*'
 ```
 
@@ -224,9 +228,10 @@ D:\YPSP【2026】\【云端网站】\01-行情跳动\
 
 | 文件 | 内容 | 状态 |
 |---|---|---|
-| `交接说明-给接手的AI.md` | **换 AI 接手时先给这一份**：自包含，含开工校验、网络坑、口径、边界 | 有效 |
+| **`AI接管说明书.md`** | **换 AI 接手时先读这一份**（自包含：开工校验、部署阻断问题、网络坑、口径、边界、待办）。在项目外：`D:\YPSP【2026】\【云端网站】\01-行情跳动\AI接管说明书\` | **有效，以此为准** |
 | `README.md` | 项目概览、页面结构、功能清单 | 有效 |
-| `换电脑开工说明.md` | 换电脑/换 AI 的完整操作步骤、网络坑、报错对照 | 有效，**路径与命令以它为准** |
+| `交接说明-给接手的AI.md` | 2026-11-20 的旧交接文档 | **已被取代**，原件归档到上述说明书的 `历史版本\` |
+| `换电脑开工说明.md` | 换电脑/换 AI 的旧操作步骤 | **已被取代**，且其中的推送方案（硬编码 IP、10808 代理）已失效 |
 | `HANDOFF.md` | 2026-11-11 的交接快照 | **部分过期**（路径、测试数、部署状态），业务口径章节仍有效 |
 | `AGENTS.md` | 本文件 | 有效 |
 

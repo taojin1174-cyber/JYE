@@ -142,7 +142,7 @@ if (isRepo) {
     add(
       'info',
       NO_FETCH ? '已跳过远程比对' : '没拉到远程状态（网络问题）',
-      '本地照常可开发；真要推送时按 换电脑开工说明.md 第 4 节处理'
+      '本地照常可开发；真要推送时按 AI接管说明书.md 第 4.2 节处理（D:\\YPSP【2026】\\【云端网站】\\01-行情跳动\\AI接管说明书\\）'
     );
   }
 }
@@ -170,7 +170,7 @@ console.log(
 if (!fails) {
   console.log('\n下一步：');
   if (!hasModules) console.log('  npm ci           # 装依赖');
-  console.log('  npm test         # 基线：111 项全过、0 失败');
+  console.log('  npm test         # 基线：247 项（当前有 8 项日期腐化失败待修，见 AI接管说明书第 2 节）');
   console.log('  npm run dev      # 本地预览 http://127.0.0.1:5173');
 }
 

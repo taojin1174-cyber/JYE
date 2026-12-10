@@ -27,7 +27,9 @@ const INCLUDE_DIRS = ['src', 'scripts', 'tests', 'collector', 'supabase', '.gith
 const INCLUDE_FILES = [
   'index.html', 'rescue.html', 'config.js', 'favicon.svg',
   'package.json', 'package-lock.json',
-  'README.md', 'HANDOFF.md', '换电脑开工说明.md', '交接说明-给接手的AI.md', 'AGENTS.md', 'CLAUDE.md', '启动本地预览.cmd', 'dev-check.cmd',
+  // 2026-12-10：交接类文档统一移到 D:\YPSP【2026】\【云端网站】\01-行情跳动\AI接管说明书\，
+  // 不再随源码归档复制，否则每次 archive 都会把它们塞回 01-网站源码\，与新的说明书并存打架。
+  'README.md', 'HANDOFF.md', 'AGENTS.md', 'CLAUDE.md', '启动本地预览.cmd', 'dev-check.cmd',
   '.env', '.gitignore', '.gitattributes',
 ];
 // 这些目录是运行环境或本机产物，传上去只会污染归档、还会冲掉 NAS 上 Linux 的可执行位。

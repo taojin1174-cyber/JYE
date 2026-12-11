@@ -1,0 +1,196 @@
+/* 全站按钮 · 公共组件层（2026-12-11）
+   ==========================================================================
+   统一成克制、干净的 Apple iOS 语言：系统蓝主按钮、浅灰次级按钮、浅蓝胶囊
+   次级操作；去掉厚重阴影、硬边框与渐变。
+
+   这是全站按钮的唯一出处：
+   - 业务模板只写 .btn / .btn.primary / .btn.small / .btn.danger / .text-btn /
+     .row-action，不再各页手写颜色、圆角与内边距；
+   - 颜色、圆角、字号全部走本文件顶部的 token，换肤或微调只改 token。
+
+   ★ 只改外观，不改任何接口请求、表单校验、路由与业务逻辑。
+   ★ 本文件必须在 styles.css 之后加载，才能作为按钮视觉的最终口径。
+   ========================================================================== */
+
+:root{
+  /* 字体：与 Apple 系统字一致，中文回落到苹方 */
+  --btn-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  --btn-font-size:15px;
+  --btn-height:40px;
+  --btn-radius:10px;
+  --btn-radius-pill:999px;
+
+  /* 主按钮：系统蓝 */
+  --btn-primary-bg:#007AFF;
+  --btn-primary-hover:#0071E3;
+  --btn-primary-text:#ffffff;
+  --btn-primary-highlight:inset 0 .5px 0 rgba(255,255,255,.25);
+
+  /* 次级 / 中性按钮：浅灰底 + 深色字 */
+  --btn-secondary-bg:rgba(118,118,128,.12);
+  --btn-secondary-hover:rgba(118,118,128,.18);
+  --btn-secondary-text:#1D1D1F;
+
+  /* 浅色胶囊：卡片次级操作 / 筛选标签 */
+  --btn-tint-bg:rgba(0,122,255,.12);
+  --btn-tint-hover:rgba(0,122,255,.18);
+  --btn-tint-text:#007AFF;
+
+  /* 危险操作：浅红胶囊 */
+  --btn-danger-bg:rgba(255,59,48,.12);
+  --btn-danger-hover:rgba(255,59,48,.18);
+  --btn-danger-text:#FF3B30;
+
+  /* 交互 */
+  --btn-press-scale:.96;
+  --btn-dur-fast:.18s;
+  --btn-dur-press:.12s;
+  --btn-ease:cubic-bezier(.25,.1,.25,1);
+}
+
+/* ---------- 1. 基础按钮 ---------- */
+.btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:var(--btn-height);
+  padding:0 16px;
+  border:0;
+  border-radius:var(--btn-radius);
+  background:var(--btn-secondary-bg);
+  color:var(--btn-secondary-text);
+  font:500 var(--btn-font-size)/1 var(--btn-font);
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color var(--btn-dur-fast) var(--btn-ease),transform var(--btn-dur-press) var(--btn-ease);
+}
+.btn:hover{background:var(--btn-secondary-hover);text-decoration:none}
+.btn:active{transform:scale(var(--btn-press-scale))}
+.btn[disabled],.btn[aria-disabled="true"]{opacity:.4;pointer-events:none}
+
+/* 主按钮：核心提交 / 新建 */
+.btn.primary{
+  background:var(--btn-primary-bg);
+  color:var(--btn-primary-text);
+  box-shadow:var(--btn-primary-highlight);
+}
+.btn.primary:hover{background:var(--btn-primary-hover)}
+
+/* 展示类主按钮可用胶囊形 */
+.btn.pill{border-radius:var(--btn-radius-pill)}
+
+/* 危险动作 */
+.btn.danger{background:var(--btn-danger-bg);color:var(--btn-danger-text)}
+.btn.danger:hover{background:var(--btn-danger-hover)}
+
+/* 小号：表格行、弹窗底部等紧凑位置 */
+.btn.small{min-height:32px;padding:0 12px;border-radius:8px;font-size:13px}
+
+/* ---------- 2. 浅色胶囊：卡片次级操作 / 筛选标签 ---------- */
+.text-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  min-height:28px;
+  padding:0 11px;
+  border:0;
+  border-radius:var(--btn-radius-pill);
+  background:var(--btn-tint-bg);
+  color:var(--btn-tint-text);
+  font:500 13px/1 var(--btn-font);
+  -webkit-font-smoothing:antialiased;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color var(--btn-dur-fast) var(--btn-ease),transform var(--btn-dur-press) var(--btn-ease);
+}
+.text-btn:hover{background:var(--btn-tint-hover);text-decoration:none}
+.text-btn:active{transform:scale(var(--btn-press-scale))}
+.text-btn.danger{background:var(--btn-danger-bg);color:var(--btn-danger-text)}
+.text-btn.danger:hover{background:var(--btn-danger-hover)}
+
+/* 表格行内「详情」等次级动作：同一套浅蓝胶囊，尺寸再收一档 */
+.row-action{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  min-height:28px;
+  padding:0 10px;
+  border-radius:var(--btn-radius-pill);
+  background:var(--btn-tint-bg);
+  color:var(--btn-tint-text);
+  font:500 12.5px/1 var(--btn-font);
+  -webkit-font-smoothing:antialiased;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color var(--btn-dur-fast) var(--btn-ease),transform var(--btn-dur-press) var(--btn-ease);
+}
+.row-action:hover{background:var(--btn-tint-hover);text-decoration:none}
+.row-action:active{transform:scale(var(--btn-press-scale))}
+
+/* ---------- 3. 分段控件 / 页签筛选：iOS Segmented ---------- */
+.segmented{
+  display:inline-flex;
+  gap:2px;
+  padding:2px;
+  border:0;
+  border-radius:var(--btn-radius);
+  background:var(--btn-secondary-bg);
+}
+.segmented button{
+  min-height:30px;
+  padding:0 14px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:var(--btn-secondary-text);
+  font:500 13px/1 var(--btn-font);
+  -webkit-font-smoothing:antialiased;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color var(--btn-dur-fast) var(--btn-ease),color var(--btn-dur-fast) var(--btn-ease);
+}
+.segmented button.active{
+  background:#fff;
+  color:var(--btn-secondary-text);
+  font-weight:600;
+  box-shadow:0 1px 3px rgba(0,0,0,.12);
+}
+
+/* 改进建议卡的两个视图页签：沿用同一套分段控件外观 */
+.improve-tabs{background:var(--btn-secondary-bg);border-radius:var(--btn-radius);padding:2px;gap:2px}
+.improve-tab{min-height:30px;padding:0 13px;border-radius:8px;color:var(--btn-secondary-text);font:500 13px/1 var(--btn-font);-webkit-font-smoothing:antialiased}
+.improve-tab:hover{color:var(--btn-secondary-text);background:rgba(255,255,255,.35)}
+.improve-tab.active{background:#fff;color:var(--btn-secondary-text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* 走势图上的规格切换：浅蓝胶囊 */
+.chart-pick button{
+  min-height:28px;
+  padding:0 11px;
+  border:0;
+  border-radius:var(--btn-radius-pill);
+  background:var(--btn-tint-bg);
+  color:var(--btn-tint-text);
+  font:500 12.5px/1 var(--btn-font);
+  white-space:nowrap;
+  cursor:pointer;
+}
+.chart-pick button:hover{background:var(--btn-tint-hover)}
+
+/* ---------- 4. 触控尺寸与降级 ---------- */
+@media(max-width:760px){
+  /* 沿用 styles.css 的窄屏分段控件：整行可横滑，不被本文件的 inline-flex 覆盖 */
+  .segmented{display:flex;width:100%;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none}
+  .segmented::-webkit-scrollbar{display:none}
+  .btn{min-height:44px}
+  .btn.small{min-height:36px}
+  .text-btn,.row-action{min-height:44px;padding:0 14px}
+  .segmented button,.improve-tab{min-height:36px}
+}
+@media(prefers-reduced-motion:reduce){
+  .btn,.text-btn,.row-action{transition:none}
+  .btn:active,.text-btn:active,.row-action:active{transform:none}
+}

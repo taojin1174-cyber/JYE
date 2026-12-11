@@ -45,12 +45,14 @@ test('抽离到位：按钮基础外观只写在 buttons.css，styles.css 不再
   assert.match(styles, /\.market-filters \.btn/);
 });
 
-test('APPLE 风对齐预览稿：主导航是底部悬浮胶囊，当前页签用强调色填充', () => {
-  assert.match(styles, /html\[data-skin="apple"\] \.topbar-center\{[^}]*position:fixed/, '导航固定在底部');
-  assert.match(styles, /html\[data-skin="apple"\] \.topbar-center\{[^}]*border-radius:999px/, '胶囊外形');
-  assert.match(styles, /html\[data-skin="apple"\] \.topbar-center\{[^}]*backdrop-filter/, '毛玻璃');
-  assert.match(styles, /\.topbar-center \.nav button\.active\{background:var\(--ios-accent\)[^}]*color:var\(--ios-bg-surface\)/, '当前页签强调色填充');
-  assert.match(styles, /data-page="resources"\]\{--ios-icon:var\(--ios-icon-grid\)\}/, '资源中心有自己的图标');
+test('对齐预览稿：主导航是所有皮肤通用的底部悬浮胶囊', () => {
+  assert.match(styles, /\.topbar-center\{\s*position:fixed;left:50%/, '导航固定在屏幕底部正中');
+  assert.match(styles, /\.topbar-center\{[^}]*border-radius:999px/, '胶囊外形');
+  assert.match(styles, /\.topbar-center\{[^}]*backdrop-filter/, '毛玻璃');
+  assert.match(styles, /\.topbar-center \.nav button\.active\{background:var\(--dock-active-bg\)/, '当前页签用各皮肤强调色填充');
+  assert.match(styles, /data-page="resources"\]\{--dock-icon:var\(--ios-icon-grid\)\}/, '资源中心有自己的图标');
+  // 顶栏不能留 backdrop-filter / transform：那会成为固定定位的包含块，胶囊会跑回页面顶部。
+  assert.match(styles, /html\[data-skin="apple"\] \.topbar\{[^}]*backdrop-filter:none/, '顶栏关闭毛玻璃');
 });
 
 test('index.html 把 buttons.css 放在其它样式之后，作为按钮视觉的最终口径', () => {

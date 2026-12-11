@@ -88,6 +88,36 @@ for (const [hash, markers] of cases) {
   });
 }
 
+test('站点名：总览页标签只有「肉价通」，内页才加页面前缀', async () => {
+  stubDom('#overview');
+  await import('../src/app.js?route=site-title-overview');
+  assert.equal(globalThis.document.title, '肉价通', '总览页浏览器标签应只显示站点名');
+
+  stubDom('#settings');
+  await import('../src/app.js?route=site-title-settings');
+  assert.equal(globalThis.document.title, '系统设置 · 肉价通', '内页保留页面前缀，便于区分标签页');
+});
+
+test('改进建议：悬浮球角标与面板显示待处理条数', async () => {
+  // 待处理记录存在 localStorage（hqt-improve-v1），离线/试用模式下不读云端表。
+  const notes = [
+    { id: 'note-1', content: '第一条', module: '行情总览', created_at: '2026-12-12T00:00:00Z', status: 'open' },
+    { id: 'note-2', content: '第二条', module: '行情总览', created_at: '2026-12-12T00:01:00Z', status: 'open' },
+  ];
+  const app = stubDom('#overview', { storage: { 'hqt-improve-v1': JSON.stringify(notes) } });
+  await import('../src/app.js?route=note-badge');
+  assert.match(app.innerHTML, /class="note-badge"[^>]*data-note-badge>2</, '悬浮球应带待处理条数角标');
+  assert.match(app.innerHTML, /已录入 2 条待处理/, '面板底部应写明条数');
+  assert.match(app.innerHTML, /aria-label="记录改进方案，已有 2 条待处理"/, '读屏也要能听到条数');
+});
+
+test('改进建议：没有待处理记录时不加角标', async () => {
+  const app = stubDom('#overview');
+  await import('../src/app.js?route=note-badge-empty');
+  assert.doesNotMatch(app.innerHTML, /data-note-badge/, '空列表不该挂角标');
+  assert.match(app.innerHTML, /暂无待处理记录/);
+});
+
 test('基础设置页：七个面板是可折叠卡片，产品库带删除入口', async () => {
   const app = stubDom('#settings/general');
   await import('../src/app.js?route=settings-fold');

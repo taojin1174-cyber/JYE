@@ -4,7 +4,7 @@
 这里只写「必须知道、做错就出事」的规矩。操作细节见文末文档索引。
 
 > **接手第一站**：`D:\YPSP【2026】\【云端网站】\01-肉价通\AI接管说明书\AI接管说明书.md`
-> 那份是按 2026-12-10 实测状态写的自包含说明书，含一个**会阻断部署的现存故障**（8 项测试因日期过期失败）。
+> 那份是按 2026-12-12 实测状态写的自包含说明书，含**发布前必须核对的阻断点与凭据清单**（第 2、4 节）。
 > 本文与它冲突时，以说明书为准。
 
 ---
@@ -22,7 +22,7 @@
 | 采集 | GitHub Actions 定时跑 `scripts/discovery.mjs`，写回 Supabase |
 | 运行时 | Node **≥ 22**（`package.json` 已声明 `engines`） |
 | 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`：8 张业务表 + 7 张工厂资源表（`factory_resources`、`collect_*`） |
-| 测试基线 | **247 项**，`npm test` 应 `# pass 247 / # fail 0`；采集器另有 `npm run factory:test`（**29 项**）。⚠️ 2026-12-10 起有 **8 项**因测试数据日期过期而失败（`tests/fixtures/leads.json` 写死 2026-11-07~11-10，超出默认「近 30 天」窗口），**会阻断 pages 部署**，修法见接管说明书第 2 节 |
+| 测试基线 | **263 项**，`npm test` 应 `# pass 263 / # fail 0`；采集器另有 `npm run factory:test`（**29 项**）。历史坑：2026-12-10 曾因 `tests/fixtures/leads.json` 写死日期、超出默认「近 30 天」窗口而 8 项失败、阻断部署；现已改为「今天 − N 天」相对日期，**新写日期类测试同样禁止写死** |
 | 站点密码 | 明文不存在任何文件里，只有 PBKDF2 校验值在 `src/access-lock.js`、`src/settings-lock.js` |
 
 ⚠️ **本仓库是公开仓库**。任何密钥、客户信息、供应商联系方式都不得写进任何被 git 跟踪的文件。
@@ -36,7 +36,7 @@ cd <仓库目录>
 npm run check                 # 自检：Node 版本 / 依赖 / .env / 落后远程 / 未提交改动
 git pull --rebase origin main # 先拉，确保和线上一致
 npm ci                        # 首次或依赖变动时
-npm test                      # 基线：247 项（当前有 8 项日期腐化失败，见接管说明书第 2 节）
+npm test                      # 基线：263 项，应 0 失败
 ```
 
 `npm run check` 换电脑时尤其重要：它会直接告出「落后远程几个提交」「有未提交文件」「缺 .env 哪个键」，比人工 `git status` 更不容易漏。网络差时用 `npm run check -- --no-fetch`。
@@ -115,7 +115,7 @@ npm test                      # 基线：247 项（当前有 8 项日期腐化�
 ## 6. 改完必须做的四步
 
 ```bash
-npm test          # 基线 247 项；当前 8 项日期腐化失败待修（接管说明书第 2 节）；采集器用 npm run factory:test
+npm test          # 基线 263 项，应 0 失败；采集器用 npm run factory:test
 npm run build     # 全量重建 dist/，自带 scanLeak 自检（查有没有把来源名/网址漏进前端）
 git add -A
 git commit -m "一句话说清改了什么"

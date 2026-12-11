@@ -297,12 +297,12 @@ test('线索表可按标题、标价、地区与发布日期排序', async () =>
   }
 
   // 默认按发布日期从新到旧：首行是样本里最新的今天。
-  assert.match(app.innerHTML, /<th aria-sort="descending"><button class="th-sort"[^>]*data-lead-sort="date"/, '发布日期列头应标为降序');
+  assert.match(app.innerHTML, /<th scope="col" aria-sort="descending"><button class="th-sort"[^>]*data-lead-sort="date"/, '发布日期列头应标为降序');
   assert.match(rows()[0], new RegExp(dayString()), '默认应按发布日期从新到旧');
 
   // 点一次改为从早到晚：首行变成最早的今天 − 3 天。
   app.__click({ leadSort: 'date' });
-  assert.match(app.innerHTML, /<th aria-sort="ascending"><button class="th-sort"[^>]*data-lead-sort="date"/, '点击后应切换为升序');
+  assert.match(app.innerHTML, /<th scope="col" aria-sort="ascending"><button class="th-sort"[^>]*data-lead-sort="date"/, '点击后应切换为升序');
   assert.match(rows()[0], new RegExp(shiftDay(dayString(), -3)), '升序时最早的线索应排在第一行');
 
   // 再点一次改为按地区拼音，顺序应与地区拼音升序一致。
@@ -327,7 +327,7 @@ test('线索表「标价原文」按折算后的元/kg 排序，按只计价的�
   // 从低到高：4.35 元/斤（=8.70 元/kg）最低。
   app.__click({ leadSort: 'price' });
   assert.match(rows()[0], /毛鸡 4\.35 元\/斤/, '升序首行应是最便宜的 8.70 元/kg');
-  assert.match(app.innerHTML, /<th aria-sort="ascending"><button class="th-sort"[^>]*data-lead-sort="price"/);
+  assert.match(app.innerHTML, /<th scope="col" aria-sort="ascending"><button class="th-sort"[^>]*data-lead-sort="price"/);
 
   // 从高到低：10.50 元/斤 折 21.00 元/kg，高于 16.00 元/公斤，应排第一。
   app.__click({ leadSort: 'price' });
@@ -347,9 +347,9 @@ test('线索表「原文产品 / 标题」可切换升降序', async () => {
   };
   app.__click({ leadSort: 'title' });
   const ascFirst = rows()[0], ascLast = rows().at(-1);
-  assert.match(app.innerHTML, /<th aria-sort="ascending"><button class="th-sort"[^>]*data-lead-sort="title"/);
+  assert.match(app.innerHTML, /<th scope="col" aria-sort="ascending"><button class="th-sort"[^>]*data-lead-sort="title"/);
   app.__click({ leadSort: 'title' });
-  assert.match(app.innerHTML, /<th aria-sort="descending"><button class="th-sort"[^>]*data-lead-sort="title"/);
+  assert.match(app.innerHTML, /<th scope="col" aria-sort="descending"><button class="th-sort"[^>]*data-lead-sort="title"/);
   assert.equal(rows()[0], ascLast, '标题倒序时首行应等于升序时的末行');
   assert.notEqual(rows()[0], ascFirst, '切换方向后首行应改变');
 });

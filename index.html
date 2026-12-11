@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f2f2f7">
   <meta name="description" content="肉价通 · 禽畜产品采购报价与比价：报价记录、来源可核实、同规格参考均价。">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="肉价通">
+  <meta property="og:title" content="肉价通 · 禽畜产品采购报价与比价">
+  <meta property="og:description" content="报价记录、来源可核实、同规格参考均价。">
+  <meta property="og:url" content="https://bbroot01.bbroot.com/">
+  <meta name="twitter:card" content="summary">
   <title>肉价通</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2">
   <!-- 风格偏好（系统设置 › 基础设置 › 风格调改）必须在样式表生效前落盘，
@@ -30,7 +36,8 @@
   <link rel="stylesheet" href="./src/buttons.css">
 </head>
 <body>
-  <div id="app"><p class="loading">正在打开肉价通…</p></div>
+  <a class="skip-link" href="#app">跳到主要内容</a>
+  <div id="app" tabindex="-1"><p class="loading">正在打开肉价通…</p></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
   <script>

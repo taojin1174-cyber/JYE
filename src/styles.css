@@ -1421,10 +1421,10 @@ html[data-skin="apple"]{--dock-bg:var(--ios-dock-bg);--dock-border:var(--ios-doc
 html[data-skin="warm"]{--dock-bg:rgba(255,253,249,.82);--dock-border:rgba(162,132,94,.22);--dock-text:#29231d;--dock-active-bg:#a2845e}
 html[data-skin="clinical"]{--dock-bg:rgba(255,255,255,.82);--dock-border:rgba(2,132,199,.18);--dock-text:#0f172a;--dock-active-bg:#0284c7}
 html[data-skin="precision"]{--dock-bg:rgba(255,255,255,.84);--dock-border:rgba(15,76,58,.18);--dock-text:#18181b;--dock-active-bg:#0f4c3a}
-body{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+html:root body{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
 html[data-skin="apple"] .topbar{height:64px;padding:0 max(20px,calc((100vw - 1280px)/2));background:var(--ios-bg-surface);border-bottom:var(--ios-hairline) solid var(--ios-separator);backdrop-filter:none;-webkit-backdrop-filter:none}
 /* 底部悬浮胶囊：毛玻璃 + 细边 + 柔和投影，始终居中 */
-.topbar-center{
+html:root .topbar-center{
   position:fixed;left:50%;right:auto;top:auto;bottom:24px;
   z-index:9999;width:auto;height:auto;min-height:0;margin:0;padding:6px 8px;
   transform:translateX(-50%);order:0;display:flex;align-items:center;justify-content:center;
@@ -1432,40 +1432,40 @@ html[data-skin="apple"] .topbar{height:64px;padding:0 max(20px,calc((100vw - 128
   box-shadow:0 10px 30px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.04),inset 0 1px 0 rgba(255,255,255,.65);
   backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
 }
-.topbar-center .nav{gap:4px;height:auto;margin:0;width:auto;align-self:auto;justify-content:center}
-.topbar-center .nav button{
+html:root .topbar-center .nav{gap:4px;height:auto;margin:0;width:auto;align-self:auto;justify-content:center}
+html:root .topbar-center .nav button{
   display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;
   min-width:0;min-height:36px;padding:8px 14px;border-radius:999px;
   font-size:13.5px;font-weight:500;color:var(--dock-text);
   transition:background-color .2s ease,color .2s ease,transform .15s ease;
 }
-.topbar-center .nav button::before{
+html:root .topbar-center .nav button::before{
   content:"";width:16px;height:16px;flex:none;background:currentColor;
   -webkit-mask:var(--dock-icon) center/contain no-repeat;mask:var(--dock-icon) center/contain no-repeat;
 }
-.topbar-center .nav button[data-page="overview"]{--dock-icon:var(--ios-icon-chart)}
-.topbar-center .nav button[data-page="resources"]{--dock-icon:var(--ios-icon-grid)}
-.topbar-center .nav button[data-page="settings"]{--dock-icon:var(--ios-icon-gear)}
-.topbar-center .nav button:hover{background:var(--dock-hover);text-decoration:none}
-.topbar-center .nav button:active{transform:scale(.96)}
-.topbar-center .nav button.active{background:var(--dock-active-bg);color:var(--dock-active-text);font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.14)}
-.topbar-center .nav button.active:after{display:none}
-.topbar-center .nav .count{position:static;background:var(--ios-danger,#c0564b);color:#fff;border-radius:999px;margin-left:2px}
+html:root .topbar-center .nav button[data-page="overview"]{--dock-icon:var(--ios-icon-chart)}
+html:root .topbar-center .nav button[data-page="resources"]{--dock-icon:var(--ios-icon-grid)}
+html:root .topbar-center .nav button[data-page="settings"]{--dock-icon:var(--ios-icon-gear)}
+html:root .topbar-center .nav button:hover{background:var(--dock-hover);text-decoration:none}
+html:root .topbar-center .nav button:active{transform:scale(.96)}
+html:root .topbar-center .nav button.active{background:var(--dock-active-bg);color:var(--dock-active-text);font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.14)}
+html:root .topbar-center .nav button.active:after{display:none}
+html:root .topbar-center .nav .count{position:static;background:var(--ios-danger,#c0564b);color:#fff;border-radius:999px;margin-left:2px}
 /* 悬浮球与提示条让开底部胶囊 */
 .note-orb{right:18px;bottom:calc(96px + env(safe-area-inset-bottom))}
 #toast{bottom:calc(100px + env(safe-area-inset-bottom))}
 .footer{margin-bottom:8px}
 @media(max-width:760px){
   html[data-skin="apple"] .topbar{height:54px;padding:0 14px}
-  .topbar-center{bottom:16px;max-width:calc(100vw - 20px);padding:5px 6px}
-  .topbar-center .nav{gap:2px}
-  .topbar-center .nav button{min-height:38px;padding:8px 11px;font-size:12.5px}
-  body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  html:root .topbar-center{bottom:16px;max-width:calc(100vw - 20px);padding:5px 6px}
+  html:root .topbar-center .nav{gap:2px}
+  html:root .topbar-center .nav button{min-height:38px;padding:8px 11px;font-size:12.5px}
+  html:root body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 }
 @media(max-width:560px){
   /* 窄屏只给当前页签显示文字，其余退成图标，胶囊不会被撑爆 */
-  .topbar-center .nav button:not(.active){font-size:0;gap:0;padding:9px 12px}
-  .topbar-center .nav button:not(.active)::before{width:18px;height:18px}
+  html:root .topbar-center .nav button:not(.active){font-size:0;gap:0;padding:9px 12px}
+  html:root .topbar-center .nav button:not(.active)::before{width:18px;height:18px}
 }
 
 /* iOS 分组卡：13px 圆角、0.5px 发丝边、极轻投影（apple.html 的 .ios-group） */

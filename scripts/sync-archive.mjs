@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 把当前项目同步到换电脑用的归档目录（默认 D:\YPSP【2026】\【云端网站】\01-行情跳动\01-网站源码）。
+// 把当前项目同步到换电脑用的归档目录（默认 D:\YPSP【2026】\【云端网站】\01-肉价通\01-网站源码）。
 //
 // 用法：
 //   npm run archive            覆盖式同步（不删除归档里多出来的文件）
@@ -15,7 +15,7 @@ import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_TO = 'D:\\YPSP【2026】\\【云端网站】\\01-行情跳动\\01-网站源码';
+const DEFAULT_TO = 'D:\\YPSP【2026】\\【云端网站】\\01-肉价通\\01-网站源码';
 
 const args = process.argv.slice(2);
 const prune = args.includes('--prune');
@@ -27,7 +27,7 @@ const INCLUDE_DIRS = ['src', 'scripts', 'tests', 'collector', 'supabase', '.gith
 const INCLUDE_FILES = [
   'index.html', 'rescue.html', 'config.js', 'favicon.svg',
   'package.json', 'package-lock.json',
-  // 2026-12-10：交接类文档统一移到 D:\YPSP【2026】\【云端网站】\01-行情跳动\AI接管说明书\，
+  // 2026-12-10：交接类文档统一移到 D:\YPSP【2026】\【云端网站】\01-肉价通\AI接管说明书\，
   // 不再随源码归档复制，否则每次 archive 都会把它们塞回 01-网站源码\，与新的说明书并存打架。
   'README.md', 'HANDOFF.md', 'AGENTS.md', 'CLAUDE.md', '启动本地预览.cmd', 'dev-check.cmd',
   '.env', '.gitignore', '.gitattributes',

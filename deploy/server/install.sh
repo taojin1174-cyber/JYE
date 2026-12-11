@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 行情跳动 · 采集器一键安装（Ubuntu / Debian）
+# 肉价通 · 采集器一键安装（Ubuntu / Debian）
 # 用法：sudo bash install.sh
 set -uo pipefail
 
@@ -16,7 +16,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-echo "===== 行情跳动采集器安装 ====="
+echo "===== 肉价通采集器安装 ====="
 
 # ---------- 1. Node 22 ----------
 need_node=1

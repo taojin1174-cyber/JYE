@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 行情跳动 · 肉交所四品类采集
+# 肉价通 · 肉交所四品类采集
 # 用法：/opt/hqtd/collect.sh          正常采集
 #       /opt/hqtd/collect.sh --dry    只抓取，不写库
 set -uo pipefail

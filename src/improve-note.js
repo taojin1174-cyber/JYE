@@ -111,7 +111,7 @@ export function improvementText(rows = [], now = new Date()) {
   const no = day ? `${day}-${String(n).padStart(2, '0')}` : String(n).padStart(2, '0');
   return `${no} 位置：${where}\n内容：${String(row.content || '').trim()}${time ? `\n时间：${time}` : ''}`;
  }).join('\n\n')).join('\n\n');
- // 站点名统一为「肉价通」（2026-11-30）：旧名「行情跳动」只在归档目录名里保留。
+ // 站点名统一为「肉价通」（2026-11-30）：旧名「行情跳动」已于 2026-12-12 全部改为「肉价通」（含归档目录与克隆目录名）。
  // 2026-12-11：抬头去掉重复的站名（第一行已有「肉价通」），只留域名；
  // 「复制全部」混进已处理条目时再加一行状态统计，避免待处理与已处理混在一起分不清。
  const archivedCount = rows.filter(row => row?.status === 'archived').length;

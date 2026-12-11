@@ -1,4 +1,4 @@
-# 行情跳动验收修复计划
+# 肉价通验收修复计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 

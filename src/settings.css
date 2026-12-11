@@ -135,11 +135,6 @@
   border: 1px solid rgba(0, 0, 0, .06);
 }
 .skin-thumb i { display: block; border-radius: 3px; }
-/* 默认：深松绿顶栏 + 纸底白卡 */
-.thumb-classic { background: #f2f5f3; }
-.thumb-classic i:nth-child(1) { height: 12px; background: #0f4c3a; border-radius: 3px 3px 2px 2px; }
-.thumb-classic i:nth-child(2) { flex: 1; background: #fff; border: 1px solid #dfe6e2; }
-.thumb-classic i:nth-child(3) { height: 8px; background: #fff; border: 1px solid #dfe6e2; }
 /* APPLE：浅灰画布 + 白色圆角分组 */
 .thumb-apple { background: #f2f2f7; }
 .thumb-apple i:nth-child(1) { height: 10px; background: #fff; border: .5px solid rgba(60, 60, 67, .12); }

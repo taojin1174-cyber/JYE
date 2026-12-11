@@ -12,13 +12,15 @@ function fakeStorage(seed = {}) {
   };
 }
 
-test('风格读取：没存过 / 存了非法值都退回默认', () => {
-  assert.equal(readSkin(fakeStorage()), 'classic');
-  assert.equal(readSkin(fakeStorage({ [SKIN_KEY]: 'neon' })), 'classic');
+test('风格读取：没存过 / 存了非法值都退回 APPLE 风', () => {
+  assert.equal(readSkin(fakeStorage()), 'apple');
+  assert.equal(readSkin(fakeStorage({ [SKIN_KEY]: 'neon' })), 'apple');
   assert.equal(readSkin(fakeStorage({ [SKIN_KEY]: 'apple' })), 'apple');
   assert.equal(readSkin(fakeStorage({ [SKIN_KEY]: 'warm' })), 'warm');
+  // 2026-12-11：「默认/classic」已下线，老设备存的值自动落到 APPLE 风。
+  assert.equal(readSkin(fakeStorage({ [SKIN_KEY]: 'classic' })), 'apple');
   // 存储不可用（隐私模式抛错）时也要给默认值
-  assert.equal(readSkin({ getItem() { throw new Error('blocked'); } }), 'classic');
+  assert.equal(readSkin({ getItem() { throw new Error('blocked'); } }), 'apple');
 });
 
 test('风格写入：落 data-skin、记本机、更新地址栏主题色', () => {
@@ -39,26 +41,28 @@ test('风格写入：落 data-skin、记本机、更新地址栏主题色', () =
     assert.equal(storage.dump()[SKIN_KEY], 'warm');
     assert.equal(meta.content, '#fbf9f5');
 
-    assert.equal(applySkin('classic', { storage, root }), 'classic');
-    assert.equal(root.dataset.skin, 'classic');
-    assert.equal(storage.dump()[SKIN_KEY], 'classic');
-    assert.equal(meta.content, '#0f4c3a');
+    // 已下线的 classic：不写进 DOM，按默认 APPLE 风处理。
+    assert.equal(applySkin('classic', { storage, root }), 'apple');
+    assert.equal(root.dataset.skin, 'apple');
+    assert.equal(storage.dump()[SKIN_KEY], 'apple');
+    assert.equal(meta.content, '#f2f2f7');
 
     // 非法值不该写进 DOM，直接按默认处理
-    assert.equal(applySkin('nonexistent', { storage, root }), 'classic');
+    assert.equal(applySkin('nonexistent', { storage, root }), 'apple');
   } finally {
     globalThis.document = previousDocument;
   }
 });
 
-test('风格清单与名称固定为五种，避免界面按名字猜', () => {
-  assert.deepEqual(SKINS, ['classic', 'apple', 'warm', 'clinical', 'precision']);
-  assert.equal(skinLabel('classic'), '默认');
+test('风格清单与名称固定为四种，避免界面按名字猜', () => {
+  assert.deepEqual(SKINS, ['apple', 'warm', 'clinical', 'precision']);
   assert.equal(skinLabel('apple'), 'APPLE 风');
   assert.equal(skinLabel('warm'), '暖纸食艺');
   assert.equal(skinLabel('clinical'), '现代清爽');
   assert.equal(skinLabel('precision'), '极简精密');
-  assert.equal(skinLabel('unknown'), '默认');
+  // 已下线的 classic 与未知值都按默认 APPLE 风显示。
+  assert.equal(skinLabel('classic'), 'APPLE 风');
+  assert.equal(skinLabel('unknown'), 'APPLE 风');
 });
 
 test('写入失败不抛错：切风格失败也不该阻断页面', () => {

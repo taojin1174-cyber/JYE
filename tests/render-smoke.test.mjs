@@ -952,8 +952,9 @@ test('切换风格：点 APPLE 风立即全站生效并记在本机', async () =
   const app = stubDom('#settings/general');
   await import('../src/app.js?route=skin-switch');
   assert.match(app.innerHTML, /风格调改/, '基础设置顶部应有风格卡');
-  assert.match(app.innerHTML, /data-skin-choice="classic"[^>]*aria-pressed="true"/, '默认风格是当前选中项');
-  assert.match(app.innerHTML, /data-skin-choice="apple"[^>]*aria-pressed="false"/, 'APPLE 风初始未选中');
+  // 2026-12-11：默认皮肤改为 APPLE 风，原「默认」档位下线。
+  assert.match(app.innerHTML, /data-skin-choice="apple"[^>]*aria-pressed="true"/, 'APPLE 风是默认选中项');
+  assert.doesNotMatch(app.innerHTML, /data-skin-choice="classic"/, '不再提供松绿默认风格');
 
   app.__click({ skinChoice: 'apple' });
   assert.equal(globalThis.document.documentElement.dataset.skin, 'apple', '切到 APPLE 风应写到 <html data-skin>');
@@ -976,9 +977,9 @@ test('切换风格：点 APPLE 风立即全站生效并记在本机', async () =
   assert.equal(globalThis.localStorage.getItem('rjt-skin'), 'precision');
 
   // 切回默认：属性要能还原，不能只加不减。
-  app.__click({ skinChoice: 'classic' });
-  assert.equal(globalThis.document.documentElement.dataset.skin, 'classic');
-  assert.equal(globalThis.localStorage.getItem('rjt-skin'), 'classic');
+  app.__click({ skinChoice: 'apple' });
+  assert.equal(globalThis.document.documentElement.dataset.skin, 'apple');
+  assert.equal(globalThis.localStorage.getItem('rjt-skin'), 'apple');
 });
 
 // 2026-12-02（1202-02）：选了品类就进入这条产品线，筛选参数下面不该再挂一张

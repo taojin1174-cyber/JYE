@@ -24,7 +24,7 @@ const AI_KEY = process.env[AI.keyEnv] || '';
 const LIMIT = Number(process.env.ENRICH_LIMIT || 12);
 const NETWORK = process.env.ENRICH_NETWORK !== '0';
 
-if (!SUPABASE_URL || !SERVICE_KEY) { console.error('缺少 SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY'); process.exit(1); }
+if (!SUPABASE_URL || !SERVICE_KEY) { console.error('缺少 SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY'); console.error('::error::补齐任务缺少 SUPABASE_URL 或 SUPABASE_SERVICE_ROLE_KEY'); process.exit(1); }
 
 const HEADERS = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' };
 const log = (...a) => console.log(...a);
@@ -217,4 +217,10 @@ async function main() {
   log(`完成：检查 ${checked} 家，补 ${filled} 个字段，重新搜索 ${searched} 家`);
 }
 
-main().catch((error) => { console.error('补齐失败：', String(error?.message || error).slice(0, 300)); process.exit(1); });
+main().catch((error) => {
+  const msg = String(error?.message || error).slice(0, 300);
+  console.error('补齐失败：', msg);
+  // 公开注解：日志要管理员权限才能下载，注解在公开仓库可直接读。
+  console.error(`::error::工厂补齐失败：${msg.replace(/\n/g, ' ')}`);
+  process.exit(1);
+});

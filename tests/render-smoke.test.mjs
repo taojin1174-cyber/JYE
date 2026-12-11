@@ -1212,4 +1212,8 @@ test('1211-01 资源中心载入态：转圈 + 说明 + 骨架条', () => {
   const css = readFileSync(new URL('../src/resource-center.css', import.meta.url), 'utf8');
   assert.match(css, /@keyframes resourceSpin/, '转圈动画');
   assert.match(css, /@keyframes resourceShimmer/, '骨架微光动画');
+  // 自动采集状态条：把最近批次摆到页面上，用户不必猜后台有没有在跑。
+  assert.match(app, /resourceCollectStatus/, '资源中心渲染采集状态');
+  assert.match(app, /class="resource-collect-status"/, '状态条有稳定的类名');
+  assert.match(readFileSync(new URL('../src/store.js', import.meta.url), 'utf8'), /collect_batches\?select=batch_id/, '读取最近批次');
 });

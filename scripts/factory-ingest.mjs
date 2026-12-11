@@ -223,6 +223,8 @@ async function main() {
   }
 
   log(`完成 ${done} 批：新增 ${totalNew} 家，补空 ${totalFill} 项，待确认 ${totalConflict} 项，排除 ${totalSkipped} 条`);
+  // 同上：注解在公开仓库可读，方便不登录也能确认「入库了多少家」。
+  log(`::notice::工厂入库完成 ${done} 批：新增 ${totalNew} 家，补空 ${totalFill} 项，待确认 ${totalConflict} 项`);
 }
 
 main().catch((error) => {

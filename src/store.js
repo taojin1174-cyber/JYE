@@ -119,7 +119,10 @@ export const store={
     factoryError='';
     const task=(async()=>{
       try{
-        data.factories=await readFactories();
+        const [factories,batches]=await Promise.all([readFactories(),readFactoryBatches()]);
+        data.factories=factories;
+        // 批次的 id 是自增序号，按新版在前取回后翻成旧→新，和 loadLeads 的顺序一致。
+        if(Array.isArray(batches))data.batches=batches.slice().reverse();
         factoriesLoaded=true;
         return viewData();
       }catch(error){
@@ -567,6 +570,12 @@ async function readFactories(){
   if(!/factory_kind|42703|column .*does not exist/i.test(String(error&&error.message||'')))throw error;
   return read(FACTORY_COLUMNS_LEGACY);
  }
+}
+// 最近几批工厂采集：资源中心用来说明「自动采到底跑没跑、抓到多少」。
+// 读不到不影响工厂列表，返回 null 由调用方保留旧值。
+async function readFactoryBatches(){
+ try{return await request('/rest/v1/collect_batches?select=batch_id,created_at,pulled_at,status,stats_json&order=id.desc&limit=5');}
+ catch{return null;}
 }
 async function readRecent(table,order,limit){return request(`/rest/v1/${table}?select=*&order=${order}.desc&limit=${limit}`);}
 // 改进建议的本机兜底：云端表未建、或网络不通时，先存在这台设备上，不丢记录。

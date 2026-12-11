@@ -54,7 +54,7 @@ test('汇总文字：抬头就是版块 / 位置，逐条带上下文与时间',
     { module: '系统设置 · 基础设置', context: '', content: '产品库删除按钮太靠右', created_at: '2026-11-30T05:20:00.000Z' },
   ];
   const text = improvementText(rows, new Date('2026-11-30T05:20:00.000Z'));
-  assert.match(text, /^肉价通 · 改进清单 \| 2026-11-30 13:20 · 共 2 条\n站点：肉价通（bbroot01\.bbroot\.com）/);
+  assert.match(text, /^肉价通 · 改进清单 \| 2026-11-30 13:20 · 共 2 条\n站点：bbroot01\.bbroot\.com/);
   assert.match(text, /1130-01 位置：行情总览 › 鸡 · 白条鸡\n内容：品类卡片价格字号偏小\n时间：11-30 13:18/);
   assert.match(text, /1130-02 位置：系统设置 · 基础设置\n内容：产品库删除按钮太靠右\n时间：11-30 13:20/);
   // 没有记录时不产出半截文字，避免把空清单粘出去。
@@ -119,7 +119,7 @@ test('单条再复制：抬头带站点与条数，编号沿用 MMDD-序号', ()
   const row = { module: '系统设置 · 报价审核', context: '', content: '产品之间加分隔线', created_at: '2026-12-01T15:59:00.000Z' };
   const text = improvementItemText(row, 3, new Date('2026-12-02T00:05:00.000Z'));
   assert.match(text, /^肉价通 · 改进清单 \| 2026-12-02 08:05 · 共 1 条/);
-  assert.match(text, /站点：肉价通（bbroot01\.bbroot\.com）/);
+  assert.match(text, /站点：bbroot01\.bbroot\.com/);
   assert.match(text, /1201-03 位置：系统设置 · 报价审核\n内容：产品之间加分隔线\n时间：12-01 23:59/);
   // 位置里的 context 拼在版块后面，与整份清单的写法一致。
   const withCtx = improvementItemText({ ...row, module: '行情总览', context: '羊 · 羊肉' }, 1, new Date('2026-12-02T00:05:00.000Z'));
@@ -127,6 +127,20 @@ test('单条再复制：抬头带站点与条数，编号沿用 MMDD-序号', ()
   // 记录时间坏掉时退回复制当天，编号仍要有。
   const broken = improvementItemText({ module: '行情总览', content: '时间丢了', created_at: 'bad' }, 2, new Date('2026-12-02T00:05:00.000Z'));
   assert.match(broken, /1202-02 位置：行情总览/);
+});
+
+// 2026-12-11：复制全部会混进已处理条目，抬头要能一眼分清；站名不再重复两遍。
+test('复制全部：抬头带待处理 / 已处理统计，站名只出现一次', () => {
+  const rows = [
+    { module: '行情总览', context: '', content: 'A', status: 'open', created_at: '2026-12-11T00:00:00.000Z' },
+    { module: '资源中心', context: '', content: 'B', status: 'archived', created_at: '2026-12-10T00:00:00.000Z', archived_at: '2026-12-11T01:00:00.000Z' },
+  ];
+  const text = improvementText(rows, new Date('2026-12-11T02:00:00.000Z'));
+  assert.match(text, /^肉价通 · 改进清单 \| 2026-12-11 10:00 · 共 2 条\n站点：bbroot01\.bbroot\.com\n状态：待处理 1 · 已处理 1/);
+  assert.doesNotMatch(text, /站点：肉价通/);
+  // 只有待处理时不多加状态行，保持清单紧凑。
+  const pendingOnly = improvementText([rows[0]], new Date('2026-12-11T02:00:00.000Z'));
+  assert.doesNotMatch(pendingOnly, /状态：/);
 });
 
 test('已处理只留 20 条，用于覆盖而不是长期备份', () => {

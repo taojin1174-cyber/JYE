@@ -199,6 +199,14 @@ body:has(main .resource-center) main.shell {
 .resource-empty > span { display:block; margin-top:4px; }
 /* 1211-01：资源中心载入态。读工厂库时给一块完整的等待区：细转圈 + 说明 + 骨架条，
    视觉上先占住表格版面，读完后内容在原位出现，不再是一行干白字。 */
+/* 1211-01：自动采集状态条。把最近一批的搜索数、读页数、候选数与错误数摆在明面上。 */
+.resource-collect-status { grid-column:1/-1; display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 14px; background:var(--resource-surface); border:1px solid var(--resource-line); border-radius:var(--resource-card-radius); font-size:12px; color:var(--resource-muted); }
+.resource-collect-status b { color:var(--resource-ink); font-weight:600; }
+.resource-collect-status small { margin-left:auto; font-size:11px; color:var(--resource-muted); }
+.resource-collect-dot { flex:none; width:8px; height:8px; border-radius:50%; background:#C9C2B6; }
+.resource-collect-dot.live { background:#3F8F5F; box-shadow:0 0 0 3px rgba(63,143,95,.12); }
+@media (max-width:600px) { .resource-collect-status small { margin-left:0; flex-basis:100%; } }
+
 .resource-loading { grid-column:1/-1; display:flex; flex-direction:column; align-items:center; padding:54px 20px 46px; background:var(--resource-surface); border:1px solid var(--resource-line); border-radius:var(--resource-card-radius); }
 .resource-loading-spinner { width:30px; height:30px; margin-bottom:16px; border-radius:50%; border:3px solid var(--resource-line); border-top-color:var(--resource-ring); animation:resourceSpin .8s linear infinite; }
 .resource-loading-title { font-size:15px; font-weight:600; color:var(--resource-ink); }

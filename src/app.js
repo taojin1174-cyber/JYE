@@ -134,7 +134,7 @@ function resourceListHtml() {
    ? '没有找到匹配工厂<span>可调整关键词或筛选条件。</span>'
    : needLogin
     ? `登录后才能读取${kindLabel}资料<span>工厂库含联系电话与联系人，只对已登录账号开放；先登录，这里就会显示。</span>`
-    : `${kindLabel}资料库还没有内容<span>自动采集每天北京时间 03:30 运行，跑完第一批后这里就会出现记录。</span>`;
+    : `${kindLabel}资料库还没有内容<span>自动采集每天约北京时间 03:30 运行，跑完第一批后这里就会出现记录；上方「自动采集」一行能看到最近批次。</span>`;
   return `<div class="resource-empty"><b>${empty.split('<span>')[0]}</b><span>${empty.split('<span>')[1] || ''}</span></div>`;
  }
  return paginateRows(rows, state.rcPage).rows.map(resourceCard).join('');
@@ -194,6 +194,29 @@ function rcCityOptions(cities, province) {
  });
 }
 
+// 自动采集状态：把「到底跑没跑、抓了多少」直接写在资源中心。
+// 之前只有空态里一句「每天 03:30 运行」，用户看不到批次，就会以为后台没在扒数据。
+// 数据来自 collect_batches（最近 5 批）；读不到时整条不显示，不伪造成「正常运行」。
+const COLLECT_STATUS_LABELS = { applied: '已入库', partially_applied: '部分入库', pending_review: '待审核', reverted: '已回滚', rejected: '已拒绝' };
+function resourceCollectStatus(all) {
+ const batches = data.batches || [];
+ const latest = [...batches].sort((a, b) => Number(a.id || 0) - Number(b.id || 0)).pop();
+ const last = lastCollectedAt({ batches, factories: all });
+ let stats = {};
+ try { stats = JSON.parse(latest?.stats_json || '{}') || {}; } catch { /* 坏 JSON 当空处理 */ }
+ const errors = Array.isArray(stats.errors) ? stats.errors.length : 0;
+ const detail = latest
+  ? `最近批次 ${improveTime(latest.created_at || latest.pulled_at) || '时间未知'} · 搜索 ${Number(stats.searches || 0)} 次 · 读页 ${Number(stats.pages_fetched || 0)} 个 · 候选 ${Number(stats.candidate_count || 0)} 家${errors ? ` · 错误 ${errors} 条` : ''} · ${COLLECT_STATUS_LABELS[latest.status] || latest.status || '状态未知'}`
+  : '还没有收到采集批次';
+ // 有批次但库里没有记录，说明这一批没抓到可入库的企业，给出下一步该看什么。
+ const hint = !latest
+  ? '每天约北京时间 03:30 自动运行；跑完第一批后这里会出现记录。'
+  : !all.length
+   ? '批次已回流但库里仍为空：先看错误条数，再查搜索额度与 AI 额度。'
+   : `工厂库最近更新 ${improveTime(last) || '—'}`;
+ return `<div class="resource-collect-status" role="status"><span class="resource-collect-dot${latest ? ' live' : ''}" aria-hidden="true"></span><b>自动采集</b><span>${esc(detail)}</span><small>${esc(hint)}</small></div>`;
+}
+
 function resources() {
  if (!data.factoriesLoaded && !data.factoryError) {
   // 1211-01：载入态不再是一行干巴巴的白字。iOS 风细转圈 + 说明 + 骨架条，
@@ -218,6 +241,7 @@ function resources() {
       <button type="button" class="button" data-rc-action="template">下载导入模板</button>
     </div>
   </header>
+  ${resourceCollectStatus(all)}
   ${resourceKindSwitch(all)}
   <div class="card resource-filter-panel">
     <div class="resource-search-bar">

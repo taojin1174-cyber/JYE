@@ -112,7 +112,12 @@ export function improvementText(rows = [], now = new Date()) {
   return `${no} 位置：${where}\n内容：${String(row.content || '').trim()}${time ? `\n时间：${time}` : ''}`;
  }).join('\n\n')).join('\n\n');
  // 站点名统一为「肉价通」（2026-11-30）：旧名「行情跳动」只在归档目录名里保留。
- const head = `肉价通 · 改进清单 | ${copyAt} · 共 ${n} 条\n站点：肉价通（bbroot01.bbroot.com）`;
+ // 2026-12-11：抬头去掉重复的站名（第一行已有「肉价通」），只留域名；
+ // 「复制全部」混进已处理条目时再加一行状态统计，避免待处理与已处理混在一起分不清。
+ const archivedCount = rows.filter(row => row?.status === 'archived').length;
+ const openCount = rows.length - archivedCount;
+ const status = archivedCount ? `\n状态：待处理 ${openCount} · 已处理 ${archivedCount}` : '';
+ const head = `肉价通 · 改进清单 | ${copyAt} · 共 ${n} 条\n站点：bbroot01.bbroot.com${status}`;
  return `${head}\n\n${body}`;
 }
 
@@ -126,6 +131,6 @@ export function improvementItemText(row, seq = 1, now = new Date()) {
  const day = time ? time.slice(0, 2) + time.slice(3, 5) : copyDay;
  const no = day ? `${day}-${String(seq).padStart(2, '0')}` : String(seq).padStart(2, '0');
  const where = [String(row?.module || '').trim() || '未标注版块', String(row?.context || '').trim()].filter(Boolean).join(' › ');
- const head = `肉价通 · 改进清单 | ${copyAt} · 共 1 条\n站点：肉价通（bbroot01.bbroot.com）`;
+ const head = `肉价通 · 改进清单 | ${copyAt} · 共 1 条\n站点：bbroot01.bbroot.com`;
  return `${head}\n\n${no} 位置：${where}\n内容：${String(row?.content || '').trim()}${time ? `\n时间：${time}` : ''}`;
 }

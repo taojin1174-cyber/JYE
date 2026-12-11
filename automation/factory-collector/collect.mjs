@@ -270,6 +270,9 @@ export async function run({
   for (const [u, d] of Object.entries(state.seen)) if (d < cutoff) delete state.seen[u];
   writeAtomic(stateFile, JSON.stringify(state));
 
+  // ::notice:: 会变成 GitHub Actions 注解；公开仓库不用登录也能读到，排查「0 家」时先看这行。
+  log(`::notice::批次 ${batchId}：搜索 ${stats.searches} 次，读页面 ${stats.pages_fetched} 个，AI ${stats.ai_calls} 次，`
+    + `工厂 ${factories.length} 条，线索 ${leads.length} 条，错误 ${stats.errors.length} 条。`);
   log(`批次 ${batchId}：搜索 ${stats.searches} 次，读页面 ${stats.pages_fetched} 个，AI ${stats.ai_calls} 次，`
     + `工厂 ${factories.length} 条，线索 ${leads.length} 条，错误 ${stats.errors.length} 条。`);
   log(`跳过明细：robots ${stats.pages_blocked_robots}｜非企业页或抽取为空 ${stats.pages_skipped}｜`

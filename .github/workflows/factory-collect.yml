@@ -72,6 +72,17 @@ jobs:
           INBOX_DIR: .factory-inbox
         run: node scripts/factory-ingest.mjs
 
+      # 运行摘要：在 Actions 页面直接看到这一轮抓到几批，不用下载日志。
+      - name: Run summary
+        if: always()
+        run: |
+          {
+            echo "### 工厂采集与入库"
+            echo "- 待入库批次：$(find .factory-inbox/batches -name '*.json' 2>/dev/null | wc -l)"
+            echo "- 已处理批次：$(find .factory-inbox/processed -name '*.json' 2>/dev/null | wc -l)"
+            echo "- 最近批次：$(find .factory-inbox/batches .factory-inbox/processed -name '*.json' 2>/dev/null | sort | tail -1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       # 批次文件留在 runner 上会随任务结束消失。入库失败时没有它就无法复盘，
       # 所以无论如何都传一份（保留 7 天），不参与正常流程。
       - name: Keep batch files for troubleshooting
@@ -79,7 +90,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: factory-batches-${{ github.run_id }}
-          path: .factory-inbox/batches
+          # 入库步骤会把批次从 batches 移到 processed；两个目录都要传，否则永远只剩空文件夹。
+          path: |
+            .factory-inbox/batches
+            .factory-inbox/processed
           retention-days: 7
           if-no-files-found: ignore
           # .factory-inbox 是隐藏目录，不显式打开这个开关，批次文件永远不会被上传，出问题时无法复盘。

@@ -15,9 +15,10 @@
 :root{
   /* 字体：与 Apple 系统字一致，中文回落到苹方 */
   --btn-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
-  --btn-font-size:15px;
-  --btn-height:40px;
-  --btn-radius:10px;
+  --btn-font-size:13.5px;
+  --btn-height:34px;
+  /* 2026-12-11（apple.html 预览稿）：全站按钮统一为 iOS 胶囊 */
+  --btn-radius:999px;
   --btn-radius-pill:999px;
 
   /* 主按钮：系统蓝 */
@@ -42,7 +43,7 @@
   --btn-danger-text:#FF3B30;
 
   /* 交互 */
-  --btn-press-scale:.96;
+  --btn-press-scale:.95;
   --btn-dur-fast:.18s;
   --btn-dur-press:.12s;
   --btn-ease:cubic-bezier(.25,.1,.25,1);
@@ -55,7 +56,7 @@
   justify-content:center;
   gap:6px;
   min-height:var(--btn-height);
-  padding:0 16px;
+  padding:0 15px;
   border:0;
   border-radius:var(--btn-radius);
   background:var(--btn-secondary-bg);
@@ -71,11 +72,11 @@
 .btn:active{transform:scale(var(--btn-press-scale))}
 .btn[disabled],.btn[aria-disabled="true"]{opacity:.4;pointer-events:none}
 
-/* 主按钮：核心提交 / 新建 */
+/* 主按钮：核心提交 / 新建。胶囊 + 轻微投影，按下缩到 0.95 */
 .btn.primary{
   background:var(--btn-primary-bg);
   color:var(--btn-primary-text);
-  box-shadow:var(--btn-primary-highlight);
+  box-shadow:0 1px 2px rgba(0,0,0,.12),var(--btn-primary-highlight);
 }
 .btn.primary:hover{background:var(--btn-primary-hover)}
 
@@ -86,8 +87,8 @@
 .btn.danger{background:var(--btn-danger-bg);color:var(--btn-danger-text)}
 .btn.danger:hover{background:var(--btn-danger-hover)}
 
-/* 小号：表格行、弹窗底部等紧凑位置 */
-.btn.small{min-height:32px;padding:0 12px;border-radius:8px;font-size:13px}
+/* 小号：表格行、弹窗底部等紧凑位置（仍是胶囊） */
+.btn.small{min-height:30px;padding:0 12px;border-radius:var(--btn-radius-pill);font-size:12.5px}
 
 /* ---------- 2. 浅色胶囊：卡片次级操作 / 筛选标签 ---------- */
 .text-btn{

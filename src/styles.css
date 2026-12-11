@@ -879,13 +879,13 @@ html[data-skin="warm"]{
   --warm-canvas:#FBF9F5;
   --warm-surface:#FFFFFF;
   --warm-subtle:#F3EFE8;
-  --warm-line:#E7E0D5;
-  --warm-text:#1F1C18;
-  --warm-text-2:#6B655C;
-  --warm-text-3:#9A9389;
-  --warm-terracotta:#B84A39;
-  --warm-terracotta-hover:#A3402F;
-  --warm-terracotta-soft:rgba(184,74,57,.10);
+  --warm-line:rgba(90,75,55,.12);
+  --warm-text:#29231d;
+  --warm-text-2:rgba(75,62,46,.64);
+  --warm-text-3:rgba(75,62,46,.38);
+  --warm-terracotta:#a2845e;
+  --warm-terracotta-hover:#8f7351;
+  --warm-terracotta-soft:rgba(162,132,94,.14);
   --warm-sage:#5C7A58;
   --warm-sage-soft:rgba(92,122,88,.12);
   --warm-shadow:0 1px 3px rgba(31,28,24,.06);
@@ -906,17 +906,17 @@ html[data-skin="warm"]{
 
   /* 按钮 token（src/buttons.css 读取）：主按钮陶土红，次级暖燕麦 */
   --btn-primary-bg:var(--warm-terracotta);
-  --btn-primary-hover:#A3402F;
+  --btn-primary-hover:#8f7351;
   --btn-primary-text:#fff;
   --btn-secondary-bg:var(--warm-subtle);
   --btn-secondary-hover:#EAE4DA;
   --btn-secondary-text:var(--warm-text);
   --btn-tint-bg:var(--warm-terracotta-soft);
-  --btn-tint-hover:rgba(184,74,57,.16);
+  --btn-tint-hover:rgba(162,132,94,.2);
   --btn-tint-text:var(--warm-terracotta);
-  --btn-danger-bg:rgba(184,74,57,.12);
-  --btn-danger-hover:rgba(184,74,57,.2);
-  --btn-danger-text:#A3402F;
+  --btn-danger-bg:rgba(162,132,94,.14);
+  --btn-danger-hover:rgba(162,132,94,.22);
+  --btn-danger-text:#8f7351;
   --btn-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
 
   /* 改进建议浮层的旧 token：不改模板，直接映到暖纸色 */
@@ -1083,13 +1083,13 @@ html[data-skin="clinical"]{
   --cs-canvas:#F4F6F9;
   --cs-surface:#FFFFFF;
   --cs-subtle:#EEF2F7;
-  --cs-line:#E2E8F0;
+  --cs-line:rgba(15,23,42,.10);
   --cs-text:#0F172A;
-  --cs-text-2:#64748B;
-  --cs-text-3:#94A3B8;
-  --cs-accent:#3B5BDB;
-  --cs-accent-hover:#3450C4;
-  --cs-accent-soft:rgba(59,91,219,.10);
+  --cs-text-2:rgba(51,65,85,.68);
+  --cs-text-3:rgba(51,65,85,.40);
+  --cs-accent:#0284c7;
+  --cs-accent-hover:#0369a1;
+  --cs-accent-soft:rgba(2,132,199,.12);
   --cs-shadow:0 1px 3px rgba(15,23,42,.05);
 
   --green:var(--cs-accent);
@@ -1102,8 +1102,8 @@ html[data-skin="clinical"]{
   --chart-line:var(--cs-accent);
   --chart-grid:var(--cs-line);
   --chart-bar:var(--cs-accent);
-  --chart-bar-top:#6C86E8;
-  --chart-bar-bottom:#3B5BDB;
+  --chart-bar-top:#38bdf8;
+  --chart-bar-bottom:#0284c7;
 
   --btn-primary-bg:var(--cs-accent);
   --btn-primary-hover:var(--cs-accent-hover);
@@ -1112,7 +1112,7 @@ html[data-skin="clinical"]{
   --btn-secondary-hover:rgba(100,116,139,.18);
   --btn-secondary-text:var(--cs-text);
   --btn-tint-bg:var(--cs-accent-soft);
-  --btn-tint-hover:rgba(59,91,219,.16);
+  --btn-tint-hover:rgba(2,132,199,.18);
   --btn-tint-text:var(--cs-accent);
   --btn-danger-bg:rgba(220,38,38,.1);
   --btn-danger-hover:rgba(220,38,38,.16);
@@ -1240,13 +1240,13 @@ html[data-skin="precision"]{
   --pd-canvas:#FAFAFA;
   --pd-surface:#FFFFFF;
   --pd-subtle:#F4F4F5;
-  --pd-line:#E5E7EB;
+  --pd-line:rgba(24,24,27,.11);
   --pd-text:#18181B;
   --pd-text-2:#52525B;
   --pd-text-3:#A1A1AA;
-  --pd-accent:#18181B;
-  --pd-accent-hover:#000000;
-  --pd-accent-soft:rgba(24,24,27,.08);
+  --pd-accent:#0f4c3a;
+  --pd-accent-hover:#0b3a2c;
+  --pd-accent-soft:rgba(15,76,58,.12);
 
   --green:var(--pd-accent);
   --muted:var(--pd-text-2);
@@ -1258,8 +1258,8 @@ html[data-skin="precision"]{
   --chart-line:var(--pd-accent);
   --chart-grid:var(--pd-line);
   --chart-bar:var(--pd-accent);
-  --chart-bar-top:#52525B;
-  --chart-bar-bottom:#18181B;
+  --chart-bar-top:#2f6b52;
+  --chart-bar-bottom:#0f4c3a;
 
   --btn-primary-bg:var(--pd-accent);
   --btn-primary-hover:var(--pd-accent-hover);
@@ -1268,7 +1268,7 @@ html[data-skin="precision"]{
   --btn-secondary-hover:#E8E8EA;
   --btn-secondary-text:var(--pd-text);
   --btn-tint-bg:var(--pd-accent-soft);
-  --btn-tint-hover:rgba(24,24,27,.14);
+  --btn-tint-hover:rgba(15,76,58,.18);
   --btn-tint-text:var(--pd-accent);
   --btn-danger-bg:rgba(220,38,38,.1);
   --btn-danger-hover:rgba(220,38,38,.16);
@@ -1390,3 +1390,81 @@ html[data-skin="precision"] .resource-center{
   --resource-ink:#18181B;--resource-muted:#52525B;--resource-accent:#18181B;
   --resource-accent-hover:#000;--resource-hover:#F4F4F5;--resource-ring:#18181B;
 }
+
+/* ==========================================================================
+   2026-12-11 · apple.html 预览稿对齐（APPLE 风）
+   1) 顶部只留品牌与操作，主导航收进屏幕底部正中的毛玻璃胶囊；
+   2) 按钮统一为 iOS 胶囊（见 src/buttons.css）；
+   3) 分组卡 13px 圆角 + 发丝线 + 极轻投影。
+   ========================================================================== */
+html[data-skin="apple"]{
+  --ios-r-card:13px;
+  --ios-dock-bg:rgba(255,255,255,.78);
+  --ios-dock-border:rgba(60,60,67,.14);
+  --ios-icon-grid:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='7' height='7' rx='1.5'/%3E%3Crect x='14' y='3' width='7' height='7' rx='1.5'/%3E%3Crect x='14' y='14' width='7' height='7' rx='1.5'/%3E%3Crect x='3' y='14' width='7' height='7' rx='1.5'/%3E%3C/svg%3E");
+}
+/* 内容给底部胶囊留出安全距离 */
+html[data-skin="apple"] body{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+html[data-skin="apple"] .topbar{height:64px;padding:0 max(20px,calc((100vw - 1280px)/2));background:var(--ios-bg-surface);border-bottom:var(--ios-hairline) solid var(--ios-separator)}
+/* 底部悬浮胶囊：毛玻璃 + 发丝边 + 柔和投影，始终居中 */
+html[data-skin="apple"] .topbar-center{
+  position:fixed;left:50%;right:auto;top:auto;bottom:24px;
+  z-index:9999;width:auto;height:auto;min-height:0;margin:0;padding:6px 8px;
+  transform:translateX(-50%);order:0;display:flex;align-items:center;justify-content:center;
+  background:var(--ios-dock-bg);border:var(--ios-hairline) solid var(--ios-dock-border);border-radius:999px;
+  box-shadow:0 10px 30px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.04),inset 0 1px 0 rgba(255,255,255,.65);
+  backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+}
+html[data-skin="apple"] .topbar-center .nav{gap:4px;height:auto;margin:0;width:auto;align-self:auto;justify-content:center}
+html[data-skin="apple"] .topbar-center .nav button{
+  display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;
+  min-width:0;min-height:36px;padding:8px 14px;border-radius:999px;
+  font-size:13.5px;font-weight:500;color:var(--ios-text-primary);
+  transition:background-color .2s ease,color .2s ease,transform .15s ease;
+}
+html[data-skin="apple"] .topbar-center .nav button::before{
+  content:"";width:16px;height:16px;flex:none;background:currentColor;
+  -webkit-mask:var(--ios-icon) center/contain no-repeat;mask:var(--ios-icon) center/contain no-repeat;
+}
+html[data-skin="apple"] .topbar-center .nav button[data-page="overview"]{--ios-icon:var(--ios-icon-chart)}
+html[data-skin="apple"] .topbar-center .nav button[data-page="resources"]{--ios-icon:var(--ios-icon-grid)}
+html[data-skin="apple"] .topbar-center .nav button[data-page="settings"]{--ios-icon:var(--ios-icon-gear)}
+html[data-skin="apple"] .topbar-center .nav button:hover{background:rgba(60,60,67,.07);text-decoration:none}
+html[data-skin="apple"] .topbar-center .nav button:active{transform:scale(.96)}
+html[data-skin="apple"] .topbar-center .nav button.active{background:var(--ios-accent);color:var(--ios-bg-surface);font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.14)}
+html[data-skin="apple"] .topbar-center .nav button.active:after{display:none}
+html[data-skin="apple"] .topbar-center .nav .count{position:static;background:var(--ios-danger);color:#fff;border-radius:999px;margin-left:2px}
+/* 悬浮球与提示条让开底部胶囊 */
+html[data-skin="apple"] .note-orb{right:18px;bottom:calc(96px + env(safe-area-inset-bottom))}
+html[data-skin="apple"] #toast{bottom:calc(100px + env(safe-area-inset-bottom))}
+html[data-skin="apple"] .footer{margin-bottom:8px}
+
+@media(max-width:760px){
+  html[data-skin="apple"] .topbar{height:54px;padding:0 14px}
+  html[data-skin="apple"] .topbar-center{left:50%;right:auto;bottom:16px;width:auto;max-width:calc(100vw - 20px);padding:5px 6px;border-radius:999px;border:var(--ios-hairline) solid var(--ios-dock-border);box-shadow:0 10px 30px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.6)}
+  html[data-skin="apple"] .topbar-center .nav{gap:2px}
+  html[data-skin="apple"] .topbar-center .nav button{min-height:38px;padding:8px 11px;font-size:12.5px}
+  html[data-skin="apple"] body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+@media(max-width:560px){
+  /* 窄屏只给当前页签显示文字，其余退成图标，胶囊不会被撑爆 */
+  html[data-skin="apple"] .topbar-center .nav button:not(.active){font-size:0;gap:0;padding:9px 12px}
+  html[data-skin="apple"] .topbar-center .nav button:not(.active)::before{width:18px;height:18px}
+}
+
+/* iOS 分组卡：13px 圆角、0.5px 发丝边、极轻投影（apple.html 的 .ios-group） */
+html[data-skin="apple"] .panel,
+html[data-skin="apple"] .price-card,
+html[data-skin="apple"] .filter-panel,
+html[data-skin="apple"] .summary-strip,
+html[data-skin="apple"] .market-toolbar,
+html[data-skin="apple"] .login{
+  border-radius:13px;
+  border:var(--ios-hairline) solid var(--ios-border-subtle);
+  box-shadow:0 1px 2px rgba(0,0,0,.02);
+}
+html[data-skin="apple"] .btn,
+html[data-skin="apple"] .topbar .btn{min-height:34px;padding:0 15px;border-radius:999px;font:500 13.5px/1 var(--ios-font)}
+html[data-skin="apple"] .btn.primary,
+html[data-skin="apple"] .topbar .btn.primary{border-radius:999px}
+html[data-skin="apple"] .btn.small{min-height:30px;padding:0 12px;font-size:12.5px;border-radius:999px}

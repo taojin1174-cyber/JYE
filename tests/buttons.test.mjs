@@ -7,7 +7,7 @@ const css = await readFile(new URL('../src/buttons.css', import.meta.url), 'utf8
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 
-test('按钮 token：系统蓝主按钮、浅灰次级、浅蓝胶囊、10px 圆角与按下缩放', () => {
+test('按钮 token：系统蓝主按钮、浅灰次级、浅蓝胶囊、胶囊圆角与按下缩放', () => {
   assert.match(css, /--btn-primary-bg:#007AFF/);
   assert.match(css, /--btn-primary-hover:#0071E3/);
   assert.match(css, /--btn-secondary-bg:rgba\(118,118,128,\.12\)/);
@@ -15,9 +15,9 @@ test('按钮 token：系统蓝主按钮、浅灰次级、浅蓝胶囊、10px 圆
   assert.match(css, /--btn-secondary-text:#1D1D1F/);
   assert.match(css, /--btn-tint-bg:rgba\(0,122,255,\.12\)/);
   assert.match(css, /--btn-tint-text:#007AFF/);
-  assert.match(css, /--btn-radius:10px/);
+  assert.match(css, /--btn-radius:999px/);
   assert.match(css, /--btn-radius-pill:999px/);
-  assert.match(css, /--btn-press-scale:\.96/);
+  assert.match(css, /--btn-press-scale:\.95/);
   // Apple 字体栈 + 抗锯齿
   assert.match(css, /--btn-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif/);
   assert.match(css, /-webkit-font-smoothing:antialiased/);
@@ -43,6 +43,14 @@ test('抽离到位：按钮基础外观只写在 buttons.css，styles.css 不再
   assert.doesNotMatch(styles, /(^|[};])\.btn\.primary\{background:var\(--green\)/);
   // 仍保留的是上下文尺寸（工具栏、分页、顶栏等），不是基础颜色与圆角。
   assert.match(styles, /\.market-filters \.btn/);
+});
+
+test('APPLE 风对齐预览稿：主导航是底部悬浮胶囊，当前页签用强调色填充', () => {
+  assert.match(styles, /html\[data-skin="apple"\] \.topbar-center\{[^}]*position:fixed/, '导航固定在底部');
+  assert.match(styles, /html\[data-skin="apple"\] \.topbar-center\{[^}]*border-radius:999px/, '胶囊外形');
+  assert.match(styles, /html\[data-skin="apple"\] \.topbar-center\{[^}]*backdrop-filter/, '毛玻璃');
+  assert.match(styles, /\.topbar-center \.nav button\.active\{background:var\(--ios-accent\)[^}]*color:var\(--ios-bg-surface\)/, '当前页签强调色填充');
+  assert.match(styles, /data-page="resources"\]\{--ios-icon:var\(--ios-icon-grid\)\}/, '资源中心有自己的图标');
 });
 
 test('index.html 把 buttons.css 放在其它样式之后，作为按钮视觉的最终口径', () => {

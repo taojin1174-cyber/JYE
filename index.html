@@ -11,10 +11,11 @@
        否则刷新会先闪一下默认松绿再跳到 APPLE 风。键名与 src/skin.js 的 SKIN_KEY 一致。 -->
   <script>
     try {
+      const colors = { apple: '#f2f2f7', warm: '#fbf9f5', clinical: '#f4f6f9', precision: '#fafafa' };
       const skin = localStorage.getItem('rjt-skin');
-      if (skin === 'apple' || skin === 'warm') {
+      if (colors[skin]) {
         document.documentElement.dataset.skin = skin;
-        document.querySelector('meta[name="theme-color"]').setAttribute('content', skin === 'warm' ? '#fbf9f5' : '#f2f2f7');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', colors[skin]);
       }
     } catch (error) { /* 隐私模式读不到就按默认风格渲染 */ }
   </script>

@@ -69,7 +69,7 @@ const cases = [
   ['compare', ['供货报价']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
   // 2026-12-01 风格调改：基础设置顶部一张卡，两个风格点哪个全站切哪个。
-  ['settings/general', ['管理品类', '导入备份', '此设备（未上传）', '产品库', '改进建议', '最近入库', '风格调改', 'APPLE 风', '暖纸食艺']],
+  ['settings/general', ['管理品类', '导入备份', '此设备（未上传）', '产品库', '改进建议', '最近入库', '风格调改', 'APPLE 风', '暖纸食艺', '现代清爽', '极简精密']],
   // 2026-11-30 需求：右上角账户入口并入系统设置，作为「账户」栏目。
   // 同页下半部分是员工与权限：本机模式下给说明，连上团队数据库后才是可操作的账号表。
   ['settings/account', ['账户', '当前账号', '访问保护', '退出访问', '员工与权限', '连接团队数据库后']],
@@ -966,6 +966,14 @@ test('切换风格：点 APPLE 风立即全站生效并记在本机', async () =
   assert.equal(globalThis.document.documentElement.dataset.skin, 'warm', '切到暖纸食艺应写到 <html data-skin>');
   assert.equal(globalThis.localStorage.getItem('rjt-skin'), 'warm', '暖纸食艺也要记在本机');
   assert.match(app.innerHTML, /data-skin-choice="warm"[^>]*aria-pressed="true"/, '暖纸食艺选中态即时跟上');
+
+  // 2026-12-11：现代清爽 / 极简精密也能整站切换。
+  app.__click({ skinChoice: 'clinical' });
+  assert.equal(globalThis.document.documentElement.dataset.skin, 'clinical');
+  assert.equal(globalThis.localStorage.getItem('rjt-skin'), 'clinical');
+  app.__click({ skinChoice: 'precision' });
+  assert.equal(globalThis.document.documentElement.dataset.skin, 'precision');
+  assert.equal(globalThis.localStorage.getItem('rjt-skin'), 'precision');
 
   // 切回默认：属性要能还原，不能只加不减。
   app.__click({ skinChoice: 'classic' });

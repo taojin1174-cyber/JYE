@@ -51,11 +51,13 @@ test('风格写入：落 data-skin、记本机、更新地址栏主题色', () =
   }
 });
 
-test('风格清单与名称固定为三种，避免界面按名字猜', () => {
-  assert.deepEqual(SKINS, ['classic', 'apple', 'warm']);
+test('风格清单与名称固定为五种，避免界面按名字猜', () => {
+  assert.deepEqual(SKINS, ['classic', 'apple', 'warm', 'clinical', 'precision']);
   assert.equal(skinLabel('classic'), '默认');
   assert.equal(skinLabel('apple'), 'APPLE 风');
   assert.equal(skinLabel('warm'), '暖纸食艺');
+  assert.equal(skinLabel('clinical'), '现代清爽');
+  assert.equal(skinLabel('precision'), '极简精密');
   assert.equal(skinLabel('unknown'), '默认');
 });
 

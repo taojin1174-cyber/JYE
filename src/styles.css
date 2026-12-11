@@ -822,17 +822,18 @@ html[data-skin="apple"] .health-item{background:var(--ios-group-2,#f2f2f7);borde
    2026-12-02（1202-02）用户反馈左侧彩色竖线「太 AI」，已改为极浅同色底 + 统一细边框，
    品类靠色块与标签颜色区分，不再用装饰性的边线。 */
 .market-top{grid-template-columns:minmax(0,1fr)}
-.market-top .cards{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px;grid-template-columns:none;scrollbar-width:thin}
+.market-top .cards{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;margin:0 0 16px;padding-bottom:2px;grid-template-columns:none;scrollbar-width:thin}
 .market-top .cards::-webkit-scrollbar{height:5px}
 .cat-card{--cat:#4a7c59;--cat-soft:#f4f7f5;flex:0 0 auto;min-width:88px;display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:8px;background:var(--cat-soft);text-align:left}
-/* 用 .market-top 前缀压过上面 `.market-top .price-card` 的内边距，条形才会紧凑。 */
-.market-top .cat-card{padding:9px 12px 8px;margin:0}
+/* 1211-02：七张卡平均撑满整行，左右两端与容器对齐；宽度不够时保留横向滑动。
+   flex:1 1 0 让每张等宽吃满剩余空间，不再是挤在左边、右边一大片留白。 */
+.market-top .cat-card{flex:1 1 0;min-width:124px;padding:12px 15px 11px;margin:0}
 .market-top .cat-card:hover{border-color:#c6d2cb;background:var(--cat-soft)}
-.cat-label{font-size:11px;font-weight:600;color:var(--cat);letter-spacing:.04em;line-height:1.4}
-.cat-price{display:flex;align-items:baseline;gap:3px;font-size:19px;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:#22392d;line-height:1.25}
-.cat-price small{font-size:9px;font-weight:400;color:var(--muted);letter-spacing:0}
+.cat-label{font-size:12px;font-weight:600;color:var(--cat);letter-spacing:.04em;line-height:1.4}
+.cat-price{display:flex;align-items:baseline;gap:3px;font-size:22px;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:#22392d;line-height:1.3}
+.cat-price small{font-size:10px;font-weight:400;color:var(--muted);letter-spacing:0}
 .cat-price i{font-style:normal;color:#a9b3ad}
-.cat-meta{font-size:9px;color:#98a29c;line-height:1.5;white-space:nowrap}
+.cat-meta{font-size:10px;color:#98a29c;line-height:1.6;white-space:nowrap}
 .cat-card[data-cat="猪"]{--cat:#c0564b;--cat-soft:#fbf1ef}
 .cat-card[data-cat="鸡"]{--cat:#c08a2e;--cat-soft:#fbf5e9}
 .cat-card[data-cat="鸭"]{--cat:#4f7d9c;--cat-soft:#eff4f8}

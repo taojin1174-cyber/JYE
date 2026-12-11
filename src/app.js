@@ -196,7 +196,9 @@ function rcCityOptions(cities, province) {
 
 function resources() {
  if (!data.factoriesLoaded && !data.factoryError) {
-  return `<section class="resource-center" data-resource-root><div class="resource-empty"><b>正在载入工厂资源</b><span>首次进入资源中心需要读取一次工厂库，读取完成后筛选和翻页都在本机完成。</span></div></section>`;
+  // 1211-01：载入态不再是一行干巴巴的白字。iOS 风细转圈 + 说明 + 骨架条，
+  // 让人一眼看出是「正在读工厂库」，而不是页面空白或出错。
+  return `<section class="resource-center" data-resource-root><div class="resource-loading" role="status" aria-live="polite"><span class="resource-loading-spinner" aria-hidden="true"></span><b class="resource-loading-title">正在载入工厂资源</b><p class="resource-loading-hint">首次进入资源中心需要读取一次工厂库，读取完成后筛选和翻页都在本机完成。</p><div class="resource-loading-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></section>`;
  }
  if (data.factoryError) {
   return `<section class="resource-center" data-resource-root><div class="resource-empty"><b>工厂资源加载失败</b><span>行情总览不受影响。网络恢复后可重新读取工厂库。</span><span>数据库返回：${esc(String(data.factoryError).slice(0, 140))}</span><button class="btn small" data-action="retry-data">重新加载</button></div></section>`;

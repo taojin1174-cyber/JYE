@@ -1178,3 +1178,23 @@ test('1202-02 品类卡不带左侧彩色竖线', async () => {
   }
   assert.match(css, /\.cat-card\{[^}]*background:var\(--cat-soft\)/, '改为浅色底区分品类');
 });
+
+// 1211-02：七张品类卡等宽撑满整行，左右两端与容器对齐，不再是挤在左边。
+test('1211-02 品类卡平均撑满一行，左右对齐', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.market-top \.cat-card\{flex:1 1 0;min-width:124px/, '品类卡应等宽吃满剩余空间');
+  assert.match(css, /\.market-top \.cards\{display:flex;flex-wrap:nowrap;gap:10px/, '卡片行保留横向排列与统一间距');
+  assert.match(css, /\.cat-price\{[^}]*font-size:22px/, '价格字号放大一档');
+});
+
+// 1211-01：资源中心载入态要有转圈、说明与骨架条，而不是一行白字。
+test('1211-01 资源中心载入态：转圈 + 说明 + 骨架条', () => {
+  const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+  assert.match(app, /class="resource-loading" role="status" aria-live="polite"/, '载入区要能被辅助技术读出');
+  assert.match(app, /class="resource-loading-spinner"/, '有转圈指示');
+  assert.match(app, /正在载入工厂资源/, '保留原来的说明文字');
+  assert.match(app, /class="resource-loading-skeleton"[\s\S]*<i><\/i>/, '有骨架占位条');
+  const css = readFileSync(new URL('../src/resource-center.css', import.meta.url), 'utf8');
+  assert.match(css, /@keyframes resourceSpin/, '转圈动画');
+  assert.match(css, /@keyframes resourceShimmer/, '骨架微光动画');
+});

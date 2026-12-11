@@ -197,6 +197,24 @@ body:has(main .resource-center) main.shell {
 .resource-card-bottom .button { min-height:32px; padding:0 8px; font-size:12px; border-color:transparent; }
 .resource-empty { grid-column:1/-1; padding:20px; background:var(--resource-surface); border:1px solid var(--resource-line); border-radius:var(--resource-card-radius); }
 .resource-empty > span { display:block; margin-top:4px; }
+/* 1211-01：资源中心载入态。读工厂库时给一块完整的等待区：细转圈 + 说明 + 骨架条，
+   视觉上先占住表格版面，读完后内容在原位出现，不再是一行干白字。 */
+.resource-loading { grid-column:1/-1; display:flex; flex-direction:column; align-items:center; padding:54px 20px 46px; background:var(--resource-surface); border:1px solid var(--resource-line); border-radius:var(--resource-card-radius); }
+.resource-loading-spinner { width:30px; height:30px; margin-bottom:16px; border-radius:50%; border:3px solid var(--resource-line); border-top-color:var(--resource-ring); animation:resourceSpin .8s linear infinite; }
+.resource-loading-title { font-size:15px; font-weight:600; color:var(--resource-ink); }
+.resource-loading-hint { margin:6px 0 22px; max-width:460px; text-align:center; font-size:12px; line-height:1.8; color:var(--resource-muted); }
+.resource-loading-skeleton { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; width:min(640px,100%); }
+.resource-loading-skeleton i { display:block; height:36px; border-radius:8px; background:linear-gradient(90deg,#eef2ef 25%,#f7f9f7 37%,#eef2ef 63%); background-size:400% 100%; animation:resourceShimmer 1.4s ease infinite; }
+@keyframes resourceSpin { to { transform:rotate(360deg); } }
+@keyframes resourceShimmer { 0% { background-position:100% 0; } 100% { background-position:0 0; } }
+@media (max-width:600px) {
+  .resource-loading { padding:40px 16px 36px; }
+  .resource-loading-skeleton { grid-template-columns:repeat(3,1fr); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .resource-loading-spinner { animation-duration:2s; }
+  .resource-loading-skeleton i { animation:none; }
+}
 .resource-pager { margin-top:12px; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; }
 .resource-pager span { color:var(--resource-muted); font-size:12px; }
 .resource-pager button {

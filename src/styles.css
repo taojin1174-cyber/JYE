@@ -1507,3 +1507,46 @@ html[data-skin="apple"] .btn.small{min-height:30px;padding:0 12px;font-size:12.5
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+/* 2026-12-11（审计续）：剩余的 9–10px 文案统一抬到 11px。
+   图表坐标轴文字保留 10px：SVG 里字号放大会压住柱形标注。 */
+html:root .brand small,
+html:root .nav .count,
+html:root .card-price span,
+html:root .card-bottom,
+html:root .card-valid,
+html:root .tag,
+html:root .chart-legend,
+html:root .recent-text p,
+html:root .recent-price small,
+html:root .summary-item small,
+html:root .summary-item p,
+html:root .field small,
+html:root .notice,
+html:root .panel-head .minor,
+html:root .pagination,
+html:root .pill,
+html:root .access-tip,
+html:root .filter-count,
+html:root .improve-group h3 small,
+html:root .improve-row>small,
+html:root .market-top .card-head,
+html:root .market-top .category-dot,
+html:root .market-top .card-sub,
+html:root .market-top .card-bottom,
+html:root .market-top .card-valid,
+html:root .db-stamp,
+html:root .unit-fix-main small,
+html:root .unit-fix-why small,
+html:root .unit-fix-num small,
+html:root .unit-fix-foot,
+html:root .fix-note,
+html:root .unit-hint-row small,
+html:root .lead-verdict,
+html:root .health-item span,
+html:root .health-item small,
+html:root .build-stamp,
+html:root .cat-price small{font-size:11px;line-height:1.55}
+/* 小图标按钮补足可点面积（视觉不变，点击范围变大）。 */
+.dialog-head .close{min-width:40px;min-height:40px;display:inline-grid;place-items:center;padding:0 4px}
+.note-close{min-width:32px;min-height:32px;display:inline-grid;place-items:center}
+.note-history-link,.improve-copy{min-height:24px;display:inline-flex;align-items:center}

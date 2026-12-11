@@ -974,10 +974,48 @@ function settingsBody() {
  return `<div class="filter-panel"><div class="filters"><label for="settings-category">核价品类</label><select id="settings-category" aria-label="核价品类" data-filter="leadCategory">${options(categories(),state.leadCategory,'全部品类')}</select>${admin()?'<button class="btn small" data-action="manage-categories">管理品类</button>':''}</div></div><section class="panel full skin-panel"><div class="panel-head"><h2>风格调改<small>点哪个就全站切换，记在这台设备</small></h2><span class="minor">当前：${skinLabel(skin)}</span></div><div class="settings-body">${skinTiles(skin)}<p class="subtle" style="margin:12px 0 0">APPLE 风按 iOS 设置页规范改分组卡片、图标、按钮、表单、弹窗与底栏；数据、路由和权限不变，随时可切回 APPLE 风。</p></div></section><div class="settings-grid"><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('layers',15)}</span><span class="fold-title"><h2>产品库</h2><small>${visibleProducts().length} 个规格</small></span></summary><div class="settings-body">${admin()?`<div class="fold-actions"><button class="text-btn" data-action="add-product">+ 添加产品</button><button class="text-btn" data-action="seed-specs" title="按品类 × 部位补齐白条与各部位规格，已存在的不重复建">补齐标准规格</button></div>`:''}${visibleProducts().map(p=>`<div class="settings-row"><span><span class="category-dot">${esc(p.category)}</span>${esc(p.name)} <small>${esc(p.state)}</small></span><span class="row-right"><small>${esc(p.spec)}</small>${admin()?`<button class="text-btn danger" data-delete-product="${esc(p.id)}" aria-label="删除 ${esc(p.name)}">删除</button>`:''}</span></div>`).join('')}</div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('search',15)}</span><span class="fold-title"><h2>数据来源</h2><small>人工确认后入库</small></span></summary><div class="settings-body"><h3>人工询价</h3><p>电话、微信或线下询价，记录供应商、报价日、有效期及采购条件。编辑人员提交后由管理员确认。</p><h3>引擎采集</h3><p>当前接入四类冻品供货线索（清远鸡、白条鹅、清远麻鸡、鸽子），另有毛鸡毛鸭毛鹅行情表、白条鸡批发市场价、各省生猪出栏日均价与畜牧周报，在来源中心逐条核对后转成报价。行情价与供货价分开处理，不混算。</p><div class="settings-row"><span>公开网页适配器</span><strong>${(store.discovery?.runs||[]).length||7} 个</strong></div><p style="margin-top:12px">另支持 JSON / CSV 授权接口。市场行情、官方监测与供货价分别处理；付费或登录内容仍待单独接入。</p><a href="#settings">前往数据中心 →</a><h3>采集配置</h3><p>在仓库 <code>collector/sources.json</code> 配置接口及字段映射，通过 GitHub Actions 运行。</p></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('info',15)}</span><span class="fold-title"><h2>统计口径</h2><small>样本 · 周期 · 去重规则</small></span></summary><div class="settings-body"><ul><li>按产品规格、鲜冻状态、含税及运输口径独立统计，统一换算为元 / 市斤。</li><li>周期内，同供应商、同省、同规格、同口径取最新有效报价，按供应商等权算术平均，同时显示中位价与最低价。</li><li>只纳入已确认、未过期的报价。低于 5 个样本或覆盖少于 3 省，标记“样本较少”。</li><li>全国地区表示采样范围，不代表全国全部市场。品类卡片显示一个明确的代表规格，不把不同产品混成一个均价。</li><li>走势按历史当日有效样本回算；后续补录或更改审核状态可能改变历史曲线。</li><li>参考含运价为报价加填写的每公斤运费；未税报价仍需另核税费。最低供货价仍需核实品质、起订量和到货条件。</li></ul></div></details><details class="panel fold"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('shield',15)}</span><span class="fold-title"><h2>数据备份</h2><small>换设备 / 手机查看用</small></span></summary><div class="settings-body"><div class="settings-row"><span>数据保存位置</span><strong>${store.cloud?'共享数据库':'此设备（未上传）'}</strong></div>${!store.cloud?'<p style="margin-top:12px">换设备或手机查看时，先在这台设备「导出完整备份」，再到另一台「导入备份」；自动同步需连接共享数据库。</p>':''}<div class="heading-actions"><button class="btn" data-action="backup">${icon('down',14)}导出完整备份</button><button class="btn" data-action="import-backup">导入备份</button><input type="file" id="import-backup-file" accept="application/json,.json" hidden></div><p class="subtle" style="margin:12px 0 0">账号、角色、成员与退出登录在下方「账户与权限」。</p></div></details>${accountSection()}${admin()?improveCard():''}<details class="panel fold full"><summary class="panel-head fold-sum"><span class="fold-icon">${icon('check',15)}</span><span class="fold-title"><h2>最近入库</h2><small>点开查看，共 ${recentCount} 条有效报价</small></span></summary><div class="settings-body recent-fold">${recentRows(8)}<p style="margin:14px 0 0"><a href="#overview">去行情总览看全部 →</a></p></div></details>${buildStamp()}</div>`;
 }
 let dialogReturnFocus=null;
+// 2026-12-11（可用性审计续）：表单报错不只靠 role="alert" 播报。
+// 给错误段落一个 id，出错时把对应输入标成 aria-invalid 并指向错误文字，
+// 同时把焦点送到出错字段，键盘和读屏用户都能立刻知道该改哪里。
+let formErrorSeq=0;
+function fieldError(field,message){const error=new Error(message);error.field=field;return error;}
+function ensureFormError(form){
+ const error=form?.querySelector?.('.form-error');if(!error)return null;
+ if(!error.id)error.id=`form-error-${form.id||++formErrorSeq}`;
+ if(!error.hasAttribute('tabindex'))error.setAttribute('tabindex','-1');
+ return error;
+}
+function clearFormError(form){
+ if(!form?.querySelector)return;
+ const error=form.querySelector?.('.form-error');if(error)error.textContent='';
+ for(const input of form.querySelectorAll?.('[aria-invalid="true"]')||[])input.removeAttribute('aria-invalid');
+ for(const input of form.querySelectorAll?.('[data-error-desc]')||[]){
+  const previous=input.getAttribute('data-error-desc');
+  if(previous)input.setAttribute('aria-describedby',previous);else input.removeAttribute('aria-describedby');
+  input.removeAttribute('data-error-desc');
+ }
+}
+function reportFormError(form,error,{focus=true}={}){
+ const target=ensureFormError(form);if(!target)return false;
+ target.textContent=(error&&error.message)||String(error||'保存失败');
+ const name=error&&error.field;
+ const input=name?form.querySelector?.(`[name="${name}"]`):null;
+ if(input&&!input.disabled&&!input.readOnly){
+  input.setAttribute('aria-invalid','true');
+  if(!input.hasAttribute('data-error-desc'))input.setAttribute('data-error-desc',input.getAttribute('aria-describedby')||'');
+  input.setAttribute('aria-describedby',[input.getAttribute('data-error-desc'),target.id].filter(Boolean).join(' '));
+  if(focus)input.focus({preventScroll:true});
+ }else if(focus){
+  target.focus({preventScroll:true});
+ }
+ return true;
+}
 function showDialog(html) {
  // 打开时把焦点移进弹窗（优先自动聚焦项，其次第一个可编辑控件），关闭后回到触发处。
  if(!dialog.open) dialogReturnFocus=document.activeElement;
  dialog.innerHTML=html;
+ // 先把错误段落的 id 备好，报错时才有可指向的 aria-describedby。
+ for(const form of dialog.querySelectorAll?.('form')||[])ensureFormError(form);
  if(!dialog.open) dialog.showModal();
  const target=dialog.querySelector('[autofocus],input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled])')||dialog.querySelector('.dialog-foot .btn');
  if(target) target.focus({preventScroll:true});
@@ -1156,8 +1194,8 @@ function exportForm() {
   const current=Object.fromEntries(new FormData(form));
   const count=form.querySelector('#export-count');
   try{const n=filterExport(data,current).length;count.textContent=`符合条件：${n} 条${current.type==='leads'?'；设置日期时不含日期待核实的线索':'；包含所选状态的历史报价，不做均价去重'}`;
-   form.querySelector('[type=submit]').disabled=!n;form.querySelector('.form-error').textContent='';
-  }catch(error){count.textContent='';form.querySelector('.form-error').textContent=error.message;form.querySelector('[type=submit]').disabled=true;}
+   form.querySelector('[type=submit]').disabled=!n;clearFormError(form);
+  }catch(error){count.textContent='';reportFormError(form,error,{focus:false});form.querySelector('[type=submit]').disabled=true;}
  };
  form.addEventListener('change',event=>update(event.target.name==='category'));
  update();
@@ -1201,9 +1239,14 @@ function exportData() {
 }
 let toastTimer;
 function toast(message) {const el=document.querySelector('#toast');el.textContent=message;el.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('visible'),4500);}
-async function execute(fn,button) {
+async function execute(fn,button,form) {
  if(busy)return; busy=true;if(button)button.disabled=true;
- try{await fn();}catch(error){const err=dialog.open?dialog.querySelector('.form-error'):document.querySelector('#access-form .form-error, #login-form .form-error, #settings-unlock-form .form-error, #improve-form .form-error');if(err)err.textContent=error.message;else toast(error.message);}finally{busy=false;if(button)button.disabled=false;}
+ // 报错目标是当前表单；没有显式传入时按弹窗 → 访问门 / 设置解锁 / 改进面板的顺序找。
+ const target=form||(dialog.open?dialog.querySelector('form'):null)||document.querySelector('#access-form, #login-form, #settings-unlock-form, #improve-form, #team-password-form');
+ if(target)clearFormError(target);
+ try{await fn();}catch(error){
+  if(!target||!reportFormError(target,error))toast(error.message||'操作失败');
+ }finally{busy=false;if(button)button.disabled=false;}
 }
 document.addEventListener('click',event=>{
  // 改进建议面板打开时，点页面空白处收起；点在面板或悬浮球内部不处理。
@@ -1473,21 +1516,21 @@ document.addEventListener('submit',event=>{
    const password = fields.password;
    fields.password = '';
    form.reset();
-   if(!await accessGate.unlock(password)) {form.querySelector('input').focus();throw new Error('密码不正确，请重新输入');}
+   if(!await accessGate.unlock(password)) throw fieldError('password','密码不正确，请重新输入');
    await boot();
   }
   if(form.id==='settings-unlock-form') {
    const password = fields.password;
    fields.password = '';
    form.reset();
-   if(!await settingsAccess.unlock(password)) {form.querySelector('input').focus();throw new Error('密码不正确，请重新输入');}
+   if(!await settingsAccess.unlock(password)) throw fieldError('password','密码不正确，请重新输入');
    render();
    void loadCurrentPageData();
   }
   if(form.id==='improve-form') {
    if(!admin())throw new Error('只有管理员可以记录改进建议');
    const content=String(fields.content||'').trim();
-   if(!content)throw new Error('请先写下要改的内容');
+   if(!content)throw fieldError('content','请先写下要改的内容');
    const spot=improveTarget();
    data=await store.addImprovement({...spot,content});
    form.reset();
@@ -1502,7 +1545,7 @@ document.addEventListener('submit',event=>{
    if(fields.product_id==='__new__'){
     if(!admin())throw new Error('新增产品需要管理员授权');
     const draft={category:(fields.custom_category||'').trim(),name:(fields.custom_name||'').trim(),state:fields.custom_state,spec:(fields.custom_spec||'').trim()};
-    if(!draft.category||!draft.name||!draft.state||!draft.spec)throw new Error('请完整填写自定义品类、产品名称、状态和规格');
+    if(!draft.category||!draft.name||!draft.state||!draft.spec)throw fieldError('custom_category','请完整填写自定义品类、产品名称、状态和规格');
     customProduct=data.products.find(p=>Object.keys(draft).every(k=>p[k]===draft[k]))||{id:crypto.randomUUID(),...draft};
     fields.product_id=customProduct.id;
    }
@@ -1511,14 +1554,14 @@ document.addEventListener('submit',event=>{
    // 1202-01：录入时几千这种量级几乎都是把「元/吨」当成了斤价或公斤价。
    // 不静默改写数字（写错比报错更难查），直接算出换算结果，让人把单位选对。
    const perJin=normalizePrice(fields.price,fields.unit)/2;
-   if(perJin>=500)throw new Error(`折合 ${money(perJin)} 元/市斤，明显偏高：这个数更像整吨价，按吨折算是 ${money(normalizePrice(fields.price,'ton')/2)} 元/市斤。请把计价单位改成「元/吨」，或核对数字。`);
+   if(perJin>=500)throw fieldError('price',`折合 ${money(perJin)} 元/市斤，明显偏高：这个数更像整吨价，按吨折算是 ${money(normalizePrice(fields.price,'ton')/2)} 元/市斤。请把计价单位改成「元/吨」，或核对数字。`);
    // 运费可按斤或吨录入，入库前统一折算成元/kg（库内口径），展示再折成元/市斤。
    const freight=normalizeFreight(fields.freight,fields.freight_unit);
    // 有效期按整月推算：到期日 = 报价日 + 1/2/3 个月；「保持原到期日」沿用旧值。
    const validUntil=fields.valid_months==='keep'?(old?.valid_until||''):addMonths(fields.quoted_on,Number(fields.valid_months)||1);
-   if(!validUntil)throw new Error('请选择这条报价的有效期');
+   if(!validUntil)throw fieldError('valid_months','请选择这条报价的有效期');
    const phone=String(fields.contact_mobile||'').replace(/[\s-]/g,'');
-   if(phone&&!/^(?:\+86)?1[3-9]\d{9}$/.test(phone))throw new Error('请填写有效的手机号码');
+   if(phone&&!/^(?:\+86)?1[3-9]\d{9}$/.test(phone))throw fieldError('contact_mobile','请填写有效的手机号码');
    delete fields.contact_mobile;
    fields.notes=[withoutQuoteMobile(fields.notes),phone?'联系手机：'+phone:''].filter(Boolean).join('\n');
    const quote={...old,...fields,valid_until:validUntil,id:old?.id||crypto.randomUUID(),price:normalizePrice(fields.price,fields.unit),freight,supplier:fields.supplier.trim(),// 2026-12-02（1202-03）：管理员保存即入库；其他人提交后由系统核价（pending 只是过场状态）。
@@ -1541,7 +1584,7 @@ document.addEventListener('submit',event=>{
    const raw=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.trim()]));
    const category=raw.category||'';
    const part=raw.part||DEFAULT_PART;
-   if(!category||!raw.state)throw new Error('请选择品类与鲜冻状态');
+   if(!category||!raw.state)throw fieldError('category','请选择品类与鲜冻状态');
    // 名称留空按「白条 + 品类 / 品类 + 部位」生成；规格留空就用部位本身。
    // 整只统一写「白条整只」，与自动入库保持同一口径——含「待核实」的规格不计入均价。
    const name=raw.name||(part===DEFAULT_PART?`白条${category}`:`${category}${part}`);
@@ -1558,9 +1601,9 @@ document.addEventListener('submit',event=>{
    const id=form.dataset.id||'';
    const current=(data.members||[]).find(m=>m.id===id);
    const role=fields.role||current?.role;
-   if(!role)throw new Error('请选择员工角色');
+   if(!role)throw fieldError('role','请选择员工角色');
    const display_name=String(fields.display_name||'').trim();
-   if(!display_name)throw new Error('请填写员工姓名');
+   if(!display_name)throw fieldError('display_name','请填写员工姓名');
    const permissions={};
    for(const key of Object.keys(permissionNames))permissions[key]=form.querySelector(`[name="${key}"]`)?.checked===true;
    if(id) {
@@ -1568,33 +1611,33 @@ document.addEventListener('submit',event=>{
     data=await store.reload();dialog.close();render();toast(result?.message||'授权已保存');
    } else {
     const email=String(fields.email||'').trim();
-    if(!email)throw new Error('请填写登录邮箱');
-    if(String(fields.password||'').length<12)throw new Error('初始密码至少 12 位');
+    if(!email)throw fieldError('email','请填写登录邮箱');
+    if(String(fields.password||'').length<12)throw fieldError('password','初始密码至少 12 位');
     const result=await store.accountAction('create',{email,password:fields.password,display_name,role,...permissions});
     data=await store.reload();dialog.close();render();toast(result?.message||'员工账号已创建');
    }
   }
   if(form.id==='staff-reset-form') {
    if(!admin())throw new Error('需要管理员权限');
-   if(String(fields.password||'').length<12)throw new Error('临时密码至少 12 位');
+   if(String(fields.password||'').length<12)throw fieldError('password','临时密码至少 12 位');
    const result=await store.accountAction('reset_password',{id:form.dataset.id,password:fields.password});
    dialog.close();toast(result?.message||'密码已重置');
   }
   if(form.id==='staff-password-form') {
-   if(String(fields.password||'')!==String(fields.confirmation||''))throw new Error('两次输入的新密码不一致');
+   if(String(fields.password||'')!==String(fields.confirmation||''))throw fieldError('confirmation','两次输入的新密码不一致');
    const result=await store.accountAction('change_password',{current_password:fields.current_password||'',password:fields.password||''});
    // 后端改密会作废旧会话，这里主动退回登录页，别让用户对着已失效的界面继续点。
    settingsAccess.lock();await store.logout();loginPage();toast(result?.message||'密码已修改，请用新密码登录');
   }
- },form.querySelector('[type=submit]'));
+ },form.querySelector('[type=submit]'),form);
 });
-function loginPage(error='') {app.innerHTML=`<main class="login"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>验证数据库口令</h1><p>首次在这台设备打开，或登录状态已过期。<br>口令由你自己保管，网页不保存、不缓存。</p><form id="login-form"><p class="form-error" role="alert">${esc(error)}</p><div class="field"><label for="password">数据库口令</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus></div><button class="btn primary" type="submit">验证并进入</button></form><small class="access-tip">验证通过后本设备会记住登录状态，之后只输访问密码即可。</small><p class="net-hint" hidden></p></main>`;
+function loginPage(error='') {app.innerHTML=`<main class="login"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>验证数据库口令</h1><p>首次在这台设备打开，或登录状态已过期。<br>口令由你自己保管，网页不保存、不缓存。</p><form id="login-form"><p class="form-error" id="login-error" role="alert">${esc(error)}</p><div class="field"><label for="password">数据库口令</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus${error?' aria-invalid="true" aria-describedby="login-error"':''}></div><button class="btn primary" type="submit">验证并进入</button></form><small class="access-tip">验证通过后本设备会记住登录状态，之后只输访问密码即可。</small><p class="net-hint" hidden></p></main>`;
  // 静默探一次数据库是否可达：手机网络连不上 supabase.co 时，
  // 以前只能反复试密码，看不出是网络问题。这里直接说清楚。
  setTimeout(async()=>{try{if(typeof window==='undefined')return;const hint=app.querySelector?.('.net-hint');if(!hint)return;if(await probeCloud()==='fail'){hint.hidden=false;hint.textContent='当前网络连不到云端数据库（supabase.co）。这不是口令问题——请切换 Wi-Fi 或移动网络后重试。';}}catch{}},80);}
 // 全站访问门：未解锁前不加载任何数据，报价与线索不进入内存和页面。
 function accessPage(error='') {
- app.innerHTML=`<main class="login access"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>肉价通</h1><p>内部采购参考站，请输入访问密码。</p><form id="access-form"><p class="form-error" role="alert">${esc(error)}</p><div class="field"><label for="access-password">访问密码</label><input id="access-password" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="请输入访问密码" autofocus></div><button class="btn primary" type="submit">进入</button></form><small class="access-tip">仅在本设备记住访问状态，清除浏览器数据后需重新输入。</small></main>`;
+ app.innerHTML=`<main class="login access"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>肉价通</h1><p>内部采购参考站，请输入访问密码。</p><form id="access-form"><p class="form-error" id="access-error" role="alert">${esc(error)}</p><div class="field"><label for="access-password">访问密码</label><input id="access-password" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="请输入访问密码" autofocus${error?' aria-invalid="true" aria-describedby="access-error"':''}></div><button class="btn primary" type="submit">进入</button></form><small class="access-tip">仅在本设备记住访问状态，清除浏览器数据后需重新输入。</small></main>`;
  document.querySelector('#access-password')?.focus();
 }
 async function boot() {

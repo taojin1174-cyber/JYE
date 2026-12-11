@@ -20,7 +20,7 @@
 .settings-unlock h2 { font-size: 18px; font-weight: 600; margin: 0 0 9px; }
 .settings-unlock > p { color: var(--muted); font-size: 12px; line-height: 1.8; margin: 0 0 20px; }
 .settings-unlock .btn { width: 100%; margin-top: 15px; min-height: 38px; }
-.settings-unlock > small { display: block; color: var(--muted); font-size: 10px; line-height: 1.7; margin-top: 17px; }
+.settings-unlock > small { display: block; color: var(--muted); font-size: 11px; line-height: 1.7; margin-top: 17px; }
 @media (max-width: 760px) {
   .settings-unlock { margin: 28px auto 50px; padding: 23px; }
   .settings-tabs { margin-bottom: 14px; gap: 8px; }
@@ -61,7 +61,7 @@
 
 /* 线索详情：默认收起，点开看完整采集信息 */
 .lead-more { margin-top: 6px; }
-.lead-more > summary { cursor: pointer; list-style: none; display: inline-block; font-size: 10px; color: var(--green); }
+.lead-more > summary { cursor: pointer; list-style: none; display: inline-block; font-size: 11px; color: var(--green); }
 .lead-more > summary::-webkit-details-marker { display: none; }
 .lead-more > summary::before { content: '▸ '; }
 .lead-more[open] > summary::before { content: '▾ '; }

@@ -187,6 +187,27 @@ export const store={
     data.improvements=[...(data.improvements||[]),row];
     return viewData();
   },
+  // 1211-01：修正写错的正文。只改 content，不动状态、时间与归档时间；
+  // 云端靠列权限限定为管理员，本机副本同步改，断网 / 换设备时不会读回旧文字。
+  async updateImprovement(id,content){
+    if(this.role!=='admin')throw new Error('只有管理员可以修改改进建议');
+    const noteId=String(id||'').trim();
+    const text=String(content??'').trim().slice(0,1200);
+    if(!noteId)throw new Error('这条记录不存在，刷新后重试');
+    if(!text)throw new Error('内容不能为空');
+    if(cloud&&!this.improveOffline){
+      try{await request(`/rest/v1/improvements?id=eq.${encodeURIComponent(noteId)}`,{method:'PATCH',body:{content:text}});}
+      catch(error){throw new Error(`保存失败：${error.message}`);}
+    }
+    const apply=rows=>(rows||[]).map(row=>row.id===noteId?{...row,content:text}:row);
+    data.improvements=apply(data.improvements);
+    data.improveHistory=apply(data.improveHistory);
+    const local=readLocalImprovements();
+    if(local.some(row=>row.id===noteId))writeLocalImprovements(apply(local));
+    const archive=readLocalImproveArchive();
+    if(archive.some(row=>row.id===noteId))writeLocalImproveArchive(apply(archive));
+    return viewData();
+  },
   async archiveImprovements(ids){
     const list=[...new Set((ids||[]).filter(Boolean))];
     if(!list.length)return viewData();

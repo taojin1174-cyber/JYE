@@ -195,7 +195,7 @@ create index if not exists improvements_open on public.improvements(status, crea
 alter table public.improvements enable row level security;
 revoke all on public.improvements from anon, authenticated;
 grant select, insert on public.improvements to authenticated;
-grant update(status, archived_at) on public.improvements to authenticated;
+grant update(status, archived_at, content) on public.improvements to authenticated;
 create policy improvements_admin_read on public.improvements for select to authenticated using (public.member_role() = 'admin');
 create policy improvements_admin_add on public.improvements for insert to authenticated with check (public.member_role() = 'admin' and created_by = auth.uid());
 create policy improvements_admin_update on public.improvements for update to authenticated using (public.member_role() = 'admin') with check (public.member_role() = 'admin');

@@ -65,7 +65,7 @@ const cases = [
   // 2026-11-28 采购比价并入总览：一页里既有筛选行、品类卡片、走势，也有原来的报价表。
   // 参数区默认收起，首屏只有顶栏一行入口；下拉里的「全部品类」要点筛选才出现。
   // 2026-11-30 需求：录入报价 / 导出数据挪进「系统设置」，总览顶栏只留两个页签 + 筛选。
-  ['overview', ['均价走势', '供货报价', '筛选', '改进']],
+  ['overview', ['均价走势', '供货报价', '筛选', '记录改进方案']],
   ['compare', ['供货报价']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
   // 2026-12-01 风格调改：基础设置顶部一张卡，两个风格点哪个全站切哪个。
@@ -120,20 +120,17 @@ test('1201-02/03 数据中心：来源目录与线索标题默认折叠', async 
   assert.match(html, /class="lead-title-clamp"/, '收起态应显示两行截断标题');
 });
 
-test('改进建议：右下角用明确的文字按钮，面板写明自动归入的版块', async () => {
+test('改进建议：管理员两页都有右下角悬浮球，面板写明自动归入的版块', async () => {
   const app = stubDom('#overview');
   await import('../src/app.js?route=note-orb');
   const html = app.innerHTML;
-  assert.match(html, /class="note-orb"/, '管理员应看到右下角改进入口');
+  assert.match(html, /class="note-orb"/, '管理员应看到右下角悬浮球');
   assert.match(html, /data-action="note-toggle"[^>]*aria-expanded="false"/, '默认收起，且有展开状态');
-  assert.match(html, /aria-controls="improve-note-panel"/, '按钮应控制完整改进面板');
-  assert.match(html, /id="improve-note-panel"/, '面板需要稳定 id 供辅助技术定位');
-  assert.match(html, /class="note-label">改进</, '入口用文字说明用途，不再只放一个猜不透的图标');
-  assert.doesNotMatch(html, /class="note-ring"/, '去掉持续旋转的装饰环');
+  assert.match(html, /class="note-ring"/, '恢复原来的悬浮球视觉');
   assert.match(html, /id="improve-form"/, '点开只留一个输入框和提交');
   // 版块自动识别：总览页记的就归到行情总览，不需要使用者自己选。
   assert.match(html, /class="note-spot"[^>]*>行情总览/);
-  assert.match(html, /data-action="note-history"[^>]*>查看全部改进/, '入口直接给历史查询入口，不再让人去设置里翻');
+  assert.match(html, /data-action="note-history"[^>]*>查历史记录/, '悬浮球直接给历史查询入口，不再让人去设置里翻');
   assert.match(html, /class="shell has-note"/, '页脚要给悬浮球让出位置');
   assert.doesNotMatch(html, /<select[^>]*improve-form|name="module"/, '不再让使用者手选版块');
 });
@@ -149,6 +146,10 @@ test('悬浮球弹窗：有待处理条目时提供「复制清单」，且不�
   assert.match(html, /type="button" data-action="note-copy"/, '复制不能触发表单提交');
   assert.match(html, /复制成功后待处理即清空/, '复制后应清空待处理，避免下次累积重复复制');
   assert.match(html, /已有 1 条/, '弹窗提示当前条目数');
+  // 1211-01：新增「复制全部」（只读、不改状态）与「编辑」（去卡片逐条改）。
+  assert.match(html, /data-action="note-copy-all"[^>]*>复制全部</, '弹窗里能一键复制全部记录');
+  assert.match(html, /data-action="note-copy-all"[^>]*不改变待处理/, '复制全部要写明不改状态');
+  assert.match(html, /data-action="note-open-editor"[^>]*>编辑</, '弹窗里能直接去卡片编辑');
 });
 
 test('基础设置：改进建议按版块分组，复制并清空按钮在同一条底部', async () => {
@@ -179,6 +180,26 @@ test('基础设置：改进建议按版块分组，复制并清空按钮在同�
   assert.match(html, /data-action="note-query-clear"/, '可一键清空查询');
   assert.match(html, /data-improve-count[^>]*>共 2 条/, '显示当前条数');
   assert.match(html, /只留最近 20 条/, '说明已处理只留 20 条，超出覆盖最早的');
+  // 1211-02：卡片底栏加「复制全部」，只读不清空；1211-01：每条都能就地编辑正文。
+  assert.match(html, /data-action="note-copy-all"[^>]*>复制全部</, '卡片里能一键复制全部记录');
+  assert.equal((html.match(/data-action="note-edit"/g) || []).length, 2, '待处理每条都有编辑入口');
+  assert.match(html, /data-action="note-edit"[^>]*data-note-id="n1"/, '编辑按钮带记录 id');
+});
+
+test('基础设置：点「编辑」就地改正文，保存走 store.updateImprovement', async () => {
+  const storage = { 'hqt-improve-v1': JSON.stringify([
+    { id: 'n1', module: '行情总览', context: '鸡 · 白条鸡', content: '品类卡片字太小', status: 'open', created_at: '2026-11-30T05:18:00.000Z' },
+  ]) };
+  const app = stubDom('#settings/general', { storage });
+  await import('../src/app.js?route=improve-edit');
+  app.__click({ action: 'note-edit', noteId: 'n1' });
+  const html = app.innerHTML;
+  assert.match(html, /data-note-edit="n1"/, '编辑态应把正文换成输入框');
+  assert.match(html, /品类卡片字太小<\/textarea>/, '输入框预填原正文');
+  assert.match(html, /data-action="note-save-edit"[^>]*data-note-id="n1"/, '有保存按钮');
+  assert.match(html, /data-action="note-edit-cancel"/, '有取消按钮');
+  app.__click({ action: 'note-edit-cancel' });
+  assert.doesNotMatch(app.innerHTML, /data-note-edit="n1"/, '取消后回到只读');
 });
 
 test('基础设置：本机归档的历史在「已处理」可见，输入关键词即时过滤', async () => {

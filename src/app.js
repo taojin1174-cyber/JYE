@@ -33,7 +33,6 @@ const icons = {
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', chevron:'<path d="m9 6 6 6-6 6"/>',
   check:'<path d="m5 12 4 4 10-10"/>', close:'<path d="m6 6 12 12M6 18 18 6"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>', layers:'<path d="m12 3 10 6-10 6L2 9l10-6ZM2 14l10 6 10-6"/>',
-  note:'<path d="M4 4h16v12H8l-4 4V4Z"/><path d="M8 8h8M8 12h5"/>',
   shield:'<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-5"/>', refresh:'<path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/>',
   sortNew:'<path d="M12 4v15m-5-5 5 5 5-5"/>', sortOld:'<path d="M12 20V5m-5 5 5-5 5 5"/>',
   filter:'<path d="M4 5h16l-6.2 7.4V19l-3.6 2v-8.6L4 5Z"/>',
@@ -414,7 +413,8 @@ function noteOrb(){
  if(!admin() || (state.page === 'settings' && !settingsAccess.isUnlocked())) return '';
  const spot = improveTarget();
  const count = (data.improvements || []).length;
- return `<div class="note-orb" data-note-root><div class="note-panel" id="improve-note-panel" data-note-panel hidden><div class="note-head"><strong>记一条改进</strong><button class="note-close" type="button" data-action="note-close" aria-label="关闭">✕</button></div><div class="note-context"><span>自动归到</span><span class="note-spot" title="自动归入这个版块">${esc(spot.module)}${spot.context ? ` · ${esc(spot.context)}` : ''}</span></div><form id="improve-form"><textarea name="content" rows="3" maxlength="1200" placeholder="写下当前页面的问题或建议…" required aria-label="改进内容"></textarea><p class="form-error" role="alert"></p><div class="note-foot"><span class="note-hint">${count ? `已有 ${count} 条待处理` : ''}</span><span class="note-actions">${count?`<button class="btn small" type="button" data-action="note-copy" title="复制全部待处理建议；复制成功后待处理即清空，留底在「已处理」">复制清单</button>`:''}<button class="btn primary small" type="submit">记录</button></span></div></form><div class="note-panel-foot"><button class="note-history-link" type="button" data-action="note-history" title="打开历史记录，按关键词、版块或月份查询">查看全部改进 →</button></div></div><button class="note-btn" data-action="note-toggle" aria-expanded="false" aria-controls="improve-note-panel" aria-label="记录改进建议" title="记一条改进">${icon('note',14)}<span class="note-label">改进</span></button></div>`;
+ const total = count + (data.improveHistory || []).length;
+ return `<div class="note-orb" data-note-root><div class="note-panel" data-note-panel hidden><div class="note-head"><span>改进方案记录</span><span class="note-spot" title="自动归入这个版块">${esc(spot.module)}${spot.context ? ` · ${esc(spot.context)}` : ''}</span><button class="note-close" data-action="note-close" aria-label="关闭">✕</button></div><div class="note-tools"><button class="note-history-link" type="button" data-action="note-history" title="打开历史记录，按关键词、版块或月份查询">查历史记录</button>${total?`<button class="note-history-link" type="button" data-action="note-copy-all" title="复制全部已录入的改进记录，不改变待处理 / 已处理状态">复制全部</button>`:''}${total?`<button class="note-history-link" type="button" data-action="note-open-editor" title="到「系统设置 · 基础设置」逐条查看并修改写错的内容">编辑</button>`:''}</div><form id="improve-form"><textarea name="content" rows="3" maxlength="1200" placeholder="写下当前页面的改进方案，自动归入对应主版块汇总..." required aria-label="改进内容"></textarea><p class="form-error" role="alert"></p><div class="note-foot"><span class="note-hint">${count ? `已有 ${count} 条` : ''}</span><span class="note-actions">${count?`<button class="btn small" type="button" data-action="note-copy" title="复制全部待处理建议；复制成功后待处理即清空，留底在「已处理」">复制清单</button>`:''}<button class="btn primary small" type="submit">记录</button></span></div></form></div><button class="note-btn" data-action="note-toggle" aria-expanded="false" aria-controls="improve-form" aria-label="记录改进方案" title="改进方案"><span class="note-ring"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7 12 2"/><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/></svg></button></div>`;
 }
 function toggleNotePanel(force){
  const panel = document.querySelector('[data-note-panel]');
@@ -424,6 +424,15 @@ function toggleNotePanel(force){
  const btn = document.querySelector('[data-action="note-toggle"]');
  if(btn) btn.setAttribute('aria-expanded', String(open));
  if(open) panel.querySelector('textarea')?.focus();
+}
+// 正在就地编辑的那条记录的 id；空串表示没有。只影响渲染，不写进持久状态。
+let editingNote='';
+// 全部已录入的改进（待处理 + 已处理），按记录时间正序去重。
+// 「复制全部」与「编辑」入口都基于它：复制不改任何状态，只是把原文摊开给 AI 逐条读。
+function allImprovementRows(){
+ const map=new Map();
+ for(const row of [...(data.improvements||[]),...(data.improveHistory||[])]) if(row?.id&&!map.has(row.id)) map.set(row.id,row);
+ return [...map.values()].sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||'')));
 }
 // 「系统设置 · 基础设置」里的汇总卡片：待处理按版块分组，复制或下载后转「已处理」留底。
 // 历史可查：关键词 / 版块 / 月份三个条件叠加，结果区单独渲染，输入时不整页重绘避免丢焦点。
@@ -437,7 +446,8 @@ function improveResultsHtml(source,tab){
  // 序号按整份列表算，不按当前查询结果：先搜关键词再点复制，编号不会从 01 重排，
  // 否则同一批建议在不同筛选下会给出不同编号，反倒对不上当初那份清单。
  const fullOrder=new Map(groupImprovements(source).flatMap(group=>group.items).map((row,index)=>[row.id,index+1]));
- const list=groups.map(group=>`<div class="improve-group"><h3>${esc(group.module)}<small>${group.items.length} 条</small></h3>${group.items.map(row=>{return `<div class="improve-row"><span>${row.context?`<small class="improve-ctx">${esc(row.context)}</small>`:''}${esc(row.content)}</span><span class="improve-side"><small>${esc(improveTime(tab==='archived'?row.archived_at||row.created_at:row.created_at))}</small><button class="text-btn improve-copy" type="button" data-action="note-copy-one" data-note-id="${esc(row.id)}" data-note-seq="${fullOrder.get(row.id)||1}" title="复制这一条，格式与清单一致">复制</button></span></div>`;}).join('')}</div>`).join('');
+ // 1211-01：「编辑」就地改正文。内容写错时不用重记一条，改完仍是原来那条、原来那个状态。
+ const list=groups.map(group=>`<div class="improve-group"><h3>${esc(group.module)}<small>${group.items.length} 条</small></h3>${group.items.map(row=>{const editing=editingNote===row.id;return `<div class="improve-row${editing?' editing':''}"><span>${row.context?`<small class="improve-ctx">${esc(row.context)}</small>`:''}${editing?`<span class="improve-edit"><textarea data-note-edit="${esc(row.id)}" rows="3" maxlength="1200" aria-label="修改这条改进内容">${esc(row.content)}</textarea><span class="improve-edit-foot"><button class="text-btn" type="button" data-action="note-edit-cancel">取消</button><button class="btn primary small" type="button" data-action="note-save-edit" data-note-id="${esc(row.id)}">保存</button></span></span>`:esc(row.content)}</span><span class="improve-side"><small>${esc(improveTime(tab==='archived'?row.archived_at||row.created_at:row.created_at))}</small>${editing?'':`<button class="text-btn improve-copy" type="button" data-action="note-edit" data-note-id="${esc(row.id)}" title="修改这条的正文">编辑</button><button class="text-btn improve-copy" type="button" data-action="note-copy-one" data-note-id="${esc(row.id)}" data-note-seq="${fullOrder.get(row.id)||1}" title="复制这一条，格式与清单一致">复制</button>`}</span></div>`;}).join('')}</div>`).join('');
  const count=`<p class="improve-count" data-improve-count>${active?`查到 ${found.length} / 共 ${source.length} 条`:`共 ${source.length} 条`}</p>`;
  const body=found.length?`<div class="improve-list">${list}</div>`:`<p>${active?'没有符合条件的记录。换个关键词，或点「清空查询」再看全部。':tab==='open'?'还没有记录。页面右下角的悬浮球可以把想法直接记到当前版块。':'还没有处理过的记录。复制或下载后，条目会转到这里留底；只留最近 20 条，新的进来覆盖最早的。'}</p>`;
  return count+body;
@@ -452,7 +462,9 @@ function improveCard(){
  const modules=[...new Set([...IMPROVE_MODULES,...rows.map(row=>row.module),...history.map(row=>row.module)])].filter(Boolean);
  const queryBar=`<div class="improve-query"><input type="search" data-improve-query="keyword" value="${esc(query.keyword)}" placeholder="查内容 / 位置 / 版块" aria-label="查询改进记录"><select data-improve-query="module" aria-label="按版块查询">${options(modules,query.module,'全部版块')}</select><select data-improve-query="month" aria-label="按月份查询">${options(improveMonths(source),query.month,'全部月份')}</select><button class="text-btn" type="button" data-action="note-query-clear">清空查询</button></div>`;
  const body=improveResultsHtml(source,tab);
- const foot=tab==='open'&&rows.length?`<div class="improve-foot"><p class="subtle">复制或下载后移出待处理，转存到「已处理」；每条都能单独再复制。只留最近 20 条，超出自动覆盖最早的。</p><span class="improve-actions"><button class="btn small" data-action="note-download">下载并清空</button><button class="btn primary small" data-action="note-copy">复制并清空</button></span></div>`:'';
+ // 1211-02：不论在哪个视图，都能一键复制全部记录；复制只读、不清空。
+ const total=rows.length+history.length;
+ const foot=total?`<div class="improve-foot"><p class="subtle">${tab==='open'&&rows.length?'复制或下载后移出待处理，转存到「已处理」；每条都能单独再复制。只留最近 20 条，超出自动覆盖最早的。':'「复制全部」只读剪贴板，不改变待处理 / 已处理状态。'}</p><span class="improve-actions"><button class="btn small" data-action="note-copy-all" title="复制全部已录入的改进记录，不改变状态">复制全部</button>${tab==='open'&&rows.length?`<button class="btn small" data-action="note-download">下载并清空</button><button class="btn primary small" data-action="note-copy">复制并清空</button>`:''}</span></div>`:'';
  const unsynced=store.cloud?store.localImproveCount():0;
  // 两种「看不到」要分开说：一种根本没连库，一种是当初写不进去只留在本机。
  const hints=[];
@@ -473,6 +485,14 @@ async function copyText(text){
   document.body.appendChild(area); area.select();
   const ok = document.execCommand('copy'); area.remove(); return ok;
  }catch{ return false; }
+}
+// 一键复制全部已录入记录（待处理 + 已处理），只读剪贴板，不改状态。
+// 与「复制并清空」不同：这是留档 / 交给 AI 前先看一眼的全部原文，待处理照旧留在页面上。
+async function copyAllImprovements(){
+ const rows = allImprovementRows();
+ if(!rows.length) throw new Error('还没有任何改进记录');
+ if(!await copyText(improvementText(rows))) throw new Error('复制失败，请手动选中文本复制');
+ toast(`已复制全部 ${rows.length} 条，待处理 / 已处理状态不变`);
 }
 async function copyImprovements(){
  const rows = data.improvements || [];
@@ -1267,6 +1287,27 @@ document.addEventListener('click',event=>{
  if(action==='note-toggle'){toggleNotePanel();return;}
  if(action==='note-close'){toggleNotePanel(false);return;}
  if(action==='note-copy'){copyImprovements().catch(error=>toast(error.message));return;}
+ if(action==='note-copy-all'){copyAllImprovements().catch(error=>toast(error.message));return;}
+ // 悬浮球里的「编辑」：到基础设置的改进卡片，逐条就地改正文。落到待处理视图，先看、再改。
+ if(action==='note-open-editor'){toggleNotePanel(false);openImproveCard('open');return;}
+ // 卡片里单条「编辑」：切到就地编辑态，重新渲染这一块并聚焦输入框，不整页重绘。
+ if(action==='note-edit'){
+  editingNote=el.dataset.noteId||'';
+  const card=document.querySelector('[data-improve-card]');
+  if(card)card.open=true;
+  refreshImproveCard();
+  const area=document.querySelector(`[data-note-edit="${editingNote}"]`);
+  if(area){area.focus();area.setSelectionRange?.(area.value.length,area.value.length);}
+  return;
+ }
+ if(action==='note-edit-cancel'){editingNote='';refreshImproveCard();return;}
+ if(action==='note-save-edit'){
+  const id=el.dataset.noteId;
+  const area=document.querySelector(`[data-note-edit="${id}"]`);
+  const content=area?area.value:'';
+  execute(async()=>{data=await store.updateImprovement(id,content);editingNote='';refreshImproveCard();toast('已保存这条改进');},el);
+  return;
+ }
  // 单条再复制：只做剪贴板，不动待处理/已处理状态，复制几次都不会把记录挪走。
  if(action==='note-copy-one'){
   const id=el.dataset.noteId;
@@ -1280,20 +1321,7 @@ document.addEventListener('click',event=>{
  if(action==='note-download'){downloadImprovements().catch(error=>toast(error.message));return;}
  if(action==='note-tab'){state.improveTab=el.dataset.tab==='archived'?'archived':'open';render();const card=document.querySelector('[data-improve-card]');if(card)card.open=true;return;}
  // 悬浮球里的「查历史记录」：直达基础设置的历史视图并展开卡片，不用自己找入口。
- if(action==='note-history'){
-  toggleNotePanel(false);
-  state.improveTab='archived';state.settingsView='general';state.page='settings';
-  render();
-  if(location.hash.replace(/^#/,'')!=='settings/general')location.hash='settings/general';
-  setTimeout(()=>{
-   const card=document.querySelector('[data-improve-card]');
-   if(!card)return;
-   card.open=true;
-   if(typeof card.scrollIntoView==='function')card.scrollIntoView({behavior:'smooth',block:'start'});
-   card.querySelector('[data-improve-query="keyword"]')?.focus();
-  },60);
-  return;
- }
+ if(action==='note-history'){toggleNotePanel(false);openImproveCard('archived');return;}
  if(action==='note-query-clear'){state.improveQuery={keyword:'',module:'',month:''};refreshImproveCard();return;}
  // 本机兜底记录补传：表刚建好、或当时断网没写进云端时，一条条补上去。
  if(action==='note-sync'){execute(async()=>{data=await store.syncLocalImprovements();render();const card=document.querySelector('[data-improve-card]');if(card)card.open=true;toast('本机记录已上传到云端，其它设备刷新后就能看到');},el);return;}
@@ -1550,6 +1578,21 @@ async function boot() {
 }
 // 改进建议的跨设备刷新（2026-11-30）：手机刚记的条目，电脑这边切回窗口或点进基础设置时要能看到。
 // 只换这一块卡片，不整页重绘——否则折叠状态、筛选条件和滚动位置都会被重置。
+// 从悬浮球跳进基础设置的改进卡片：切到指定视图、展开卡片、滚到视野并聚焦查询框。
+// 「查历史记录」落到已处理，「编辑」落到待处理，两条入口共用这一套跳转。
+function openImproveCard(tab){
+ state.improveTab=tab==='archived'?'archived':'open';
+ state.settingsView='general';state.page='settings';
+ render();
+ if(location.hash.replace(/^#/,'')!=='settings/general')location.hash='settings/general';
+ setTimeout(()=>{
+  const card=document.querySelector('[data-improve-card]');
+  if(!card)return;
+  card.open=true;
+  if(typeof card.scrollIntoView==='function')card.scrollIntoView({behavior:'smooth',block:'start'});
+  card.querySelector('[data-improve-query="keyword"]')?.focus();
+ },60);
+}
 function refreshImproveCard(){
  const el=document.querySelector('[data-improve-card]');
  if(!el)return;

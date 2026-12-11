@@ -83,6 +83,10 @@ test('PostgreSQL 实际权限：录入、越权、删除审批、停用和审计
     await db.query("update public.members set auth_valid_after='1970-01-01' where id=$1",[ids.entry]);
   });
   await t.test('改进建议只有管理员可读写，员工与只读成员都碰不到',async()=>{
+    // 1211-01 的迁移：给 content 补 update 权限；重复执行也不能报错。
+    const editMigration=await readFile(new URL('../supabase/migrations/20261211_improvements_edit_content.sql',import.meta.url),'utf8');
+    await db.exec(editMigration);
+    await db.exec(editMigration);
     const insertNote=who=>as(who,"insert into public.improvements(module,context,content) values('行情总览','鸡 · 白条鸡','品类卡片字太小')");
     await insertNote('admin');
     assert.equal((await as('admin','select count(*)::int as n from public.improvements')).rows[0].n,1);
@@ -94,9 +98,15 @@ test('PostgreSQL 实际权限：录入、越权、删除审批、停用和审计
     // RLS 可能报错，也可能把可更新行过滤为零；两种情况都必须保持记录仍是待处理。
     try{await as('entry',"update public.improvements set status='archived' where status='open'");}catch{}
     assert.equal((await as('admin',"select count(*)::int as n from public.improvements where status='open'")).rows[0].n,1);
-    // 管理员只能改状态与归档时间：正文是当时写下的原话，不允许事后改。
+    // 管理员可以修正正文（1211-01「编辑」），但只限 content 一列，状态与时间照旧单独授权。
+    await as('admin',"update public.improvements set content='改成口径清楚的写法' where status='open'");
+    assert.equal((await as('admin',"select content from public.improvements where status='open'")).rows[0].content,'改成口径清楚的写法');
+    // 员工与只读成员仍不能改正文：权限或 RLS 任一挡住即可，数据必须保持原样。
+    try{await as('entry',"update public.improvements set content='员工改的'");}catch{}
+    try{await as('viewer',"update public.improvements set content='只读改的'");}catch{}
+    assert.equal((await as('admin',"select content from public.improvements where status='open'")).rows[0].content,'改成口径清楚的写法');
+    // 归档照常可用。
     await as('admin',"update public.improvements set status='archived',archived_at=now() where status='open'");
-    await assert.rejects(as('admin',"update public.improvements set content='改掉原文'"));
     assert.equal((await as('admin',"select count(*)::int as n from public.improvements where status='open'")).rows[0].n,0);
   });
   await t.test('至少保留一名管理员，迁移重跑不重置自定义权限',async()=>{

@@ -48,6 +48,11 @@ test('同规格同口径，只保留周期内最新有效供应商样本',()=>{
  assert.deepEqual(latestQuotes(quotes,opts).map(q=>q.id),['q']);
 });
 
+test('days=0 表示全部当前有效报价，不再套用近 7 天窗口',()=>{
+ const quotes=[quote(),quote({id:'older-but-valid',supplier:'较早但仍有效',quoted_on:'2026-10-31',valid_until:'2026-11-15'})];
+ assert.deepEqual(latestQuotes(quotes,{...opts,days:0}).map(q=>q.id).sort(),['older-but-valid','q']);
+});
+
 test('规格待核实或空规格的报价保留原记录，但不参与可比样本及历史均价',()=>{
  const definitions=[{id:'unknown',category:'鹅',spec:'冻品 · 规格待核实'},{id:'blank',category:'鹅',spec:''},{id:'verified',category:'鹅',spec:'整鹅 · 3 kg/只'}];
  const records=[quote({id:'u1',product_id:'unknown',supplier:'甲',price:7.5}),quote({id:'u2',product_id:'unknown',supplier:'乙',price:11.6}),quote({id:'blank',product_id:'blank'}),quote({id:'v',product_id:'verified',price:20})];

@@ -859,7 +859,7 @@ test('供货报价表只列产品、供应商与地区、元/市斤价，其余�
   assert.match(table, /一级白条鸭/, '供应商照常显示');
   assert.match(table, /山东 · 聊城市/, '地区与供应商同一格');
   assert.match(table, /2\.10/, '价格按元/市斤显示（4.2 元/kg = 2.1 元/斤）');
-  assert.match(table, /1 个有效样本 · 近 7 天/, '数字旁必须写明当前周期和去重口径');
+  assert.match(table, /1 个有效样本 · 全部有效/, '默认应展示全部当前有效报价，而不是只给近 7 天样本');
   assert.match(table, /同规格、地区、供应商取最新一条/, '表尾说明样本为什么会少于总报价数');
   assert.doesNotMatch(table, /采购条件|报价日 \/ 有效期/, '这两列已移出表格');
   assert.doesNotMatch(table, /tel:/, '联系方式不再出现在表格里');

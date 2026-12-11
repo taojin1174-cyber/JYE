@@ -79,10 +79,10 @@ export function hasComparableSpec(product) {
   return Boolean(product?.spec?.trim()) && !/待核实|待确认|待填写|未填|未注明|未知/.test(product.spec);
 }
 export function latestQuotes(quotes, {day = dayString(), days = 7, productId = '', category = '', products = [], province = '', basis = 'factory', source = '', includeUnconfirmedSpecs = false} = {}) {
-  const start = shiftDay(day, -(days - 1));
+  const start = days > 0 ? shiftDay(day, -(days - 1)) : '';
   const bySupplier = new Map();
   for (const q of quotes) {
-    if (!isValidQuote(q, day) || q.quoted_on < start) continue;
+    if (!isValidQuote(q, day) || (start && q.quoted_on < start)) continue;
     const definition=products.find(p=>p.id===q.product_id);
     if (products.length && (!definition || (!includeUnconfirmedSpecs && !hasComparableSpec(definition)))) continue;
     if (productId && q.product_id !== productId) continue;

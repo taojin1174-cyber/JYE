@@ -44,7 +44,7 @@ const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 // 资源中心默认看哪一边：记住上次选择，但只认这两个值（乱写的一律回到食品工厂）。
 function readFactoryKind(){try{return localStorage.getItem('hqt-rc-kind')==='packaging'?'packaging':'food';}catch{return 'food';}}
-const state={page:location.hash.slice(1)||'overview',days:7,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,
+const state={page:location.hash.slice(1)||'overview',days:0,basis:'factory',category:'',province:'',product:'',source:'',search:'',sort:'price',sortDir:'asc',pageNumber:1,sourceKind:'',leadKind:'',leadCategory:'',leadUse:'convertible',leadSource:'',leadSort:'date_desc',leadRange:30,
 // 2026-11-29 定版二：参数区两端都默认收起。用户要求「行情总览 / 系统设置 / 录入报价 / 导出数据 / 筛选」
 // 五个排在一条带子上，而五个下拉 + 搜索需要约 1000px、五个按钮已占 686px（内容区仅 1280px），
 // 常显必然再折一行。收起后首屏只有一条顶栏，条件摘要写进筛选按钮的 title 与徽标。
@@ -338,7 +338,7 @@ const safeNotes=notes=>{
  const text=String(notes??'').split('\n').filter(line=>line.trim()&&!ORIGIN_LINE.test(line)).join('\n').trim();
  return text||'无';
 };
-const periodSelect=()=>`<select aria-label="参考周期" data-filter="days">${options([[1,'当日报价'],[7,'近 7 天'],[30,'近 30 天']],state.days)}</select>`;
+const periodSelect=()=>`<select aria-label="报价范围" data-filter="days">${options([[0,'全部有效'],[1,'当日报价'],[7,'近 7 天'],[30,'近 30 天']],state.days)}</select>`;
 const basisSelect=()=>`<select aria-label="计价口径" data-filter="basis">${options(Object.entries(bases),state.basis)}</select>`;
 const provinceSelect=()=>`<select aria-label="地区" data-filter="province">${options(provinces,state.province,'全国地区')}</select>`;
 // 品类筛选：常用（鹅 / 鸡 / 鸭）为默认，全部放在其次，其余每个品类各一个标签，
@@ -364,7 +364,7 @@ function changeValue(values) {
 // 之前停在某个品类 / 规格或带着筛选条件时，再点这两个入口毫无反应——路由没变，什么都不会发生。
 // 这里把品类、规格、省份、来源、搜索、周期全部还原成默认，收起参数区、回到第一页并滚到顶部。
 function goHome() {
- Object.assign(state, { page:'overview', days:7, basis:'factory', category:'', province:'', product:'', source:'', search:'', sort:'price', sortDir:'asc', pageNumber:1, filtersOpen:false });
+ Object.assign(state, { page:'overview', days:0, basis:'factory', category:'', province:'', product:'', source:'', search:'', sort:'price', sortDir:'asc', pageNumber:1, filtersOpen:false });
  const hash = location.hash.replace(/^#/, '');
  if (hash !== 'overview') location.hash = 'overview';
  else render();
@@ -503,7 +503,9 @@ async function downloadImprovements(){
  toast(`已下载 ${rows.length} 条，待处理已清空（可在「已处理」里回看）`);
 }
 function deltaFor(id) {
- const now=stats(id).average; const before=summarize(latestQuotes(data.quotes,queryOptions(id,{day:shiftDay(dayString(),-1)}))).average;
+ const chartOptions={...queryOptions(id),days:7};
+ const now=summarize(latestQuotes(data.quotes,chartOptions)).average;
+ const before=summarize(latestQuotes(data.quotes,{...chartOptions,day:shiftDay(dayString(),-1)})).average;
  if(now==null||before==null) return '<span class="delta">暂无日变化</span>';
  const delta=now-before; const pct=delta/before*100;
  return `<span class="delta ${Math.abs(pct)<.005?'':delta>0?'up':'down'}">${Math.abs(pct)<.005?'—':delta>0?'↗':'↘'} ${Math.abs(pct).toFixed(2)}% <span class="subtle">较昨日</span></span>`;
@@ -529,14 +531,14 @@ function filterSummary() {
  // 选了品类又选「全部规格」时，摘要把这件事写出来，否则看不出筛选到底生效没有。
  else if (state.category) parts.push('全部规格');
  if (state.province) parts.push(state.province);
- parts.push(({ 1: '当日报价', 7: '近 7 天', 30: '近 30 天' })[state.days] || '近 7 天');
+ parts.push(({ 0:'全部有效', 1: '当日报价', 7: '近 7 天', 30: '近 30 天' })[state.days] || '全部有效');
  if (state.basis !== 'factory') parts.push(bases[state.basis]);
  if (state.search.trim()) parts.push(`“${state.search.trim()}”`);
  return parts.join(' · ');
 }
 // 徽标数字只数「用户改过的条件」，周期 / 口径改了才算，默认值不算。
 function activeFilterCount() {
- return [state.category, state.product, state.province, state.search.trim(), state.days !== 7, state.basis !== 'factory'].filter(Boolean).length;
+ return [state.category, state.product, state.province, state.search.trim(), state.days !== 0, state.basis !== 'factory'].filter(Boolean).length;
 }
 // 产品规格下拉：按部位分组，「白条（整只）」永远在第一位并默认选中，其余部位在其后。
 // 2026-11-30 用户要求：默认打开是白条，下拉里再选部位。因此不再提供「全部产品规格」——
@@ -605,7 +607,7 @@ function summaryStrip(s) {
 }
 function quotePanel(rows, p, s) {
  const pageSize = 20; const total = Math.max(1, Math.ceil(rows.length / pageSize));
- const period=state.days===1?'当日':`近 ${state.days} 天`;
+ const period=state.days===0?'全部有效':state.days===1?'当日':`近 ${state.days} 天`;
  state.pageNumber = Math.min(state.pageNumber, total);
  const pageRows = rows.slice((state.pageNumber - 1) * pageSize, state.pageNumber * pageSize);
  return `<section class="panel market-results"><div class="panel-head"><h2>供货报价 <span class="compare-count" title="同一产品规格、地区、供应商、价格口径只保留最新一条">${rows.length} 个有效样本 · ${period}${s?.sparse?' · 样本较少':''}</span></h2><select aria-label="排序方式" data-filter="sort">${options([['price','供货价：'+(state.sortDir==='desc'?'从高到低':'从低到高')],['date','报价日：从新到旧']],state.sort)}</select></div><div class="table-wrap"><table><thead><tr><th>产品 / 规格</th><th>供应商 / 地区</th><th aria-sort="${state.sort!=='price'?'none':state.sortDir==='asc'?'ascending':'descending'}"><button class="th-sort" type="button" data-sort-price title="按供货价${state.sort==='price'&&state.sortDir==='asc'?'从低到高排序，点击改为从高到低':'从高到低排序，点击改为从低到高'}">供货价 · 元/市斤${icon(state.sort==='price'&&state.sortDir==='desc'?'sortNew':'sortOld',12)}</button></th><th aria-label="操作"></th></tr></thead><tbody>${pageRows.map(q=>`<tr><td>${quoteProductCell(product(q.product_id))}</td><td><div>${esc(q.supplier)}</div><div class="product-spec">${esc(q.province)} · ${esc(q.city||'未填城市')}</div></td><td class="number ${p&&q.price===s?.min?'green':''}">${moneyJin(q.price)}<small class="compare-mobile-unit"> 元/市斤</small>${p&&q.price===s?.min?'<span class="tag fresh">最低</span>':''}</td><td><button class="row-action" data-detail="${esc(q.id)}">详情 ${icon('chevron',12)}</button></td></tr>`).join('')||'<tr><td colspan="4" class="empty">没有符合条件的有效报价，试试调整筛选或录入报价。</td></tr>'}</tbody></table></div><div class="pagination"><span>北京时间 ${dayString().replaceAll('-','.')} · ${esc(bases[state.basis])} · ${period} · 同规格、地区、供应商取最新一条；过期报价自动下架、不参与${rows.some(q=>!hasComparableSpec(product(q.product_id)||{}))?'；规格待核实的仅列出、不计入均价':''}</span><div><button class="btn small" data-pagination="-1" ${state.pageNumber<=1?'disabled':''}>上一页</button><span>${state.pageNumber} / ${total}</span><button class="btn small" data-pagination="1" ${state.pageNumber>=total?'disabled':''}>下一页</button></div></div></div>`;
@@ -657,8 +659,8 @@ function chartPanel(wide) {
  const auto = pool.find(x => x.count > 0) || pool[0] || visible.find(x => x.count > 0) || visible[0];
  let p = product(state.product);
  if (!p || excludedCats().has(p.category) || (state.category && p.category !== state.category)) p = product(auto?.id);
- const values=trend(data.quotes,queryOptions(p?.id),7);
- const valid=values.filter(x=>x.average!=null); const s=stats(p?.id);
+ const values=trend(data.quotes,{...queryOptions(p?.id),days:7},7);
+ const valid=values.filter(x=>x.average!=null); const s=summarize(latestQuotes(data.quotes,{...queryOptions(p?.id),days:7}));
  // 1201-01：均价走势改为柱形图。柱高从 0 起算，避免截断坐标轴夸大涨跌；
  // 价格标签直接落在柱顶，空日仍保留日期刻度，口径与折线版完全一致。
  const peak=valid.length?Math.max(...valid.map(v=>v.average)):1;
@@ -670,7 +672,7 @@ function chartPanel(wide) {
  // 1210-02 用户反馈：柱形图美观度优化 — 柱子加宽+5px、圆角加深、加渐变色效果
  const barW2 = barW + 5;
  const svg=valid.length?`<svg class="chart${wide?' wide':''}" viewBox="0 0 ${W} 165" role="img" aria-label="${esc(productLabel(p))}近七日均价柱状图"><title>${values.map(v=>`${v.day}：${moneyJin(v.average)}元/市斤`).join('；')}</title><defs><linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" style="stop-color:#65a98b;stop-opacity:1" /><stop offset="100%" style="stop-color:#3d7a5e;stop-opacity:1" /></linearGradient></defs>${[0,1,2].map(i=>{const n=high*i/2;return `<line x1="43" y1="${y(n)}" x2="${W-24}" y2="${y(n)}" stroke="#dfe6e2" stroke-dasharray="3 4"/><text x="0" y="${y(n)+4}">${moneyJin(n)}</text>`;}).join('')}${values.map((v,i)=>`<text x="${x(i)}" y="157" text-anchor="middle">${v.day.slice(5).replace('-','/')}</text>${v.average==null?'':`<rect class="chart-bar" x="${(x(i)-barW2/2).toFixed(1)}" y="${y(v.average).toFixed(1)}" width="${barW2.toFixed(1)}" height="${Math.max(1,baseY-y(v.average)).toFixed(1)}" rx="4" fill="url(#barGrad)"><title>${v.day} ${moneyJin(v.average)}元/市斤</title></rect><text class="chart-value" x="${x(i)}" y="${(y(v.average)-7).toFixed(1)}" text-anchor="middle">${moneyJin(v.average)}</text>`}`).join('')}</svg>`:chartEmpty(p,visible);
- return `<section class="panel chart-panel"><div class="panel-head"><h2>均价走势 <small>${p?`${esc(p.name)} · ${esc(p.state)} · `:''}最近 7 日</small></h2><div class="heading-actions">${p?`<button class="text-btn" data-comparable="${esc(p.id)}">可比均价 ${icon('arrow',12)}</button>`:''}</div></div><div class="chart-wrap"><div class="chart-summary"><strong>${moneyJin(s.average)}</strong><span class="subtle">${UNIT_LABEL}</span>${deltaFor(p?.id)}</div>${svg}</div><div class="chart-legend"><i class="dot"></i>${esc(bases[state.basis])}${state.province?` · ${esc(state.province)}`:' · 全国采样'} · ${state.days===1?'当日':'近 '+state.days+' 天'}样本</div></section>`;
+ return `<section class="panel chart-panel"><div class="panel-head"><h2>均价走势 <small>${p?`${esc(p.name)} · ${esc(p.state)} · `:''}最近 7 日</small></h2><div class="heading-actions">${p?`<button class="text-btn" data-comparable="${esc(p.id)}">可比均价 ${icon('arrow',12)}</button>`:''}</div></div><div class="chart-wrap"><div class="chart-summary"><strong>${moneyJin(s.average)}</strong><span class="subtle">${UNIT_LABEL}</span>${deltaFor(p?.id)}</div>${svg}</div><div class="chart-legend"><i class="dot"></i>${esc(bases[state.basis])}${state.province?` · ${esc(state.province)}`:' · 全国采样'} · 近 7 天样本</div></section>`;
 }
 // 可比均价：解决「不同重量没法比」的问题 —— 只在同一规格内部比较，绝不跨规格混算。
 // 口径固定为「截至某日、最近 7 天」的样本均价，只把截止日往前推，做到同口径同比。
@@ -1313,7 +1315,7 @@ document.addEventListener('click',event=>{
  },el);
  if(action==='retry-data')execute(async()=>{await loadCurrentPageData({force:true});},el);
  if(action==='lock-access')execute(async()=>{settingsAccess.lock();accessGate.lock();if(store.cloud)await store.logout();dialog.close();accessPage();toast('已退出访问，需重新输入密码');},el);
- if(action==='reset-filters')changeValue({category:'',product:'',province:'',source:'',search:'',basis:'factory',days:7,sort:'price',sortDir:'asc'});
+ if(action==='reset-filters')changeValue({category:'',product:'',province:'',source:'',search:'',basis:'factory',days:0,sort:'price',sortDir:'asc'});
  // 展开 / 收起参数区：只替换参数容器本身，走势图与报价表不重画，避免白闪；
  // 顶栏的按钮要整体替换，否则展开态、徽标数字、title 都停在旧值上。
  if(action==='toggle-filters'){

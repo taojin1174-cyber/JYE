@@ -118,7 +118,7 @@
    两个预览块并排，点哪个全站切哪个；选中态用主色描边 + 右上角对勾。
    ========================================================================== */
 .skin-panel { margin-bottom: 14px; }
-.skin-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.skin-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .skin-option {
   position: relative; display: flex; align-items: center; gap: 12px;
   padding: 11px 13px; text-align: left; cursor: pointer;
@@ -144,6 +144,12 @@
 .thumb-apple i:nth-child(1) { height: 7px; background: #fff; border: .5px solid rgba(60, 60, 67, .12); }
 .thumb-apple i:nth-child(2) { flex: 1; background: #fff; border: .5px solid rgba(60, 60, 67, .12); border-radius: 5px; }
 .thumb-apple i:nth-child(3) { height: 9px; background: rgba(0, 122, 255, .16); border-radius: 999px; }
+
+/* 暖纸食艺：暖纸底 + 白卡 + 陶土红的小色块 */
+.thumb-warm { background: #FBF9F5; }
+.thumb-warm i:nth-child(1) { height: 7px; background: #fff; border: 1px solid #E7E0D5; }
+.thumb-warm i:nth-child(2) { flex: 1; background: #fff; border: 1px solid #E7E0D5; border-radius: 5px; }
+.thumb-warm i:nth-child(3) { height: 9px; background: rgba(184, 74, 57, .18); border-radius: 999px; }
 .skin-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .skin-meta strong { font-size: 13px; font-weight: 600; }
 .skin-meta small { font-size: 11px; color: var(--muted); line-height: 1.4; }

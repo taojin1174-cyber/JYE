@@ -868,3 +868,208 @@ html[data-skin="apple"] .cat-card{border:var(--ios-hairline) solid var(--ios-sep
 
 /* 2026-12-02（资源中心 · 工厂资源）：延续资源中心已有的白卡 + 细线风格，
    不引入新视觉体系；统计格与数据中心同构，表格与报价表同字号。 */
+
+/* ==========================================================================
+   暖纸食艺 · Editorial Warmth（2026-12-11，第三种风格）
+   暖纸画布 + 白卡 + 陶土红 / 鼠尾草绿。只把颜色留给状态与当前焦点，
+   去掉厚重阴影、彩色渐变和彩色竖线；数字一律 tabular-nums。
+   只改外观：路由、数据、权限、口径都不动。
+   ========================================================================== */
+html[data-skin="warm"]{
+  --warm-canvas:#FBF9F5;
+  --warm-surface:#FFFFFF;
+  --warm-subtle:#F3EFE8;
+  --warm-line:#E7E0D5;
+  --warm-text:#1F1C18;
+  --warm-text-2:#6B655C;
+  --warm-text-3:#9A9389;
+  --warm-terracotta:#B84A39;
+  --warm-terracotta-hover:#A3402F;
+  --warm-terracotta-soft:rgba(184,74,57,.10);
+  --warm-sage:#5C7A58;
+  --warm-sage-soft:rgba(92,122,88,.12);
+  --warm-shadow:0 1px 3px rgba(31,28,24,.06);
+
+  /* 旧变量别名：业务模板不改，颜色统一指向暖纸 token */
+  --green:var(--warm-sage);
+  --muted:var(--warm-text-2);
+  --line:var(--warm-line);
+  --red:var(--warm-terracotta);
+  --down:var(--warm-sage);
+  --spruce:var(--warm-surface);
+  --mint:var(--warm-subtle);
+  --chart-line:var(--warm-sage);
+  --chart-grid:var(--warm-line);
+  --chart-bar:var(--warm-sage);
+  --chart-bar-top:#7E9A79;
+  --chart-bar-bottom:#5C7A58;
+
+  /* 按钮 token（src/buttons.css 读取）：主按钮陶土红，次级暖燕麦 */
+  --btn-primary-bg:var(--warm-terracotta);
+  --btn-primary-hover:#A3402F;
+  --btn-primary-text:#fff;
+  --btn-secondary-bg:var(--warm-subtle);
+  --btn-secondary-hover:#EAE4DA;
+  --btn-secondary-text:var(--warm-text);
+  --btn-tint-bg:var(--warm-terracotta-soft);
+  --btn-tint-hover:rgba(184,74,57,.16);
+  --btn-tint-text:var(--warm-terracotta);
+  --btn-danger-bg:rgba(184,74,57,.12);
+  --btn-danger-hover:rgba(184,74,57,.2);
+  --btn-danger-text:#A3402F;
+  --btn-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+
+  /* 改进建议浮层的旧 token：不改模板，直接映到暖纸色 */
+  --note-bg:var(--warm-surface);
+  --note-border:var(--warm-line);
+  --note-accent:var(--warm-terracotta);
+  --note-text:var(--warm-text);
+  --note-muted:var(--warm-text-3);
+  --note-glow:rgba(184,74,57,.18);
+
+  color:var(--warm-text);
+  background:var(--warm-canvas);
+  font-family:var(--btn-font);
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+html[data-skin="warm"] body{background:var(--warm-canvas);color:var(--warm-text)}
+html[data-skin="warm"] a{color:var(--warm-terracotta)}
+html[data-skin="warm"] :focus-visible{outline:2px solid var(--warm-terracotta);outline-offset:2px}
+html[data-skin="warm"] .muted,html[data-skin="warm"] .subtle,html[data-skin="warm"] .minor,html[data-skin="warm"] .product-spec,html[data-skin="warm"] .card-sub,html[data-skin="warm"] .card-bottom,html[data-skin="warm"] .table-foot,html[data-skin="warm"] .footer,html[data-skin="warm"] .improve-count{color:var(--warm-text-3)}
+html[data-skin="warm"] .number,html[data-skin="warm"] .range,html[data-skin="warm"] .cat-price,
+html[data-skin="warm"] .card-price strong,html[data-skin="warm"] .summary-item strong,
+html[data-skin="warm"] .recent-price,html[data-skin="warm"] .chart-summary strong{font-variant-numeric:tabular-nums}
+
+/* 顶栏：纸白底 + 细线，当前页签用品红 */
+html[data-skin="warm"] .topbar{background:var(--warm-surface);border-bottom:1px solid var(--warm-line);color:var(--warm-text)}
+html[data-skin="warm"] .brand strong{color:var(--warm-text);font-weight:600;letter-spacing:0}
+html[data-skin="warm"] .brand small{color:var(--warm-text-2);letter-spacing:1px}
+html[data-skin="warm"] .brand img{background:transparent;border-radius:8px}
+html[data-skin="warm"] .nav button{color:var(--warm-text-2);font-weight:500}
+html[data-skin="warm"] .nav button.active{color:var(--warm-terracotta);font-weight:600}
+html[data-skin="warm"] .nav button.active:after{background:var(--warm-terracotta)}
+html[data-skin="warm"] .nav .count{background:var(--warm-subtle);color:var(--warm-text-2);border-radius:999px}
+html[data-skin="warm"] .mode{background:transparent;color:var(--warm-text-2)}
+html[data-skin="warm"] .topbar .btn{background:var(--warm-subtle);border:0;color:var(--warm-text)}
+html[data-skin="warm"] .topbar .btn:hover{background:#EAE4DA}
+html[data-skin="warm"] .topbar .btn.primary{background:var(--warm-terracotta);color:#fff}
+html[data-skin="warm"] .topbar .btn.primary:hover{background:var(--warm-terracotta-hover,#A3402F)}
+html[data-skin="warm"] .topbar .filter-caret{color:var(--warm-text-3)}
+html[data-skin="warm"] .topbar .filter-count{background:var(--warm-terracotta);color:#fff}
+
+/* 卡片与面板：白底、1px 暖线、无厚阴影 */
+html[data-skin="warm"] .panel,
+html[data-skin="warm"] .price-card,
+html[data-skin="warm"] .filter-panel,
+html[data-skin="warm"] .summary-strip,
+html[data-skin="warm"] .login,
+html[data-skin="warm"] .error-panel,
+html[data-skin="warm"] dialog{background:var(--warm-surface);border:1px solid var(--warm-line);box-shadow:none;color:var(--warm-text)}
+html[data-skin="warm"] .panel,html[data-skin="warm"] .filter-panel,html[data-skin="warm"] .summary-strip,html[data-skin="warm"] .login,html[data-skin="warm"] .error-panel{border-radius:12px}
+html[data-skin="warm"] .price-card{border-radius:12px;transition:border-color .15s ease,background-color .15s ease}
+html[data-skin="warm"] .price-card:hover{border-color:#CDBFAF;background:var(--warm-surface)}
+html[data-skin="warm"] .price-card.selected{border-color:var(--warm-terracotta);background:#FDF7F3;box-shadow:none}
+html[data-skin="warm"] .panel-head{border-bottom:1px solid var(--warm-line)}
+html[data-skin="warm"] .panel-head h2{color:var(--warm-text)}
+html[data-skin="warm"] .dialog-head{border-bottom:1px solid var(--warm-line)}
+html[data-skin="warm"] .dialog-foot{background:var(--warm-subtle);border-top:1px solid var(--warm-line)}
+html[data-skin="warm"] dialog{box-shadow:0 18px 60px rgba(31,28,24,.18)}
+html[data-skin="warm"] dialog::backdrop{background:rgba(31,28,24,.34)}
+
+/* 品类条：取消七种彩色底，回到暖燕麦的安静底 */
+html[data-skin="warm"] .cat-card{background:var(--warm-subtle);border:1px solid var(--warm-line);border-radius:10px}
+html[data-skin="warm"] .market-top .cat-card:hover{background:#EFEAE1;border-color:#D8CBB8}
+html[data-skin="warm"] .cat-label{color:var(--warm-sage)}
+html[data-skin="warm"] .cat-price{color:var(--warm-text)}
+html[data-skin="warm"] .cat-price small{color:var(--warm-text-3)}
+html[data-skin="warm"] .cat-meta{color:var(--warm-text-3)}
+
+/* 表格：暖燕麦表头、暖线分隔，数字对齐 */
+html[data-skin="warm"] th{background:var(--warm-subtle);color:var(--warm-text-2);border-bottom:1px solid var(--warm-line)}
+html[data-skin="warm"] td{border-bottom:1px solid var(--warm-line);color:var(--warm-text)}
+html[data-skin="warm"] tbody tr:hover{background:#FBF7F0}
+html[data-skin="warm"] .row-action{color:var(--warm-terracotta)}
+html[data-skin="warm"] .th-sort:hover{color:var(--warm-terracotta)}
+
+/* 标签 / 胶囊：去掉硬边框，柔性暖底 */
+html[data-skin="warm"] .tag,html[data-skin="warm"] .pill{border:1px solid var(--warm-line);background:var(--warm-subtle);color:var(--warm-text-2);border-radius:999px}
+html[data-skin="warm"] .tag.fresh{background:var(--warm-sage-soft);color:var(--warm-sage);border:0}
+html[data-skin="warm"] .tag.frozen{background:rgba(92,122,88,.07);color:var(--warm-sage);border:0}
+html[data-skin="warm"] .category-dot{background:var(--warm-subtle);color:var(--warm-sage)}
+
+/* 表单控件：白底暖线，聚焦用鼠尾草绿 */
+html[data-skin="warm"] select,html[data-skin="warm"] input,html[data-skin="warm"] textarea{background:var(--warm-surface);border:1px solid var(--warm-line);color:var(--warm-text)}
+html[data-skin="warm"] select:focus,html[data-skin="warm"] input:focus,html[data-skin="warm"] textarea:focus{border-color:var(--warm-sage);box-shadow:0 0 0 3px rgba(92,122,88,.12)}
+html[data-skin="warm"] .search{background:var(--warm-surface);border:1px solid var(--warm-line)}
+html[data-skin="warm"] .search input{background:transparent}
+html[data-skin="warm"] .filter-panel .filters+.filters{border-top:1px solid var(--warm-line)}
+html[data-skin="warm"] .segmented{background:var(--warm-subtle);border:1px solid var(--warm-line)}
+
+/* 提示与页脚 */
+html[data-skin="warm"] .notice{background:#FBF5EA;border:1px solid #EADFCB;color:#7A6A4F}
+html[data-skin="warm"] .review-intro{background:var(--warm-sage-soft);border:1px solid #DCE5D8;color:#4F6A4B}
+html[data-skin="warm"] #toast{background:var(--warm-text);color:var(--warm-canvas);border-radius:10px;box-shadow:0 8px 24px rgba(31,28,24,.18)}
+html[data-skin="warm"] .empty svg{color:#C9BBA8}
+
+/* 改进建议悬浮球与面板：纸白浮层，陶土红强调 */
+html[data-skin="warm"] .note-btn{border:1px solid var(--warm-line);background:var(--warm-surface);color:var(--warm-terracotta);box-shadow:var(--warm-shadow)}
+html[data-skin="warm"] .note-btn:hover,html[data-skin="warm"] .note-btn:focus-visible{box-shadow:0 6px 18px rgba(31,28,24,.14)}
+html[data-skin="warm"] .note-btn svg{filter:none}
+html[data-skin="warm"] .note-btn::before{background:var(--warm-surface);color:var(--warm-text);border:1px solid var(--warm-line)}
+html[data-skin="warm"] .note-ring{border-top-color:var(--warm-terracotta)}
+html[data-skin="warm"] .note-panel{background:var(--warm-surface);border:1px solid var(--warm-line);color:var(--warm-text);box-shadow:0 16px 36px rgba(31,28,24,.16)}
+html[data-skin="warm"] .note-spot{background:var(--warm-subtle);border:1px solid var(--warm-line);color:var(--warm-text-2)}
+html[data-skin="warm"] #improve-form textarea{background:var(--warm-surface);border:1px solid var(--warm-line);color:var(--warm-text)}
+html[data-skin="warm"] #improve-form textarea::placeholder{color:var(--warm-text-3)}
+html[data-skin="warm"] .note-close{color:var(--warm-text-3)}
+html[data-skin="warm"] .note-history-link{color:var(--warm-terracotta)}
+html[data-skin="warm"] .note-tools{border-bottom:1px solid var(--warm-line)}
+html[data-skin="warm"] .note-actions .btn:not(.primary){background:var(--warm-subtle);color:var(--warm-text);border:1px solid var(--warm-line)}
+html[data-skin="warm"] .note-actions .btn.primary{background:var(--warm-terracotta);color:#fff}
+html[data-skin="warm"] .note-hint{color:var(--warm-text-3)}
+html[data-skin="warm"] .note-panel .form-error{color:#A3402F}
+
+/* 改进卡片：暖纸底上的白卡与暖线 */
+html[data-skin="warm"] .improve-tabs{background:var(--warm-subtle)}
+html[data-skin="warm"] .improve-tab{color:var(--warm-text-2)}
+html[data-skin="warm"] .improve-tab.active{background:var(--warm-surface);color:var(--warm-text)}
+html[data-skin="warm"] .improve-row{border-bottom:1px solid var(--warm-line)}
+html[data-skin="warm"] .improve-ctx{background:var(--warm-subtle);color:var(--warm-text-2)}
+html[data-skin="warm"] .improve-group h3{color:var(--warm-sage)}
+html[data-skin="warm"] .improve-foot{border-top:1px solid var(--warm-line)}
+html[data-skin="warm"] .improve-query input[type="search"],html[data-skin="warm"] .improve-query select{background:var(--warm-surface);border:1px solid var(--warm-line)}
+html[data-skin="warm"] .improve-edit textarea{background:var(--warm-surface);border:1px solid var(--warm-line)}
+
+/* 设置页 */
+html[data-skin="warm"] .settings-row{border-bottom:1px solid var(--warm-line)}
+html[data-skin="warm"] .settings-body p,html[data-skin="warm"] .settings-body ul{color:var(--warm-text-2)}
+html[data-skin="warm"] .settings-body code{background:var(--warm-subtle);color:var(--warm-text-2)}
+html[data-skin="warm"] .settings-body h3{color:var(--warm-text)}
+html[data-skin="warm"] .skin-option{border-color:var(--warm-line);background:var(--warm-surface)}
+html[data-skin="warm"] .skin-option:hover{border-color:#CDBFAF}
+html[data-skin="warm"] .skin-option.active{border-color:var(--warm-terracotta);background:#FDF7F3}
+html[data-skin="warm"] .skin-option.active .skin-check{background:var(--warm-terracotta);border-color:var(--warm-terracotta);color:#fff}
+html[data-skin="warm"] header h1,html[data-skin="warm"] .settings-tabs{color:var(--warm-text)}
+
+/* 走势图：鼠尾草绿柱，坐标与网格走暖线 */
+html[data-skin="warm"] .chart text{fill:var(--warm-text-3)}
+html[data-skin="warm"] .chart-bar{fill:var(--warm-sage)}
+html[data-skin="warm"] .chart line{stroke:var(--warm-line)}
+html[data-skin="warm"] .chart-pick button{background:var(--warm-subtle);color:var(--warm-text-2)}
+html[data-skin="warm"] .chart-pick button:hover{background:#EAE4DA;color:var(--warm-text)}
+
+/* 资源中心：沿用它的 token 体系，换回暖纸色 */
+html[data-skin="warm"] body:has(main .resource-center){background:var(--warm-canvas)}
+html[data-skin="warm"] .resource-center{
+  --resource-surface:#fff;
+  --resource-background:#FBF9F5;
+  --resource-line:#E7E0D5;
+  --resource-ink:#1F1C18;
+  --resource-muted:#6B655C;
+  --resource-accent:#5C7A58;
+  --resource-accent-hover:#4A6747;
+  --resource-hover:#F3EFE8;
+  --resource-ring:#5C7A58;
+}
+html[data-skin="warm"] .resource-center :is(.button,.btn,.work-filter-reset,.modal-footer button){border-radius:10px}

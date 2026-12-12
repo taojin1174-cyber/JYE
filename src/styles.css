@@ -1552,3 +1552,8 @@ html:root .cat-price small{font-size:11px;line-height:1.55}
 .dialog-head .close{min-width:40px;min-height:40px;display:inline-grid;place-items:center;padding:0 4px}
 .note-close{min-width:32px;min-height:32px;display:inline-grid;place-items:center}
 .note-history-link,.improve-copy{min-height:24px;display:inline-flex;align-items:center}
+
+/* 2026-12-12 · 新徽标（BBROOT 蓝橙能量标记）。
+   位图自带深色底，去掉旧 favicon 的白色内边距，圆角统一，避免在浅色顶栏里出现白框。 */
+html:root .brand img{background:transparent;padding:0;border-radius:9px;object-fit:cover}
+html:root .login img,html:root .center-brand-title img{border-radius:10px;object-fit:cover}

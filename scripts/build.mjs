@@ -11,7 +11,7 @@ await rm('dist',{recursive:true,force:true});
 await mkdir('dist',{recursive:true});
 // 只发布页面骨架与代码；任何业务数据（线索、报价、产品）一律不进静态产物。
 // 数据只能通过登录后的 Supabase 接口按行级权限获取，静态文件里不得内嵌或预渲染。
-for(const file of ['index.html','rescue.html','config.js','favicon.svg'])await copyFile(file,`dist/${file}`);
+for(const file of ['index.html','rescue.html','config.js','favicon.svg','logo-mark.png','favicon-32.png','favicon-48.png','favicon-192.png','apple-touch-icon.png'])await copyFile(file,`dist/${file}`);
 await cp('src','dist/src',{recursive:true});
 // HTML 与模块使用同一内容版本，避免发布后旧缓存与新模块交叉加载。
 const sourceFiles=(await readdir('src')).filter(name=>/\.(js|css)$/.test(name)).sort();

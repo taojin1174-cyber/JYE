@@ -232,7 +232,7 @@ function resources() {
  const filtered = resourceRowsFiltered();
  return `<section class="resource-center" data-resource-root>
   <header class="resource-actions">
-    <h1><span class="center-brand-title"><img src="./favicon.svg" alt="" width="36" height="36"><span>资源中心</span></span></h1>
+    <h1><span class="center-brand-title"><img src="./logo-mark.png" alt="" width="36" height="36"><span>资源中心</span></span></h1>
     <div class="resource-toolbar" role="group" aria-label="资源中心操作">
       <button type="button" class="button primary" data-rc-action="new">手动录入</button>
       <button type="button" class="button" data-rc-action="import">导入 Excel</button>
@@ -415,7 +415,7 @@ function header() {
  // 2026-12-01 需求 1201-01 / 1201-02：筛选按钮放在右上角；顶栏不再显示「管理员」「团队工作台」这类模式与身份文字。
  // 当前是共享数据库还是本机演示，改由「系统设置 · 基础设置 · 数据备份」里的「数据保存位置」交代，不再占顶栏。
  // 页签留在顶栏中部；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
- return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./favicon.svg" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['resources','资源中心'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}"${state.page===id?' aria-current="page"':''}>${label}</button>`).join('')}</nav></div><div class="top-actions">${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
+ return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./logo-mark.png" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['resources','资源中心'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}"${state.page===id?' aria-current="page"':''}>${label}</button>`).join('')}</nav></div><div class="top-actions">${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
 }
 // 总览页只留「筛选」，位置在顶栏右上角（原身份文字处）。
 // 录入报价 / 导出数据 属于维护动作，已在「系统设置」页；看行情时不被录入类按钮分散注意力。
@@ -1631,13 +1631,13 @@ document.addEventListener('submit',event=>{
   }
  },form.querySelector('[type=submit]'),form);
 });
-function loginPage(error='') {app.innerHTML=`<main class="login"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>验证数据库口令</h1><p>首次在这台设备打开，或登录状态已过期。<br>口令由你自己保管，网页不保存、不缓存。</p><form id="login-form"><p class="form-error" id="login-error" role="alert">${esc(error)}</p><div class="field"><label for="password">数据库口令</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus${error?' aria-invalid="true" aria-describedby="login-error"':''}></div><button class="btn primary" type="submit">验证并进入</button></form><small class="access-tip">验证通过后本设备会记住登录状态，之后只输访问密码即可。</small><p class="net-hint" hidden></p></main>`;
+function loginPage(error='') {app.innerHTML=`<main class="login"><img src="./logo-mark.png" width="40" height="40" alt="肉价通"><h1>验证数据库口令</h1><p>首次在这台设备打开，或登录状态已过期。<br>口令由你自己保管，网页不保存、不缓存。</p><form id="login-form"><p class="form-error" id="login-error" role="alert">${esc(error)}</p><div class="field"><label for="password">数据库口令</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus${error?' aria-invalid="true" aria-describedby="login-error"':''}></div><button class="btn primary" type="submit">验证并进入</button></form><small class="access-tip">验证通过后本设备会记住登录状态，之后只输访问密码即可。</small><p class="net-hint" hidden></p></main>`;
  // 静默探一次数据库是否可达：手机网络连不上 supabase.co 时，
  // 以前只能反复试密码，看不出是网络问题。这里直接说清楚。
  setTimeout(async()=>{try{if(typeof window==='undefined')return;const hint=app.querySelector?.('.net-hint');if(!hint)return;if(await probeCloud()==='fail'){hint.hidden=false;hint.textContent='当前网络连不到云端数据库（supabase.co）。这不是口令问题——请切换 Wi-Fi 或移动网络后重试。';}}catch{}},80);}
 // 全站访问门：未解锁前不加载任何数据，报价与线索不进入内存和页面。
 function accessPage(error='') {
- app.innerHTML=`<main class="login access"><img src="./favicon.svg" width="40" height="40" alt="肉价通"><h1>肉价通</h1><p>内部采购参考站，请输入访问密码。</p><form id="access-form"><p class="form-error" id="access-error" role="alert">${esc(error)}</p><div class="field"><label for="access-password">访问密码</label><input id="access-password" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="请输入访问密码" autofocus${error?' aria-invalid="true" aria-describedby="access-error"':''}></div><button class="btn primary" type="submit">进入</button></form><small class="access-tip">仅在本设备记住访问状态，清除浏览器数据后需重新输入。</small></main>`;
+ app.innerHTML=`<main class="login access"><img src="./logo-mark.png" width="40" height="40" alt="肉价通"><h1>肉价通</h1><p>内部采购参考站，请输入访问密码。</p><form id="access-form"><p class="form-error" id="access-error" role="alert">${esc(error)}</p><div class="field"><label for="access-password">访问密码</label><input id="access-password" name="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="请输入访问密码" autofocus${error?' aria-invalid="true" aria-describedby="access-error"':''}></div><button class="btn primary" type="submit">进入</button></form><small class="access-tip">仅在本设备记住访问状态，清除浏览器数据后需重新输入。</small></main>`;
  document.querySelector('#access-password')?.focus();
 }
 async function boot() {

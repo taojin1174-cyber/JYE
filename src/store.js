@@ -178,10 +178,14 @@ export const store={
       created_at:new Date().toISOString()
     };
     if(!row.content)throw new Error('请先写下要改的内容');
-    if(cloud&&!this.improveOffline){
-      try{await request('/rest/v1/improvements',{method:'POST',body:{id:row.id,module:row.module,context:row.context,content:row.content}});}
-      catch{
-        // 表还没建（或列权限没开）时不打断记录：落到本机，卡片上会说明只存这台设备。
+    if(cloud){
+      // 2026-12-12：读失败（improveOffline）不再阻止写入。
+      // 之前手机端只要启动时读不到云端记录，后续所有改进都只写本机，电脑端永远看不到。
+      try{
+        await request('/rest/v1/improvements',{method:'POST',body:{id:row.id,module:row.module,context:row.context,content:row.content}});
+        this.improveOffline=false;
+      }catch{
+        // 真写不进去才落本机，页面会提供「上传本机记录」入口，不再静默丢失。
         this.improveOffline=true;writeLocalImprovements([...readLocalImprovements(),row]);
       }
     }else{

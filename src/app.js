@@ -906,12 +906,20 @@ function gwDays(value) {
  if (!Number.isFinite(n)) return '';
  return n >= 0 ? `剩 ${n} 天` : `已过 ${-n} 天`;
 }
-function gwXhsSource() {
- return (guanwuSnapshot.stats?.sources || []).find(s => String(s.source || '').includes('小红书')) || {};
+// 社媒连通状态以「本平台真实采集落盘」为准，不用热榜 HTTP 探测（那是旁证层，与社媒采集无关）。
+// 每个平台只看自己的 platform_detail，避免只有微博数据时小红书误报"已连通"。
+function gwSocialStatus(platform) {
+ const st = guanwuSnapshot.stats || {};
+ const detail = st.platform_detail?.detail?.[platform];
+ const files = detail ? Number(detail.contents || 0) + Number(detail.comments || 0) : 0;
+ const ok = files > 0;
+ const note = ok
+   ? `本轮已落盘 ${files} 个文件`
+   : (detail?.exists ? '已建采集目录，尚无数据，先扫码抓取' : '未抓取：先在本机扫码登录采集');
+ return { ok, count: files, note };
 }
-function gwWeiboSource() {
- return (guanwuSnapshot.stats?.sources || []).find(s => String(s.source || '').includes('微博')) || {};
-}
+function gwXhsSource() { return gwSocialStatus('xhs'); }
+function gwWeiboSource() { return gwSocialStatus('weibo'); }
 const GW_SEARCH = {
  xhs: keyword => `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(keyword)}`,
  weibo: keyword => `https://s.weibo.com/weibo?q=${encodeURIComponent(keyword)}`,

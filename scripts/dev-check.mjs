@@ -170,7 +170,7 @@ console.log(
 if (!fails) {
   console.log('\n下一步：');
   if (!hasModules) console.log('  npm ci           # 装依赖');
-  console.log('  npm test         # 基线：247 项（当前有 8 项日期腐化失败待修，见 AI接管说明书第 2 节）');
+  console.log('  npm test         # 基线：264 项全过（含采集器 npm run factory:test 29 项）');
   console.log('  npm run dev      # 本地预览 http://127.0.0.1:5173');
 }
 

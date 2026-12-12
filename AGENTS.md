@@ -23,10 +23,23 @@
 | 采集 | GitHub Actions 定时跑 `scripts/discovery.mjs`，写回 Supabase |
 | 运行时 | Node **≥ 22**（`package.json` 已声明 `engines`） |
 | 数据库 | Supabase 项目 `gquwwbdvljelvlaovyih`：8 张业务表 + 7 张工厂资源表（`factory_resources`、`collect_*`） |
-| 测试基线 | **263 项**，`npm test` 应 `# pass 263 / # fail 0`；采集器另有 `npm run factory:test`（**29 项**）。历史坑：2026-12-10 曾因 `tests/fixtures/leads.json` 写死日期、超出默认「近 30 天」窗口而 8 项失败、阻断部署；现已改为「今天 − N 天」相对日期，**新写日期类测试同样禁止写死** |
+| 测试基线 | **264 项**，`npm test` 应 `# pass 264 / # fail 0`；采集器另有 `npm run factory:test`（**29 项**）。历史坑：2026-12-10 曾因 `tests/fixtures/leads.json` 写死日期、超出默认「近 30 天」窗口而 8 项失败、阻断部署；现已改为「今天 − N 天」相对日期，**新写日期类测试同样禁止写死** |
 | 站点密码 | 明文不存在任何文件里，只有 PBKDF2 校验值在 `src/access-lock.js`、`src/settings-lock.js` |
 
 ⚠️ **本仓库是公开仓库**。任何密钥、客户信息、供应商联系方式都不得写进任何被 git 跟踪的文件。
+
+### 1.1 观物研创（2026-12-12 已并入本仓库）
+
+选品参谋的 Python 代码、配置、测试与文档在 `guanwu/`；原 `E:\W工作区\观物研创` 已并入这里，不要再往那边跑。**`guanwu/` 含选品权重与成本口径，本公开仓库不收录（根 `.gitignore` 已忽略），只保留在本机与私有仓库 `guanwu-lab`。**
+
+| 要做什么 | 命令 / 位置 |
+|---|---|
+| 肉价通站内「观物研创」页 | `npm run guanwu:sync` → 生成 `src/guanwu-data.js` |
+| 重新推演一期 | `npm run guanwu:run`（需 Python 依赖，产物在 `guanwu/output/dashboard/`） |
+| 独立站点预览 / 发布 | `npm run guanwu:site` → `guanwu/output/site/`，手动上传 WorkBuddy |
+| 第三方采集底座 | 不入库，按 `guanwu/scripts/setup_vendor.bat` 重建 |
+
+`guanwu/output/` 与 `guanwu/data/raw/` 按 `guanwu/.gitignore` 不入库；小红书登录态只存在本机采集环境，网页不保存账号密码。
 
 ---
 
@@ -37,7 +50,7 @@ cd <仓库目录>
 npm run check                 # 自检：Node 版本 / 依赖 / .env / 落后远程 / 未提交改动
 git pull --rebase origin main # 先拉，确保和线上一致
 npm ci                        # 首次或依赖变动时
-npm test                      # 基线：263 项，应 0 失败
+npm test                      # 基线：264 项，应 0 失败
 ```
 
 `npm run check` 换电脑时尤其重要：它会直接告出「落后远程几个提交」「有未提交文件」「缺 .env 哪个键」，比人工 `git status` 更不容易漏。网络差时用 `npm run check -- --no-fetch`。
@@ -116,7 +129,7 @@ npm test                      # 基线：263 项，应 0 失败
 ## 6. 改完必须做的四步
 
 ```bash
-npm test          # 基线 263 项，应 0 失败；采集器用 npm run factory:test
+npm test          # 基线 264 项，应 0 失败；采集器用 npm run factory:test
 npm run build     # 全量重建 dist/，自带 scanLeak 自检（查有没有把来源名/网址漏进前端）
 git add -A
 git commit -m "一句话说清改了什么"

@@ -2,7 +2,7 @@
 // 重新同步：npm run guanwu:sync
 export const guanwuSnapshot = {
   "base_date": "2026-12-02",
-  "generated_at": "2026-12-12 07:52:53",
+  "generated_at": "2026-12-12 08:15:14",
   "window": {
     "base_date": "2026-12-02",
     "window": {

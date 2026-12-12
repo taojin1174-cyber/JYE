@@ -23,7 +23,9 @@
     "factory:enrich": "node scripts/factory-enrich.mjs",
     "factory:test": "node --test automation/factory-collector/test.mjs",
     "factory:export": "node scripts/factory-export.mjs",
-    "guanwu:sync": "node scripts/sync-guanwu.mjs"
+    "guanwu:sync": "node scripts/sync-guanwu.mjs",
+    "guanwu:run": "cd guanwu/app && python -m xiangpin.job --no-collect",
+    "guanwu:site": "python guanwu/scripts/build_site.py"
   },
   "engines": {
     "node": ">=22"

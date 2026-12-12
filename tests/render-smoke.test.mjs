@@ -174,13 +174,11 @@ test('悬浮球弹窗：有待处理条目时提供「复制清单」，且不�
   const app = stubDom('#overview', { storage });
   await import('../src/app.js?route=note-orb-copy');
   const html = app.innerHTML;
-  assert.match(html, /data-action="note-copy"[^>]*>复制清单</, '弹窗里应能直接复制清单发给我');
+  // 1212-01：复制全部只复制当前待处理，复制完即清空，不再混入已处理旧记录。
+  assert.match(html, /data-action="note-copy"[^>]*>复制全部</, '弹窗里应能复制全部待处理记录');
   assert.match(html, /type="button" data-action="note-copy"/, '复制不能触发表单提交');
   assert.match(html, /复制成功后待处理即清空/, '复制后应清空待处理，避免下次累积重复复制');
   assert.match(html, /已有 1 条/, '弹窗提示当前条目数');
-  // 1211-01：新增「复制全部」（只读、不改状态）与「编辑」（去卡片逐条改）。
-  assert.match(html, /data-action="note-copy-all"[^>]*>复制全部</, '弹窗里能一键复制全部记录');
-  assert.match(html, /data-action="note-copy-all"[^>]*不改变待处理/, '复制全部要写明不改状态');
   assert.match(html, /data-action="note-open-editor"[^>]*>编辑</, '弹窗里能直接去卡片编辑');
 });
 
@@ -212,8 +210,9 @@ test('基础设置：改进建议按版块分组，复制并清空按钮在同�
   assert.match(html, /data-action="note-query-clear"/, '可一键清空查询');
   assert.match(html, /data-improve-count[^>]*>共 2 条/, '显示当前条数');
   assert.match(html, /只留最近 20 条/, '说明已处理只留 20 条，超出覆盖最早的');
-  // 1211-02：卡片底栏加「复制全部」，只读不清空；1211-01：每条都能就地编辑正文。
-  assert.match(html, /data-action="note-copy-all"[^>]*>复制全部</, '卡片里能一键复制全部记录');
+  // 1212-01：待处理视图的「复制全部」= 复制 + 清空；已处理视图才是只读复制。
+  assert.match(html, /data-action="note-copy"[^>]*>复制全部</, '卡片里能一键复制全部待处理记录');
+  assert.doesNotMatch(html, /data-action="note-copy-all"[^>]*>复制全部</, '待处理视图不再出现只读的复制全部');
   assert.equal((html.match(/data-action="note-edit"/g) || []).length, 2, '待处理每条都有编辑入口');
   assert.match(html, /data-action="note-edit"[^>]*data-note-id="n1"/, '编辑按钮带记录 id');
 });

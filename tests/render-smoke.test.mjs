@@ -67,6 +67,8 @@ const cases = [
   // 2026-11-30 需求：录入报价 / 导出数据挪进「系统设置」，总览顶栏只留两个页签 + 筛选。
   ['overview', ['均价走势', '供货报价', '筛选', '记录改进方案']],
   ['compare', ['供货报价']],
+  // 2026-12-12 需求：底栏新增「观物研创」，站内展示选品参谋快照与小红书采集状态。
+  ['guanwu', ['观物研创', '本期选品立项', '档期推演', '小红书 · 选品信号', '数据可信度', '采集实况', '推演窗口']],
   ['settings', ['自动采集线索', '已处理', '数据中心', '基础设置']],
   // 2026-12-01 风格调改：基础设置顶部一张卡，两个风格点哪个全站切哪个。
   ['settings/general', ['管理品类', '导入备份', '此设备（未上传）', '产品库', '改进建议', '最近入库', '风格调改', 'APPLE 风', '暖纸食艺', '现代清爽', '极简精密']],
@@ -1191,7 +1193,8 @@ test('1202-01 顶栏在行情总览右侧有资源中心，页面为空态骨架
   await import('../src/app.js?route=1202-01-resources-nav');
   const bar = app.innerHTML.slice(0, app.innerHTML.indexOf('</header>'));
   const order = [...bar.matchAll(/data-page="([a-z]+)"/g)].map(m => m[1]);
-  assert.deepEqual(order, ['overview', 'resources', 'settings'], '资源中心应紧挨行情总览右侧');
+  // 2026-12-12：观物研创作为选品参谋页签插在资源中心与系统设置之间。
+  assert.deepEqual(order, ['overview', 'resources', 'guanwu', 'settings'], '观物研创放在资源中心之后、系统设置之前');
 
   const page = stubDom('#resources');
   await import('../src/app.js?route=1202-01-resources-page');

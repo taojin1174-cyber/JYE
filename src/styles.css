@@ -1418,6 +1418,7 @@ html[data-skin="apple"]{
   --ios-icon-chart:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V10M10 20V4M16 20v-7M22 20H2'/%3E%3C/svg%3E");
   --ios-icon-gear:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.97 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.97a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.03 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09A1.7 1.7 0 0 0 20.96 10H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15z'/%3E%3C/svg%3E");
   --ios-icon-grid:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='7' height='7' rx='1.5'/%3E%3Crect x='14' y='3' width='7' height='7' rx='1.5'/%3E%3Crect x='14' y='14' width='7' height='7' rx='1.5'/%3E%3Crect x='3' y='14' width='7' height='7' rx='1.5'/%3E%3C/svg%3E");
+  --ios-icon-compass:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1 5.1-2.1Z'/%3E%3C/svg%3E");
 }
 html[data-skin="apple"]{--dock-bg:var(--ios-dock-bg);--dock-border:var(--ios-dock-border);--dock-text:var(--ios-text-primary);--dock-active-bg:var(--ios-accent);--dock-active-text:var(--ios-bg-surface)}
 html[data-skin="warm"]{--dock-bg:rgba(255,253,249,.82);--dock-border:rgba(162,132,94,.22);--dock-text:#29231d;--dock-active-bg:#a2845e}
@@ -1448,6 +1449,7 @@ html:root .topbar-center .nav button::before{
 html:root .topbar-center .nav button[data-page="overview"]{--dock-icon:var(--ios-icon-chart)}
 html:root .topbar-center .nav button[data-page="resources"]{--dock-icon:var(--ios-icon-grid)}
 html:root .topbar-center .nav button[data-page="settings"]{--dock-icon:var(--ios-icon-gear)}
+html:root .topbar-center .nav button[data-page="guanwu"]{--dock-icon:var(--ios-icon-compass)}
 html:root .topbar-center .nav button:hover{background:var(--dock-hover);text-decoration:none}
 html:root .topbar-center .nav button:active{transform:scale(.96)}
 html:root .topbar-center .nav button.active{background:var(--dock-active-bg);color:var(--dock-active-text);font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.14)}

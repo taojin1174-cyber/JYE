@@ -16,6 +16,9 @@ import { accessGate } from './access-gate.js';
 import { roleNames, permissionNames, defaultPermissions } from './permissions.js';
 // 全站风格：默认（松绿行情）/ APPLE 风。只换外观，不动逻辑。
 import { readSkin, applySkin, skinLabel, skinTiles } from './skin.js';
+// 观物研创 · 选品参谋：快照由 npm run guanwu:sync 从邻仓最新一期生成。
+import { guanwuSnapshot } from './guanwu-data.js';
+import { guanwuMeta } from './guanwu-meta.js';
 // 资源中心 · 工厂资源：字段与 factory_resources 表一致，这里只做展示派生。
 import {
  factorySourceKind, lastCollectedAt, SOURCE_LABEL,
@@ -38,6 +41,8 @@ const icons = {
   filter:'<path d="M4 5h16l-6.2 7.4V19l-3.6 2v-8.6L4 5Z"/>',
 };
 const icon = (name,size=16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||icons.layers}</svg>`;
+// 底部胶囊的页签顺序：选品参谋放在资源中心之后、系统设置之前。
+const NAV_ITEMS=[['overview','行情总览'],['resources','资源中心'],['guanwu','观物研创'],['settings','系统设置']];
 const esc = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -322,7 +327,7 @@ function readRoute() {
  // 2026-12-02（1202-05）：报价审核整块下线，系统直接核价，旧 #review / #settings/review 落到数据中心。
  // 采购比价已并入行情总览（2026-11-28）；账户并入基础设置（2026-12-02）。
  // 2026-12-02（1202-01）：新增「资源中心」页，位置在行情总览右侧；内容未接入，先保持空态。
- state.page = ['sources','settings','settings/sources','settings/general','settings/account','settings/review','review'].includes(route) ? 'settings' : route === 'compare' ? 'overview' : route === 'resources' ? 'resources' : route;
+ state.page = ['sources','settings','settings/sources','settings/general','settings/account','settings/review','review'].includes(route) ? 'settings' : route === 'compare' ? 'overview' : route === 'resources' ? 'resources' : route === 'guanwu' ? 'guanwu' : route;
  if(state.page === 'settings') state.settingsView = (route === 'settings/general' || route === 'settings/account') ? 'general' : 'sources';
 }
 readRoute();
@@ -415,7 +420,7 @@ function header() {
  // 2026-12-01 需求 1201-01 / 1201-02：筛选按钮放在右上角；顶栏不再显示「管理员」「团队工作台」这类模式与身份文字。
  // 当前是共享数据库还是本机演示，改由「系统设置 · 基础设置 · 数据备份」里的「数据保存位置」交代，不再占顶栏。
  // 页签留在顶栏中部；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
- return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./logo-mark.png" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${[['overview','行情总览'],['resources','资源中心'],['settings','系统设置']].map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}"${state.page===id?' aria-current="page"':''}>${label}</button>`).join('')}</nav></div><div class="top-actions">${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
+ return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./logo-mark.png" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${NAV_ITEMS.map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}"${state.page===id?' aria-current="page"':''}>${label}</button>`).join('')}</nav></div><div class="top-actions">${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
 }
 // 总览页只留「筛选」，位置在顶栏右上角（原身份文字处）。
 // 录入报价 / 导出数据 属于维护动作，已在「系统设置」页；看行情时不被录入类按钮分散注意力。
@@ -426,12 +431,12 @@ function overviewActions() {
  return `<div class="top-actions-main"><button class="btn filter-toggle" data-action="toggle-filters" aria-expanded="${open}" aria-controls="market-filters" title="${open ? '收起参数' : `当前条件：${filterSummary()} · 点击展开参数`}">${icon('filter',14)}<span class="filter-label">筛选</span>${count?`<span class="filter-count" title="已选 ${count} 项条件">${count}</span>`:''}<span class="filter-caret">${icon('chevron',12)}</span></button></div>`;
 }
 function render() {
- if(!['overview','resources','settings'].includes(state.page)) state.page='overview';
- // 资源中心自带可见 h1；其余两页补一个只给读屏的页面标题，保证每页都有 h1（审计 H13）。
- const pageTitle = state.page==='resources' ? '' : `<h1 class="sr-only">${state.page==='settings'?'系统设置':'行情总览'}</h1>`;
+ if(!['overview','resources','guanwu','settings'].includes(state.page)) state.page='overview';
+ // 资源中心与观物研创自带可见 h1；其余两页补一个只给读屏的页面标题，保证每页都有 h1（审计 H13）。
+ const pageTitle = ['resources','guanwu'].includes(state.page) ? '' : `<h1 class="sr-only">${state.page==='settings'?'系统设置':'行情总览'}</h1>`;
  // 切页时同步浏览器标题，读屏与多标签用户能知道当前在哪一页（审计 H13）。
- try{ const label = state.page==='resources'?'资源中心':state.page==='settings'?'系统设置':''; document.title = label ? `${label} · 肉价通` : '肉价通'; }catch{}
- app.innerHTML=header()+`<main class="shell${admin()?' has-note':''}">${pageTitle}${({overview:overview,resources:resources,settings:settings}[state.page])()}<footer class="footer"><span>北京时间 ${dayString().replaceAll('-','.')} · 报价一律折算为元 / 市斤</span><span>样本参考均价，以实际询价及成交条件为准</span></footer></main>`+noteOrb();
+ try{ const label = state.page==='resources'?'资源中心':state.page==='guanwu'?'观物研创':state.page==='settings'?'系统设置':''; document.title = label ? `${label} · 肉价通` : '肉价通'; }catch{}
+ app.innerHTML=header()+`<main class="shell${admin()?' has-note':''}">${pageTitle}${({overview:overview,resources:resources,guanwu:guanwu,settings:settings}[state.page])()}<footer class="footer"><span>北京时间 ${dayString().replaceAll('-','.')} · 报价一律折算为元 / 市斤</span><span>样本参考均价，以实际询价及成交条件为准</span></footer></main>`+noteOrb();
 }
 // 改进建议 · 右下角悬浮球（仅管理员）。不占版面、不挡操作，点开只写一句话。
 // 版块自动识别：从哪页记的就归哪页，总览再带上当前品类 / 规格，汇总时才知道说的是哪块。
@@ -886,6 +891,119 @@ function managedLeadsDialog() {
  }).join('')||'<div class="empty" style="padding:34px 10px">还没有已处理的线索</div>';
  showDialog(dialogHead('已处理线索',`${handled.length} 条 · 已入库后自动从待处理列表隐藏`)+`<div class="form-body"><p class="form-error" role="alert"></p><div class="manager-list">${rows}</div><p class="subtle" style="margin:14px 0 0">「删除」只把线索移出队列、报价保留，可随时恢复；「撤销入库」会删除该线索生成的报价并放回待处理。</p></div><div class="dialog-foot"><button class="btn" data-action="close">关闭</button></div>`);
 }
+// ── 观物研创 · 选品参谋 ────────────────────────────────────────────────
+// 数据只读 src/guanwu-data.js 的静态快照（npm run guanwu:sync 生成），
+// 页面不直连采集端、不保存小红书账号；账号入口与登录状态只做展示。
+const gwDay = value => String(value || '').replaceAll('-', '.');
+const GW_STATUS = { feasible: ['可上架', 'ok'], tight: ['紧迫', 'warn'], missed: ['已错过', 'bad'] };
+function gwDays(value) {
+ const n = Number(value);
+ if (!Number.isFinite(n)) return '';
+ return n >= 0 ? `剩 ${n} 天` : `已过 ${-n} 天`;
+}
+function gwXhsSource() {
+ return (guanwuSnapshot.stats?.sources || []).find(s => String(s.source || '').includes('小红书')) || {};
+}
+function gwItemCard(item, index) {
+ const pains = (item.basis?.top_pains || []).slice(0, 4);
+ const milestones = (item.window?.milestones || []).filter(m => !m.passed).slice(0, 3);
+ const evidence = (item.basis?.evidence || []).slice(0, 2);
+ const win = item.window || {};
+ return `<article class="gw-card">
+  <div class="gw-card-head"><span class="gw-index">${String(index).padStart(2, '0')}</span><div class="gw-card-title"><h3>${esc(item.title)}</h3><p>${esc(win.occasion_name || '')} · 上架 ${gwDay(win.sell_start)} – ${gwDay(win.sell_end)} · ${gwDays(win.days_left)}</p></div><span class="gw-score" title="规则评分">${esc(item.score)}</span></div>
+  <p class="gw-why">${esc(item.form?.why_this_form || '')}</p>
+  ${pains.length ? `<div class="gw-tags">${pains.map(p => `<span class="gw-tag">${esc(p.name)} ${esc(p.pct)}%<small>${esc(p.mentions)} 次 / ${esc(p.n_sources)} 源</small></span>`).join('')}</div>` : ''}
+  ${milestones.length ? `<div class="gw-miles"><span class="gw-minihead">接下来</span>${milestones.map(m => `<span class="gw-mile${m.urgent ? ' urgent' : ''}"><b>${gwDay(m.date)}</b>${esc(m.name)}</span>`).join('')}</div>` : ''}
+  ${evidence.length ? `<div class="gw-quotes">${evidence.map(e => `<a href="${esc(e.url || '#')}" target="_blank" rel="noopener noreferrer"><q>${esc(e.snippet)}</q><span>${esc(e.date || '')} ↗</span></a>`).join('')}</div>` : ''}
+ </article>`;
+}
+function gwOccasionCard(occ) {
+ const [label, tone] = GW_STATUS[occ.status] || ['档期', 'ok'];
+ const missed = occ.status === 'missed';
+ return `<article class="gw-occ ${tone}">
+  <div class="gw-occ-top"><h3>${esc(occ.name)}</h3><span class="gw-chip ${tone}">${label}${occ.days_left != null ? ` · ${gwDays(occ.days_left)}` : ''}</span></div>
+  <div class="gw-occ-dates"><span>上架 ${gwDay(occ.sell_start)} – ${gwDay(occ.sell_end)}</span><span>最晚启动 ${gwDay(occ.latest_start)}</span></div>
+  ${occ.flavor ? `<p class="gw-occ-flavor">${esc(occ.flavor)}</p>` : ''}
+  <div class="gw-tags">${(occ.scenes || []).map(x => `<span class="gw-tag soft">${esc(x)}</span>`).join('')}${(occ.pork_fit || []).map(x => `<span class="gw-tag">${esc(x)}</span>`).join('')}</div>
+  ${occ.caution ? `<p class="gw-caution">${missed && occ.shortfall_days ? `已错过 ${esc(occ.shortfall_days)} 天：` : ''}${esc(occ.caution)}</p>` : ''}
+ </article>`;
+}
+function gwQualityRows() {
+ const q = guanwuSnapshot.quality || {};
+ const rows = [['覆盖率', q.coverage], ['新鲜度（中位）', q.freshness], ['一致性（多源）', q.consistency], ['标注信度', q.reliability]];
+ return rows.map(([name, item]) => {
+  const value = item?.value == null ? '—' : (name === '新鲜度（中位）' ? `${item.value} 天` : `${Math.round(item.value * 100)}%`);
+  return `<div class="gw-metric"><span>${name}</span><strong>${value}</strong><small>${esc(item?.note || '—')}</small></div>`;
+ }).join('');
+}
+function guanwu() {
+ const g = guanwuSnapshot;
+ const win = g.window?.window || {};
+ const counts = g.window?.counts || {};
+ const occasions = g.window?.occasions || [];
+ const missed = g.window?.missed || [];
+ const items = g.items || [];
+ const rejected = g.rejected || [];
+ const sources = g.stats?.sources || [];
+ const xhs = gwXhsSource();
+ const xhsOk = Boolean(xhs.ok && Number(xhs.count) > 0);
+ const xhsNote = xhs.note || (xhsOk ? `本轮可读取 ${xhs.count} 条笔记信号。` : '尚未建立登录态，小红书搜索需要扫码登录。');
+ const profile = guanwuMeta.xhsProfile || 'https://www.xiaohongshu.com/';
+ const failedSources = sources.filter(s => !s.ok);
+ const okSources = sources.filter(s => s.ok);
+ return `<section class="gw-page">
+ <header class="gw-hero">
+  <div class="gw-hero-main">
+   <div class="gw-brandline"><img src="./guanwu-logo.png" alt="" width="48" height="48"><div><h1>观物研创</h1><span>GUANWU LAB</span></div></div>
+   <p class="gw-tagline">猪肉预制菜 · 提前 60–90 天推演档期，用规则和可回溯的证据做选品立项。</p>
+   <div class="gw-window"><span>推演窗口</span><strong>${gwDay(win.start)} → ${gwDay(win.end)}</strong><em>${esc(g.window?.season || '')}</em></div>
+  </div>
+  <div class="gw-hero-side">
+   <span class="gw-eyebrow">基准日 ${gwDay(g.base_date)}</span>
+   <div class="gw-counts">
+    <div><strong>${Number(counts.feasible || 0)}</strong><span>可上架</span></div>
+    <div><strong>${Number(counts.tight || 0)}</strong><span>紧迫</span></div>
+    <div><strong>${Number(counts.missed || 0)}</strong><span>已错过</span></div>
+   </div>
+   <a class="gw-cta" href="${esc(guanwuMeta.dashboardUrl)}" target="_blank" rel="noopener noreferrer">打开完整看板 ${icon('arrow', 13)}</a>
+  </div>
+ </header>
+ <div class="gw-grid">
+  <div class="gw-col">
+   <section class="gw-panel">
+    <div class="gw-panel-head"><h2>本期选品立项 <small>${items.length} 项 · 上限 5</small></h2><span class="gw-chip ${items.length ? 'ok' : 'muted'}">${items.length ? '规则评分通过' : '本期 0 项'}</span></div>
+    ${items.length ? items.map(gwItemCard).join('') : `<div class="gw-empty"><strong>本期没有生成选品立项</strong><p>系统不会用空白数据凑 3–5 条建议。等小红书采集登录后重跑一期，结论才会出现在这里。</p></div>`}
+    ${rejected.length ? `<details class="gw-reject"><summary>未立项原因 · ${rejected.length} 条候选</summary><ul>${rejected.map(r => `<li><b>${esc(r.form)}</b><span>${esc(r.occasion)} · ${esc(r.reason)}</span></li>`).join('')}</ul></details>` : ''}
+   </section>
+   <section class="gw-panel">
+    <div class="gw-panel-head"><h2>档期推演 <small>未来 60–90 天</small></h2><span class="gw-chip muted">${occasions.length + missed.length} 个档期</span></div>
+    <div class="gw-occ-grid">${[...occasions, ...missed].map(gwOccasionCard).join('') || '<div class="gw-empty"><strong>暂无档期</strong><p>先运行一期推演。</p></div>'}</div>
+   </section>
+  </div>
+  <aside class="gw-col gw-side">
+   <section class="gw-panel gw-xhs">
+    <div class="gw-panel-head"><h2>小红书 · 选品信号</h2><span class="gw-chip ${xhsOk ? 'ok' : 'warn'}">${xhsOk ? '已连通' : '待扫码'}</span></div>
+    <p class="gw-xhs-lede">${xhsOk ? '本轮已读到笔记信号，痛点与场景会进入下一期推演。' : '登录态未建立时，系统不会拿热榜凑数，也不会伪造痛点。'}</p>
+    <p class="gw-xhs-note">${esc(xhsNote)}</p>
+    <a class="gw-linkbtn" href="${esc(profile)}" target="_blank" rel="noopener noreferrer">${guanwuMeta.xhsProfile ? '打开我的小红书' : '打开小红书'} ${icon('arrow', 13)}</a>
+    <p class="gw-xhs-tip">登录态由本机采集脚本维护，网页不保存账号或密码。</p>
+   </section>
+   <section class="gw-panel">
+    <div class="gw-panel-head"><h2>数据可信度</h2><span class="gw-chip muted">缺数据不补</span></div>
+    <div class="gw-metrics">${gwQualityRows()}</div>
+   </section>
+   <section class="gw-panel">
+    <div class="gw-panel-head"><h2>采集实况</h2><span class="gw-chip ${failedSources.length ? 'warn' : 'ok'}">${okSources.length}/${sources.length} 可用</span></div>
+    <div class="gw-source-chips">${sources.map(s => `<span class="gw-source ${s.ok ? 'ok' : 'off'}" title="${esc(s.note || '')}">${esc(s.source)}${s.ok ? ` ${Number(s.count) || 0}` : ' · 待接入'}</span>`).join('')}</div>
+    ${(g.stats?.warnings || []).length ? `<p class="gw-warn">${esc(g.stats.warnings.join('；'))}</p>` : ''}
+    <p class="gw-cost">${esc(g.meta?.cost_note || '¥0 · 规则打分 + 免费源')}</p>
+   </section>
+  </aside>
+ </div>
+ <p class="gw-foot">生成于 ${esc(g.generated_at || '—')} · 数据来自观物研创规则引擎，结论以实际询价与产线确认为准。</p>
+</section>`;
+}
+
 function settings() {
  if(!settingsAccess.isUnlocked()) {
   return `<section class="settings-unlock panel"><div class="settings-unlock-icon">${icon('shield',22)}</div><h2>输入设置密码</h2><p>解锁后可查看数据中心和基础设置。</p><form id="settings-unlock-form"><p class="form-error" role="alert"></p><div class="field"><label for="settings-password">入口密码</label><input id="settings-password" name="password" type="password" autocomplete="off" required maxlength="256" placeholder="请输入密码"></div><button class="btn primary" type="submit">解锁系统设置</button></form><small>仅在当前标签页保持解锁，可随时手动锁定。</small></section>`;

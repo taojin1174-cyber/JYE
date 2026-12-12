@@ -26,7 +26,7 @@ const TARGET = (toIndex >= 0 ? args[toIndex + 1] : process.env.ARCHIVE_DIR) || D
 const INCLUDE_DIRS = ['src', 'scripts', 'tests', 'collector', 'supabase', '.github'];
 const INCLUDE_FILES = [
   'index.html', 'rescue.html', 'config.js', 'favicon.svg',
-  'logo-mark.png', 'favicon-32.png', 'favicon-48.png', 'favicon-192.png', 'apple-touch-icon.png',
+  'logo-mark.png', 'guanwu-logo.png', 'favicon-32.png', 'favicon-48.png', 'favicon-192.png', 'apple-touch-icon.png',
   'package.json', 'package-lock.json',
   // 2026-12-10：交接类文档统一移到 D:\YPSP【2026】\【云端网站】\01-肉价通\AI接管说明书\，
   // 不再随源码归档复制，否则每次 archive 都会把它们塞回 01-网站源码\，与新的说明书并存打架。

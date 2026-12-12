@@ -237,7 +237,7 @@ function resources() {
  const filtered = resourceRowsFiltered();
  return `<section class="resource-center" data-resource-root>
   <header class="resource-actions">
-    <h1><span class="center-brand-title"><img src="./logo-mark.png" alt="" width="36" height="36"><span>资源中心</span></span></h1>
+    <h1><span class="center-brand-title"><span>资源中心</span></span></h1>
     <div class="resource-toolbar" role="group" aria-label="资源中心操作">
       <button type="button" class="button primary" data-rc-action="new">手动录入</button>
       <button type="button" class="button" data-rc-action="import">导入 Excel</button>
@@ -420,7 +420,10 @@ function header() {
  // 2026-12-01 需求 1201-01 / 1201-02：筛选按钮放在右上角；顶栏不再显示「管理员」「团队工作台」这类模式与身份文字。
  // 当前是共享数据库还是本机演示，改由「系统设置 · 基础设置 · 数据备份」里的「数据保存位置」交代，不再占顶栏。
  // 页签留在顶栏中部；参数区（五个下拉+搜索）默认收起，点「筛选」才在下方展开。
- return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./logo-mark.png" alt=""><div><strong>肉价通</strong></div></a><div class="topbar-center"><nav class="nav" aria-label="主导航">${NAV_ITEMS.map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}"${state.page===id?' aria-current="page"':''}>${label}</button>`).join('')}</nav></div><div class="top-actions">${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
+ const center=`<div class="topbar-center"><nav class="nav" aria-label="主导航">${NAV_ITEMS.map(([id,label])=>`<button data-page="${id}" class="${state.page===id?'active':''}"${state.page===id?' aria-current="page"':''}>${label}</button>`).join('')}</nav></div>`;
+ // 1212-03：观物研创自带品牌头部，不再重复顶栏「肉价通」，省下一行高度；底部胶囊保留。
+ if(state.page==='guanwu') return `<header class="topbar topbar-bare">${center}</header>`;
+ return `<header class="topbar"><a href="#overview" class="brand" data-home aria-label="肉价通首页"><img src="./logo-mark.png" alt=""><div><strong>肉价通</strong></div></a>${center}<div class="top-actions">${state.page==='settings'?dbStamp():''}${state.page==='overview'?overviewActions():''}</div></header>`;
 }
 // 总览页只留「筛选」，位置在顶栏右上角（原身份文字处）。
 // 录入报价 / 导出数据 属于维护动作，已在「系统设置」页；看行情时不被录入类按钮分散注意力。
@@ -906,6 +909,22 @@ function gwDays(value) {
 function gwXhsSource() {
  return (guanwuSnapshot.stats?.sources || []).find(s => String(s.source || '').includes('小红书')) || {};
 }
+function gwWeiboSource() {
+ return (guanwuSnapshot.stats?.sources || []).find(s => String(s.source || '').includes('微博')) || {};
+}
+const GW_SEARCH = {
+ xhs: keyword => `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(keyword)}`,
+ weibo: keyword => `https://s.weibo.com/weibo?q=${encodeURIComponent(keyword)}`,
+};
+function gwSocialSource(name, source, keyword, platform) {
+ const ok = Boolean(source.ok && Number(source.count) > 0);
+ const note = source.note || (ok ? `本轮 ${source.count} 条样本` : '登录态未建立');
+ return `<div class="gw-social-src">
+  <div class="gw-social-head"><b>${name}</b><span class="gw-chip ${ok ? 'ok' : 'warn'}">${ok ? '已连通' : '待采集'}</span></div>
+  <p>${esc(note)}</p>
+  <a href="${GW_SEARCH[platform](keyword)}" target="_blank" rel="noopener noreferrer">搜索「${esc(keyword)}」 ${icon('arrow', 12)}</a>
+ </div>`;
+}
 function gwItemCard(item, index) {
  const pains = (item.basis?.top_pains || []).slice(0, 4);
  const milestones = (item.window?.milestones || []).filter(m => !m.passed).slice(0, 3);
@@ -949,8 +968,9 @@ function guanwu() {
  const rejected = g.rejected || [];
  const sources = g.stats?.sources || [];
  const xhs = gwXhsSource();
+ const weibo = gwWeiboSource();
+ const pains = g.pain_radar || [];
  const xhsOk = Boolean(xhs.ok && Number(xhs.count) > 0);
- const xhsNote = xhs.note || (xhsOk ? `本轮可读取 ${xhs.count} 条笔记信号。` : '尚未建立登录态，小红书搜索需要扫码登录。');
  const profile = guanwuMeta.xhsProfile || 'https://www.xiaohongshu.com/';
  const failedSources = sources.filter(s => !s.ok);
  const okSources = sources.filter(s => s.ok);
@@ -958,7 +978,7 @@ function guanwu() {
  <header class="gw-hero">
   <div class="gw-hero-main">
    <div class="gw-brandline"><img src="./guanwu-logo.png" alt="" width="48" height="48"><div><h1>观物研创</h1><span>GUANWU LAB</span></div></div>
-   <p class="gw-tagline">猪肉预制菜 · 提前 60–90 天推演档期，用规则和可回溯的证据做选品立项。</p>
+   <p class="gw-tagline">从小红书 / 微博的客户反馈里找痛点，提前 60–90 天推演档期与新品，每条结论都能回溯到原句。</p>
    <div class="gw-window"><span>推演窗口</span><strong>${gwDay(win.start)} → ${gwDay(win.end)}</strong><em>${esc(g.window?.season || '')}</em></div>
   </div>
   <div class="gw-hero-side">
@@ -973,6 +993,16 @@ function guanwu() {
  </header>
  <div class="gw-grid">
   <div class="gw-col">
+   <section class="gw-panel gw-social">
+    <div class="gw-panel-head"><h2>社媒反馈 <small>小红书 / 微博</small></h2><span class="gw-chip ${xhsOk || weibo.ok ? 'ok' : 'muted'}">${xhsOk || weibo.ok ? '本轮有样本' : '待采集'}</span></div>
+    <div class="gw-social-grid">
+     ${gwSocialSource('小红书', xhs, '猪肉预制菜', 'xhs')}
+     ${gwSocialSource('微博', weibo, '猪肉预制菜', 'weibo')}
+    </div>
+    ${pains.length ? `<div class="gw-pain-strip">${pains.slice(0, 3).map(p => `<div class="gw-pain"><span>${esc(p.name)}</span><strong>${esc(p.pct)}%</strong><small>${esc(p.n_mentions)} 次提及 / ${esc(p.n_sources)} 源</small></div>`).join('')}</div>` : ''}
+    <p class="gw-social-note">先看最火的笔记、视频和高赞评论，再倒推痛点与新品方向；没有真实样本时，系统只给原因，不编结论。</p>
+    <div class="gw-social-actions"><a class="gw-linkbtn" href="${esc(profile)}" target="_blank" rel="noopener noreferrer">${guanwuMeta.xhsProfile ? '打开我的小红书' : '打开小红书'} ${icon('arrow', 13)}</a><span>登录态由本机采集脚本维护，网页不保存账号或密码。</span></div>
+   </section>
    <section class="gw-panel">
     <div class="gw-panel-head"><h2>本期选品立项 <small>${items.length} 项 · 上限 5</small></h2><span class="gw-chip ${items.length ? 'ok' : 'muted'}">${items.length ? '规则评分通过' : '本期 0 项'}</span></div>
     ${items.length ? items.map(gwItemCard).join('') : `<div class="gw-empty"><strong>本期没有生成选品立项</strong><p>系统不会用空白数据凑 3–5 条建议。等小红书采集登录后重跑一期，结论才会出现在这里。</p></div>`}
@@ -984,13 +1014,6 @@ function guanwu() {
    </section>
   </div>
   <aside class="gw-col gw-side">
-   <section class="gw-panel gw-xhs">
-    <div class="gw-panel-head"><h2>小红书 · 选品信号</h2><span class="gw-chip ${xhsOk ? 'ok' : 'warn'}">${xhsOk ? '已连通' : '待扫码'}</span></div>
-    <p class="gw-xhs-lede">${xhsOk ? '本轮已读到笔记信号，痛点与场景会进入下一期推演。' : '登录态未建立时，系统不会拿热榜凑数，也不会伪造痛点。'}</p>
-    <p class="gw-xhs-note">${esc(xhsNote)}</p>
-    <a class="gw-linkbtn" href="${esc(profile)}" target="_blank" rel="noopener noreferrer">${guanwuMeta.xhsProfile ? '打开我的小红书' : '打开小红书'} ${icon('arrow', 13)}</a>
-    <p class="gw-xhs-tip">登录态由本机采集脚本维护，网页不保存账号或密码。</p>
-   </section>
    <section class="gw-panel gw-status">
     <div class="gw-panel-head"><h2>系统状态</h2><span class="gw-chip muted">缺数据不补</span></div>
     <div class="gw-status-block">

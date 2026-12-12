@@ -342,3 +342,36 @@ html:root .gw-page .gw-empty{background:transparent;padding:26px 20px}
 }
 html:root .gw-page .gw-cta.secondary{color:var(--gw-ink)}
 html:root .gw-page .gw-cta.secondary:hover{color:var(--gw-ink)}
+
+/* 1212-03：观物研创页面不再重复「肉价通」顶栏，只保留固定底栏。 */
+html:root .topbar.topbar-bare{
+  height:0;min-height:0;padding:0;border:0;background:transparent;
+  box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;gap:0;overflow:visible;
+}
+/* 1212-04：社媒反馈（小红书 / 微博）放在选品立项之前。 */
+.gw-social-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:2px}
+.gw-social-src{
+  border:1px solid var(--gw-line);border-radius:12px;padding:12px 14px;background:var(--gw-card);
+}
+.gw-social-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gw-social-head b{font-size:13px;font-weight:650;color:var(--gw-ink)}
+.gw-social-src p{font-size:11.5px;line-height:1.65;color:var(--gw-sub);margin-top:6px !important}
+.gw-social-src a{
+  display:inline-flex;align-items:center;gap:4px;min-height:24px;margin-top:6px;
+  font-size:11.5px;color:var(--gw-accent);text-decoration:none;
+}
+.gw-social-src a:hover{text-decoration:underline}
+.gw-social-note{font-size:11.5px;line-height:1.65;color:var(--gw-dim);margin-top:12px !important}
+.gw-pain-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.gw-pain{
+  border:1px solid var(--gw-line);border-radius:10px;padding:9px 11px;background:var(--gw-soft);
+}
+.gw-pain span{display:block;font-size:11.5px;color:var(--gw-sub)}
+.gw-pain strong{display:block;font-size:17px;font-weight:660;color:var(--gw-ink);margin-top:2px}
+.gw-pain small{display:block;font-size:10.5px;color:var(--gw-dim);margin-top:2px}
+@media(max-width:720px){
+  .gw-social-grid{grid-template-columns:1fr}
+  .gw-pain-strip{grid-template-columns:1fr}
+}
+.gw-social-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.gw-social-actions span{font-size:11px;line-height:1.6;color:var(--gw-dim)}

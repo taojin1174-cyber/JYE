@@ -924,7 +924,8 @@ function gwOccasionCard(occ) {
   <div class="gw-occ-top"><h3>${esc(occ.name)}</h3><span class="gw-chip ${tone}">${label}${occ.days_left != null ? ` · ${gwDays(occ.days_left)}` : ''}</span></div>
   <div class="gw-occ-dates"><span>上架 ${gwDay(occ.sell_start)} – ${gwDay(occ.sell_end)}</span><span>最晚启动 ${gwDay(occ.latest_start)}</span></div>
   ${occ.flavor ? `<p class="gw-occ-flavor">${esc(occ.flavor)}</p>` : ''}
-  <div class="gw-tags">${(occ.scenes || []).map(x => `<span class="gw-tag soft">${esc(x)}</span>`).join('')}${(occ.pork_fit || []).map(x => `<span class="gw-tag">${esc(x)}</span>`).join('')}</div>
+  ${(occ.scenes || []).length ? `<p class="gw-occ-line">场景：${esc(occ.scenes.join('、'))}</p>` : ''}
+  ${(occ.pork_fit || []).length ? `<p class="gw-occ-line">适配：${esc(occ.pork_fit.join('、'))}</p>` : ''}
   ${occ.caution ? `<p class="gw-caution">${missed && occ.shortfall_days ? `已错过 ${esc(occ.shortfall_days)} 天：` : ''}${esc(occ.caution)}</p>` : ''}
  </article>`;
 }
@@ -965,7 +966,7 @@ function guanwu() {
     <div><strong>${Number(counts.tight || 0)}</strong><span>紧迫</span></div>
     <div><strong>${Number(counts.missed || 0)}</strong><span>已错过</span></div>
    </div>
-   <a class="gw-cta" href="${esc(guanwuMeta.dashboardUrl)}" target="_blank" rel="noopener noreferrer">打开完整看板 ${icon('arrow', 13)}</a>
+   <a class="gw-cta secondary" href="${esc(guanwuMeta.dashboardUrl)}" target="_blank" rel="noopener noreferrer">打开完整看板 ${icon('arrow', 13)}</a>
   </div>
  </header>
  <div class="gw-grid">
@@ -988,15 +989,18 @@ function guanwu() {
     <a class="gw-linkbtn" href="${esc(profile)}" target="_blank" rel="noopener noreferrer">${guanwuMeta.xhsProfile ? '打开我的小红书' : '打开小红书'} ${icon('arrow', 13)}</a>
     <p class="gw-xhs-tip">登录态由本机采集脚本维护，网页不保存账号或密码。</p>
    </section>
-   <section class="gw-panel">
-    <div class="gw-panel-head"><h2>数据可信度</h2><span class="gw-chip muted">缺数据不补</span></div>
-    <div class="gw-metrics">${gwQualityRows()}</div>
-   </section>
-   <section class="gw-panel">
-    <div class="gw-panel-head"><h2>采集实况</h2><span class="gw-chip ${failedSources.length ? 'warn' : 'ok'}">${okSources.length}/${sources.length} 可用</span></div>
-    <div class="gw-source-chips">${sources.map(s => `<span class="gw-source ${s.ok ? 'ok' : 'off'}" title="${esc(s.note || '')}">${esc(s.source)}${s.ok ? ` ${Number(s.count) || 0}` : ' · 待接入'}</span>`).join('')}</div>
-    ${(g.stats?.warnings || []).length ? `<p class="gw-warn">${esc(g.stats.warnings.join('；'))}</p>` : ''}
-    <p class="gw-cost">${esc(g.meta?.cost_note || '¥0 · 规则打分 + 免费源')}</p>
+   <section class="gw-panel gw-status">
+    <div class="gw-panel-head"><h2>系统状态</h2><span class="gw-chip muted">缺数据不补</span></div>
+    <div class="gw-status-block">
+     <h3>数据可信度</h3>
+     <div class="gw-metrics">${gwQualityRows()}</div>
+    </div>
+    <div class="gw-status-block">
+     <h3>采集源 <span class="${failedSources.length ? 'warn' : 'ok'}">${okSources.length}/${sources.length} 可用</span></h3>
+     <details class="gw-sources"><summary>查看 ${sources.length} 个来源的接入状态</summary><div class="gw-source-chips">${sources.map(s => `<span class="gw-source ${s.ok ? 'ok' : 'off'}" title="${esc(s.note || '')}">${esc(s.source)}${s.ok ? ` ${Number(s.count) || 0}` : ' · 待接入'}</span>`).join('')}</div></details>
+     ${(g.stats?.warnings || []).length ? `<p class="gw-warn">${esc(g.stats.warnings.join('；'))}</p>` : ''}
+     <p class="gw-cost">${esc(g.meta?.cost_note || '¥0 · 规则打分 + 免费源')}</p>
+    </div>
    </section>
   </aside>
  </div>

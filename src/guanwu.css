@@ -266,3 +266,79 @@ html:root .gw-page .gw-cta,
 html:root .gw-page .gw-linkbtn{color:#fff;text-decoration:none}
 html:root .gw-page .gw-quotes a{color:var(--gw-sub);text-decoration:none}
 html:root .gw-page .gw-quotes a:hover{color:var(--gw-ink)}
+
+/* ==========================================================================
+   2026-12-12 · 按 apple-ops-craft-qc 整改
+   1) 压平装饰：去径向渐变与投影，首页只留纸色、白面与发丝线；
+   2) 收敛卡片：观物研创右栏三卡并成「系统状态」，档期由小卡改为分组列表；
+   3) 顺手度：主按钮 44px，来源明细默认收起，场景/适配改回单行文字。
+   ========================================================================== */
+html:root .gw-page .gw-hero{
+  background:var(--gw-card);border-radius:18px;padding:26px 28px;box-shadow:none;
+}
+html:root .gw-page .gw-hero::after{display:none}
+html:root .gw-page .gw-xhs{background:var(--gw-panel)}
+html:root .gw-page .gw-panel{border-radius:14px;box-shadow:none;padding:20px 22px}
+html:root .gw-page .gw-panel-head h2{font-size:15px}
+html:root .gw-page .gw-empty{background:transparent;padding:26px 20px}
+.gw-counts{
+  gap:0;border:1px solid var(--gw-line);border-radius:14px;
+  overflow:hidden;background:var(--gw-card);
+}
+.gw-counts div{
+  min-width:80px;padding:10px 20px;border:0;border-right:1px solid var(--gw-line);
+  border-radius:0;background:transparent;
+}
+.gw-counts div:last-child{border-right:0}
+.gw-counts strong{font-size:23px}
+.gw-counts span{font-size:11px}
+.gw-cta{
+  min-height:44px;padding:0 18px;font-size:13px;
+}
+.gw-cta.secondary{
+  background:transparent;color:var(--gw-ink);border:1px solid var(--gw-line);
+}
+.gw-cta.secondary:hover{border-color:var(--gw-accent-line);filter:none}
+.gw-linkbtn{min-height:44px;padding:0 18px;font-size:13px}
+.gw-chip{font-size:11px;min-height:24px}
+.gw-tag{font-size:11px}
+.gw-occ-grid{display:block;border-top:1px solid var(--gw-line)}
+.gw-occ{
+  border:0;border-bottom:1px solid var(--gw-line);border-radius:0;
+  padding:14px 2px;background:transparent;gap:5px;
+}
+.gw-occ:last-child{border-bottom:0;margin-bottom:0}
+.gw-occ.missed{background:transparent}
+.gw-occ-dates{font-size:11.5px}
+.gw-occ-line{font-size:12px;line-height:1.65;color:var(--gw-sub)}
+.gw-status-block + .gw-status-block{
+  border-top:1px solid var(--gw-line);margin-top:14px;padding-top:14px;
+}
+.gw-status-block h3{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  margin:0 0 4px;font-size:11px;font-weight:650;letter-spacing:.08em;color:var(--gw-dim);
+}
+.gw-status-block h3 span{font-size:11px;letter-spacing:0}
+.gw-status-block h3 span.ok{color:var(--gw-ok)}
+.gw-status-block h3 span.warn{color:var(--gw-warn)}
+.gw-sources{margin-top:4px}
+.gw-sources summary{
+  cursor:pointer;list-style:none;font-size:11.5px;color:var(--gw-accent);
+  padding:6px 0;font-weight:500;
+}
+.gw-sources summary::-webkit-details-marker{display:none}
+.gw-sources summary::before{content:"▸ ";display:inline-block;transition:transform .15s ease}
+.gw-sources[open] summary::before{content:"▾ "}
+.gw-sources .gw-source-chips{margin-top:6px}
+.gw-metric{padding:8px 0}
+.gw-metric small{font-size:11px}
+.gw-source{font-size:11px;min-height:24px;display:inline-flex;align-items:center}
+.gw-xhs-tip{font-size:11px}
+.gw-foot{font-size:11px}
+@media(max-width:720px){
+  html:root .gw-page .gw-hero{padding:20px 18px}
+  .gw-counts{width:100%}
+  .gw-counts div{flex:1;min-width:0;padding:9px 10px}
+}
+html:root .gw-page .gw-cta.secondary{color:var(--gw-ink)}
+html:root .gw-page .gw-cta.secondary:hover{color:var(--gw-ink)}

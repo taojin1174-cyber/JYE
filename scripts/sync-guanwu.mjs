@@ -3,12 +3,10 @@
 // 可指定其它快照：GUANWU_DATA="D:/path/latest.json" npm run guanwu:sync
 import { readFile, writeFile, access } from 'node:fs/promises';
 
-// 2026-12-12 起观物研创已并入本仓库 guanwu/，不再有邻仓。
-// 仍保留旧路径回退，方便迁移当天的老脚本继续跑。
+// 2026-12-12 起观物研创已并入本仓库 guanwu/，旧目录已删除。
 const candidates = [
   process.env.GUANWU_DATA,
   new URL('../guanwu/output/dashboard/data/latest.json', import.meta.url),
-  new URL('../../观物研创/output/dashboard/data/latest.json', import.meta.url),
 ].filter(Boolean);
 let source = null;
 for (const file of candidates) {
